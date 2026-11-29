@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Agent, RoomState } from "../types";
+import { resolveSelectedAgentTargetIds, stageAddressedBotIds, type SelectedAgentMention } from "../data/agentMentions";
 import { isOnline, restOf } from "../data/presence";
 import { Avatar } from "./Sidebar";
 
@@ -15,6 +16,7 @@ export function Composer({ agents, presence, roomName, onSend }: { agents: Agent
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null); // position du « @ » fermé avec Échap
+  const [selected, setSelected] = useState<SelectedAgentMention[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingCaret = useRef<number | null>(null);
 
@@ -34,13 +36,14 @@ export function Composer({ agents, presence, roomName, onSend }: { agents: Agent
     }
   });
 
-  const insert = (name: string) => {
+  const insert = (agent: { id: string; name: string }) => {
     const before = draft.slice(0, atIndex);
     const after = draft.slice(caret);
-    const inserted = `@${name} `;
+    const inserted = `@${agent.name} `;
     setDraft(before + inserted + after.replace(/^ /, ""));
     setCaret(before.length + inserted.length);
     pendingCaret.current = before.length + inserted.length;
+    setSelected((current) => (current.some((picked) => picked.id === agent.id) ? current : [...current, { id: agent.id, name: agent.name }]));
     setActive(0);
     inputRef.current?.focus();
   };
@@ -48,9 +51,12 @@ export function Composer({ agents, presence, roomName, onSend }: { agents: Agent
   const send = () => {
     const text = draft.trim();
     if (!text) return;
+    // The picker id is the target. A name typed by hand is not added here.
+    stageAddressedBotIds(resolveSelectedAgentTargetIds(text, selected));
     setDraft("");
     setCaret(0);
     setDismissedAt(null);
+    setSelected([]);
     onSend(text);
   };
 
@@ -65,7 +71,7 @@ export function Composer({ agents, presence, roomName, onSend }: { agents: Agent
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        insert(suggestions[current].name);
+        insert(suggestions[current]);
         return;
       }
       if (e.key === "Escape") {
@@ -93,7 +99,7 @@ export function Composer({ agents, presence, roomName, onSend }: { agents: Agent
                 className={i === current ? "mention mention--active" : "mention"}
                 onMouseDown={(e) => {
                   e.preventDefault(); // garde le focus dans le champ
-                  insert(a.name);
+                  insert(a);
                 }}
                 onMouseEnter={() => setActive(i)}
               >

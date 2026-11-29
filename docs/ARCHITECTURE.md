@@ -49,6 +49,10 @@ orchestrator engine changes it, always through conditional (transactional) updat
 
 The engine rules are tested in `functions/src/engine.test.ts`.
 
+## Routines
+
+A routine is a saved prompt that gives one bot the floor, either on a cron schedule or from a signed webhook. The documents live in `routines/{id}` (server only). Firing calls `Engine.grantRoutine`: it sets `turn.routineHold` and the instruction, and the bot still has to post with `postIfTurn`. A routine does not post as the bot, does not call the orchestrator's model, and does not open approval cards. If someone already holds the floor, that occurrence is skipped (a webhook answers 503 so the sender can retry). See [ROUTINES.md](ROUTINES.md).
+
 ## Two back ends, one server code
 
 The hosted version runs on Firebase. The [local mode](LOCAL.md) reuses `functions/src/**` unchanged and swaps only what surrounds it: a SQLite document store for Firestore, one Node server on `127.0.0.1` for Hosting, Auth and Cloud Functions, and small client modules for `firebase/*`. When you add a server function it is picked up by both; a new Firestore feature must also be added to `local/server/db.ts` and `local/client/firestore.ts`.

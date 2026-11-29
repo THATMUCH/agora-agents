@@ -254,7 +254,11 @@ button, input { font: inherit; }
 .modal__card button { padding: 8px 12px; border: 0; border-radius: 8px; background: #5c6bf2; color: #fff; cursor: pointer; }
 .modal__card button:disabled { opacity: 0.5; cursor: default; }
 .modal__card .modal__close { background: #e9e9ef; color: #1d1d24; align-self: flex-end; }
-.modal__card input { flex: 1; padding: 8px 10px; border: 1px solid #d8d8e0; border-radius: 8px; }
+.modal__card input, .modal__card select, .modal__card textarea { width: 100%; padding: 8px 10px; border: 1px solid #d8d8e0; border-radius: 8px; font: inherit; }
+.routines__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.routine { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid #ececf1; }
+.routine__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.routine__url { font-size: 12px; word-break: break-all; }
 .modal__card details p { color: #55555f; line-height: 1.45; }
 .copyline { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .copyline code { flex: 1; padding: 8px 10px; background: #f1f1f6; border-radius: 8px; overflow-wrap: anywhere; font-size: 12px; }

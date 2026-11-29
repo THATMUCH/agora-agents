@@ -15,7 +15,7 @@ import { DocDb } from "./db.js";
 import { openDoor } from "./door.js";
 import { Guide, type GuideActions } from "./guide.js";
 import { HttpsError, LOCAL_EMAIL, matchPath, useSecrets, type LocalFunction } from "./functionsShim.js";
-import { adapt, json, readBody } from "./http.js";
+import { adapt, json, readBody, readRaw } from "./http.js";
 import { Settings, type SecretBox } from "./settings.js";
 import { Forbidden, LOCAL_UID, readForUi, writeForUi } from "./uiApi.js";
 
@@ -64,6 +64,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 
 /** Les mêmes adresses que les réécritures de `firebase.json`. */
 function route(path: string): string | null {
+  if (path.startsWith("/routines/hook/")) return "routineWebhook";
   if (path === "/mcp" || path.startsWith("/mcp/")) return "mcp";
   if (path.startsWith("/launcher/")) return "launcher";
   if (path.startsWith("/.well-known/") || path === "/register" || path === "/token") return "oauth";
@@ -138,10 +139,9 @@ export async function startServer(options: ServerOptions) {
     void guide?.onChanged(collections).catch((e) => console.error("Guide de branchement", e));
     for (const res of streams) res.write(`data: ${JSON.stringify(collections)}\n\n`);
   });
-  const everyMinute = () => {
-    for (const [name, fn] of Object.entries(functions)) if (fn.kind === "schedule") void fn.handler().catch((e) => console.error(name, e));
-  };
-  const timer = setInterval(everyMinute, 60_000);
+  const runSchedules = () =>
+    Promise.all(Object.entries(functions).map(([name, fn]) => (fn.kind === "schedule" ? fn.handler().catch((e) => console.error(name, e)) : undefined)));
+  const timer = setInterval(() => void runSchedules(), 60_000);
   const heartbeat = setInterval(() => streams.forEach((res) => res.write(": en vie\n\n")), 25_000);
 
   /**
@@ -221,6 +221,13 @@ export async function startServer(options: ServerOptions) {
       return res.end();
     }
 
+    if (path.startsWith("/routines/hook/")) {
+      const fn = functions.routineWebhook;
+      if (fn?.kind !== "request") return json(res, 404, { error: "not_found" });
+      const rawBody = req.method === "POST" ? await readRaw(req, MAX_BODY) : "";
+      return fn.handler(...adapt(req, res, path, undefined, { rawBody }));
+    }
+
     const name = route(path);
     if (name) {
       const fn = functions[name];
@@ -291,7 +298,7 @@ export async function startServer(options: ServerOptions) {
   origin = `http://127.0.0.1:${port}`;
   hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
   process.env.PUBLIC_ORIGIN = origin;
-  everyMinute(); // un tour resté bloqué à la fermeture est rendu dès le démarrage
+  void runSchedules(); // un tour resté bloqué à la fermeture est rendu dès le démarrage
 
   return {
     port,
@@ -314,6 +321,8 @@ export async function startServer(options: ServerOptions) {
     },
     /** Jeton du lanceur intégré (remplace le précédent). Il reste en mémoire. */
     launcherToken: () => createLauncherToken(launcherStore() as unknown as Parameters<typeof createLauncherToken>[0], LOCAL_UID, Date.now()),
+    /** Runs the scheduled functions once (the minute timer calls the same function). */
+    runSchedules,
     async close() {
       clearInterval(timer);
       clearInterval(heartbeat);

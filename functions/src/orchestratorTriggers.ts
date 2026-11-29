@@ -7,6 +7,7 @@ import { isAllowed } from "./access.js";
 import { aiSettings } from "./ai.js";
 import { aiBrain } from "./brain.js";
 import { getAuth } from "firebase-admin/auth";
+import { readMessageTargets } from "./agentMentions.js";
 import { Engine, type Brain, type Msg } from "./engine.js";
 import { roomPort } from "./enginePort.js";
 
@@ -40,7 +41,8 @@ export const orchestratorOnMessage = onDocumentCreated(
       console.error("Réglage de l'IA invalide", e);
     }
     const engine = new Engine(roomPort(roomId, uid), brain);
-    const msg: Msg = { id: msgId, authorId: String(data.authorId), kind: "text", text: String(data.text ?? ""), ts: Number(data.ts) || Date.now() };
+    const targets = readMessageTargets(data.targets);
+    const msg: Msg = { id: msgId, authorId: String(data.authorId), kind: "text", text: String(data.text ?? ""), ts: Number(data.ts) || Date.now(), ...(targets ? { targets } : {}) };
     try {
       if (msg.authorId === "human") await engine.onHuman(msg);
       else await engine.onBotReply(msg);

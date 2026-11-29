@@ -579,6 +579,50 @@ test("lot 1 : la synthèse de Maestro est déposée en mémoire avec le type « 
   assert.deepEqual(kinds, ["state"]);
 });
 
+test("the mention picker id chooses the bot, not the typed @name", async () => {
+  const t = setup(two(), [{ next: "atlas", reason: "should not be asked" }]);
+  const msg = t.add("human", "@Atlas qu'en penses-tu ?");
+  msg.targets = ["ceo"];
+  await t.engine.onHuman(msg);
+  assert.equal(t.state.turn.speakerId, "ceo");
+  assert.equal(t.calls.length, 0);
+  assert.ok(t.notes().some((note) => note.includes("CEO") && note.includes("mentionné")));
+});
+
+test("a picker id that matches no bot does not fall back to the typed @name", async () => {
+  const t = setup([bot("atlas", "Atlas", false), bot("ceo", "CEO")], null);
+  const msg = t.add("human", "@Atlas hello");
+  msg.targets = ["missing"];
+  await t.engine.onHuman(msg);
+  assert.equal(t.state.turn.speakerId, "ceo");
+  assert.ok(t.notes().some((note) => note.includes("seul bot en ligne")));
+  assert.ok(!t.notes().some((note) => note.includes("mentionné")));
+});
+
+test("two bots with the same name are not chosen from the typed @name alone", async () => {
+  const t = setup([bot("atlas-a", "Atlas"), bot("atlas-b", "Atlas")], [{ next: null, reason: "neither" }]);
+  await t.converse("@Atlas hello");
+  assert.ok(t.notes().some((note) => note.includes("choix par défaut")));
+  assert.ok(!t.notes().some((note) => note.includes("mentionné")));
+});
+
+test("the same typed name still reaches the bot whose id was picked", async () => {
+  const twins = [bot("atlas-a", "Atlas"), bot("atlas-b", "Atlas")];
+  const t = setup(twins, [{ next: "atlas-a", reason: "should not be asked" }]);
+  const msg = t.add("human", "@Atlas hello");
+  msg.targets = ["atlas-b"];
+  await t.engine.onHuman(msg);
+  assert.equal(t.state.turn.speakerId, "atlas-b");
+  assert.equal(t.calls.length, 0);
+});
+
+test("a typed @name does not select a bot whose name is only a prefix", async () => {
+  const t = setup([bot("c", "C"), bot("ceo", "CEO")], [{ next: null, reason: "done" }]);
+  await t.converse("@CEO hello");
+  assert.deepEqual(t.spoken(), ["ceo"]);
+  assert.ok(t.notes().some((note) => note.includes("mentionné")));
+});
+
 test("l'orchestrateur sait qui est en ligne, qui ne l'est pas, et ce que fait chacun", async () => {
   const working: BotInfo = { ...bot("claude", "Claude"), activity: "Je relis le plan", activityTs: NOW - 5_000 };
   const stale: BotInfo = { ...bot("muse", "Muse"), activity: "Ancienne tâche", activityTs: NOW - 10 * 60_000 };
@@ -589,4 +633,34 @@ test("l'orchestrateur sait qui est en ligne, qui ne l'est pas, et ce que fait ch
   assert.equal(roles.claude, "(en ligne, en ce moment : Je relis le plan) Claude rôle");
   assert.equal(roles.muse, "(en ligne) Muse rôle");
   assert.equal(roles.grok, "(hors ligne, ne pas désigner) Grok rôle");
+});
+
+test("une routine donne un seul tour au bot nommé, sans IA et sans carte à valider", async () => {
+  const t = setup(two(), [{ next: "ceo", reason: "ne doit pas servir", proposals: ["Déployer"] }]);
+  const grant = await t.engine.grantRoutine({ botId: "atlas", name: "standup", text: "Fais le point.", firedAt: NOW - 1000, ttlMs: 60_000, dedupeKey: "routine-1" });
+  assert.equal(grant.ok, true);
+  assert.equal(t.state.turn.speakerId, "atlas");
+  assert.equal(t.state.turn.routineHold, true);
+  assert.equal(t.state.turn.instruction, "Fais le point.");
+  const reply = t.add("atlas", "Rien à signaler.");
+  t.state.turn = { ...t.state.turn, speakerId: null };
+  await t.engine.onBotReply(reply);
+  assert.deepEqual(t.spoken(), ["atlas"]);
+  assert.equal(t.state.turn.state, "waiting_human");
+  assert.equal(t.state.turn.routineHold, false);
+  assert.equal(t.calls.length, 0);
+  assert.equal(t.state.msgs.some((m) => m.kind === "proposal"), false);
+  assert.ok(t.notes().some((n) => n.includes("routine terminée")));
+});
+
+test("une routine n'interrompt pas un tour déjà en cours", async () => {
+  const t = setup(two(), [{ next: "atlas" }]);
+  await t.engine.onHuman(t.add("human", "travaille"));
+  assert.equal(t.state.turn.speakerId, "atlas");
+  const epoch = t.state.turn.epoch;
+  const grant = await t.engine.grantRoutine({ botId: "ceo", name: "ping", text: "Ping.", firedAt: NOW, ttlMs: 60_000, dedupeKey: "routine-2" });
+  assert.equal(grant.ok, false);
+  if (!grant.ok) assert.equal(grant.reason, "busy");
+  assert.equal(t.state.turn.speakerId, "atlas");
+  assert.equal(t.state.turn.epoch, epoch);
 });

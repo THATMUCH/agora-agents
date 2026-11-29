@@ -56,6 +56,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Routines and webhook replay keys are written only by the server (admin SDK).
+    match /routines/{routine} {
+      allow read, write: if false;
+    }
+    match /routineDeliveries/{delivery} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

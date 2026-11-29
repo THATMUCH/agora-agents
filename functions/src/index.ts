@@ -1,5 +1,6 @@
 // Maestro (moteur d'orchestration), serveur MCP des bots, connexion OAuth : tout tourne côté serveur.
 export { orchestratorOnMessage, orchestratorWatchdog } from "./orchestratorTriggers.js";
+export { createRoutine, deleteRoutine, listRoutines, routineWebhook, routinesTick, setRoutineEnabled } from "./routinesHttp.js";
 export { mcp } from "./mcpHttp.js";
 export { createBotLink, createLauncherTokenCall as createLauncherToken, launcher, requestWakeCall as requestWake, joinSalonCall as joinSalon, oauth, oauthApprove, oauthPrepare, removeBotCall as removeBot, renameBotCall as renameBot, setBotRestCall as setBotRest } from "./oauthHttp.js";
 export { listPending, resolvePending } from "./pendingHttp.js";

@@ -109,6 +109,10 @@ The database is not encrypted: it is protected by file permissions (you only). M
 - `local/client/**` replaces the `firebase/*` modules of the interface. The build fails if any piece of Firebase ends up in the app.
 - Security: listens on `127.0.0.1` only; foreign host names and origins are refused; the interface needs a pass that only the app window receives; bot tokens are stored hashed.
 
+## Routines
+
+The **Routines** button in the sidebar saves a prompt for one bot in the open room. A schedule runs while this app is open (the local server checks every minute). A webhook is an address on `127.0.0.1` unless you expose the server yourself. The same functions run in the hosted version. How to create one, and the signature rules: [ROUTINES.md](ROUTINES.md).
+
 ## Check it
 
 ```bash
