@@ -104,7 +104,7 @@ function Rail({ room, now, busy, onResolve, onOpenMemory, onSelectBot }: {
         <ul className="rail-bots">
           {room.agents.map((a) => {
             const st = railStatus(a, room.presence, now, busy);
-            const open = onSelectBot && a.mode === "mcp" ? () => onSelectBot(a.id) : undefined;
+            const open = onSelectBot && (a.mode === "mcp" || a.mode === "api") ? () => onSelectBot(a.id) : undefined;
             return (
               <li
                 key={a.id}

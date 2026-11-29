@@ -23,9 +23,13 @@ export function wakeOf(raw: unknown): WakeInfo | null {
   return { action: w.action, requestedAt: Number(w.requestedAt), state, ...(w.error ? { error: String(w.error) } : {}) };
 }
 
+/** Member bots in the room (MCP or API). Maestro stays `driven`. */
+export const isMemberBot = (mode: Agent["mode"]) => mode === "mcp" || mode === "api";
+
 /** Un bot du registre Firestore (collection `bots`, écrite par les fonctions quand un bot se connecte). */
 export function botAgent(id: string, data: Record<string, unknown>): Agent {
-  const subtitle = String(data.subtitle ?? "Bot MCP");
+  const mode = data.mode === "api" ? "api" : "mcp";
+  const subtitle = String(data.subtitle ?? (mode === "api" ? "Bot API" : "Bot MCP"));
   const restUntil = Number(data.restUntil) || 0;
   return {
     id,
@@ -35,11 +39,18 @@ export function botAgent(id: string, data: Record<string, unknown>): Agent {
     initials: String(data.initials ?? "?"),
     color: String(data.color ?? "#9a9aa5"),
     status: "online",
-    mode: "mcp",
+    mode,
+    ...(mode === "api"
+      ? {
+          provider: typeof data.provider === "string" ? data.provider : undefined,
+          model: typeof data.model === "string" ? data.model : undefined,
+          hasApiKey: !!data.hasApiKey,
+        }
+      : {}),
     rest: restUntil ? { until: restUntil, reason: String(data.restReason ?? "") } : null,
     wake: wakeOf(data.wake),
   };
 }
 
 export const findAgent = (agents: Agent[], id: string) => agents.find((a) => a.id === id);
-export const botsOf = (agents: Agent[]) => agents.filter((a) => a.mode === "mcp");
+export const botsOf = (agents: Agent[]) => agents.filter((a) => isMemberBot(a.mode));

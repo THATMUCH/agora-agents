@@ -1,0 +1,256 @@
+/**
+ * Connect a bot through a model provider API (Muse first) instead of MCP.
+ * The server holds the floor, calls the provider, posts once via the same turn gate as MCP.
+ */
+import { AGENT_NAME, HUMAN_NAME } from "./config.js";
+import { checkOutgoing } from "./guards.js";
+import { botVisual, OAuthError, reservedIds, slugify, type BotRecord, type OAuthStore } from "./oauthCore.js";
+import { botCryptoKey, deleteBotSecret, putBotSecret, readBotApiKey, sealApiKey, type BotSecretRecord } from "./botSecrets.js";
+import { getBotProvider, museTurnMessages, ProviderError, type ModelProvider } from "./providers/index.js";
+import type { Msg } from "./engine.js";
+import { adminDb } from "./admin.js";
+
+export type ApiBotProviderId = "muse";
+
+export interface CreateApiBotInput {
+  name: string;
+  provider: string;
+  model?: string;
+  apiKey: string;
+  subtitle?: string;
+}
+
+export interface CreateApiBotResult {
+  botId: string;
+  name: string;
+  provider: string;
+  model: string;
+  hasApiKey: true;
+}
+
+export interface ApiBotSecretIO {
+  put(botId: string, rec: BotSecretRecord): Promise<void>;
+  readKey(botId: string, cryptoKey: string): Promise<string | null>;
+}
+
+const defaultSecrets: ApiBotSecretIO = {
+  put: putBotSecret,
+  readKey: readBotApiKey,
+};
+
+function cleanKey(raw: string): string {
+  const key = raw.trim();
+  if (!key) throw new OAuthError("invalid_request", "Colle ta clé API.");
+  if (/\s/.test(key)) throw new OAuthError("invalid_request", "La clé ne doit contenir aucun espace.");
+  if (key.length > 500) throw new OAuthError("invalid_request", "Clé API trop longue.");
+  return key;
+}
+
+/** Create (or refresh) an API-mode bot. Validates the key with a listModels call when possible. */
+export async function createApiBot(
+  store: OAuthStore,
+  uid: string,
+  input: CreateApiBotInput,
+  now: number,
+  opts: {
+    cryptoKey?: string;
+    send?: typeof fetch;
+    beforeNewBot?: (uid: string) => Promise<void>;
+    secrets?: ApiBotSecretIO;
+  } = {},
+): Promise<CreateApiBotResult> {
+  const provider = getBotProvider(input.provider);
+  if (!provider) throw new OAuthError("invalid_request", `Fournisseur inconnu : « ${input.provider} ».`);
+  const name = input.name.trim().slice(0, 40);
+  const baseId = slugify(name);
+  if (baseId.length < 2) throw new OAuthError("invalid_request", "Le nom du bot doit contenir au moins 2 lettres ou chiffres.");
+  if (reservedIds().has(baseId)) throw new OAuthError("invalid_request", `« ${name} » est un nom réservé.`);
+
+  const cryptoKey = opts.cryptoKey ?? botCryptoKey();
+  if (!cryptoKey) throw new OAuthError("failed_precondition", "Stockage des clés indisponible (BOT_API_CRYPTO_KEY manquant).");
+
+  const apiKey = cleanKey(input.apiKey);
+  const model = (input.model || provider.defaultModel).trim();
+  if (!model) throw new OAuthError("invalid_request", "Indique un modèle.");
+
+  try {
+    await provider.listModels(apiKey, opts.send);
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+
+  let id = baseId;
+  let existing = await store.getBot(id);
+  if (existing && existing.ownerUid !== uid) {
+    id = `${baseId.slice(0, 22)}-${uid.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6)}`;
+    existing = await store.getBot(id);
+    if (existing && existing.ownerUid !== uid) throw new OAuthError("invalid_request", "Ce nom est déjà pris, essaie-en un autre.");
+  }
+  if (existing && existing.mode === "mcp") {
+    throw new OAuthError("invalid_request", "Un bot MCP porte déjà ce nom. Choisis un autre nom, ou retire le bot MCP d'abord.");
+  }
+  if (!existing && opts.beforeNewBot) await opts.beforeNewBot(uid);
+
+  const subtitle = (input.subtitle ?? "").trim().slice(0, 60) || `${provider.label} · API`;
+  const bot: BotRecord = {
+    id,
+    name,
+    subtitle,
+    ...botVisual(name),
+    ownerUid: uid,
+    createdAt: existing?.createdAt ?? now,
+    restUntil: existing?.restUntil ?? null,
+    restReason: existing?.restReason ?? null,
+    mode: "api",
+    provider: provider.id,
+    model,
+    hasApiKey: true,
+    lastSeen: now,
+  };
+  await store.putBot(bot);
+  const secrets = opts.secrets ?? defaultSecrets;
+  await secrets.put(id, {
+    ownerUid: uid,
+    provider: provider.id,
+    sealed: sealApiKey(apiKey, cryptoKey),
+    updatedAt: now,
+  });
+  return { botId: id, name, provider: provider.id, model, hasApiKey: true };
+}
+
+/** Replace the API key of an existing API bot. */
+export async function updateApiBotKey(
+  store: OAuthStore,
+  uid: string,
+  botId: string,
+  apiKeyRaw: string,
+  opts: { cryptoKey?: string; send?: typeof fetch; model?: string; secrets?: ApiBotSecretIO } = {},
+): Promise<{ botId: string; hasApiKey: true; model: string }> {
+  const bot = await store.getBot(botId);
+  if (!bot || bot.ownerUid !== uid || bot.mode !== "api") throw new OAuthError("invalid_request", "Bot API introuvable.");
+  const provider = getBotProvider(bot.provider || "");
+  if (!provider) throw new OAuthError("invalid_request", "Fournisseur inconnu sur ce bot.");
+  const cryptoKey = opts.cryptoKey ?? botCryptoKey();
+  if (!cryptoKey) throw new OAuthError("failed_precondition", "Stockage des clés indisponible (BOT_API_CRYPTO_KEY manquant).");
+  const apiKey = cleanKey(apiKeyRaw);
+  try {
+    await provider.listModels(apiKey, opts.send);
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+  const model = (opts.model || bot.model || provider.defaultModel).trim();
+  const secrets = opts.secrets ?? defaultSecrets;
+  await secrets.put(botId, { ownerUid: uid, provider: provider.id, sealed: sealApiKey(apiKey, cryptoKey), updatedAt: Date.now() });
+  await store.updateBot(botId, { hasApiKey: true, model, lastSeen: Date.now() });
+  return { botId, hasApiKey: true, model };
+}
+
+/** List models for a provider using a fresh key (connect form) or a stored bot key. */
+export async function listApiModels(
+  store: OAuthStore,
+  uid: string,
+  input: { provider: string; apiKey?: string; botId?: string },
+  opts: { cryptoKey?: string; send?: typeof fetch; secrets?: ApiBotSecretIO } = {},
+): Promise<{ models: { id: string }[] }> {
+  const provider = getBotProvider(input.provider);
+  if (!provider) throw new OAuthError("invalid_request", `Fournisseur inconnu : « ${input.provider} ».`);
+  let apiKey = (input.apiKey ?? "").trim();
+  if (!apiKey && input.botId) {
+    const bot = await store.getBot(input.botId);
+    if (!bot || bot.ownerUid !== uid || bot.mode !== "api") throw new OAuthError("invalid_request", "Bot API introuvable.");
+    const cryptoKey = opts.cryptoKey ?? botCryptoKey();
+    const secrets = opts.secrets ?? defaultSecrets;
+    apiKey = (await secrets.readKey(input.botId, cryptoKey)) ?? "";
+  }
+  if (!apiKey) throw new OAuthError("invalid_request", "Colle ta clé API pour lister les modèles.");
+  try {
+    const models = await provider.listModels(apiKey, opts.send);
+    return { models };
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+}
+
+export async function removeApiBotArtifacts(botId: string): Promise<void> {
+  await deleteBotSecret(botId);
+}
+
+/** Post a bot message and release the floor, same atomic rule as MCP `postIfTurn`. */
+export async function postApiBotReply(roomId: string, botId: string, text: string, instruction: string | null): Promise<boolean> {
+  const db = adminDb();
+  const ref = db.doc(`rooms/${roomId}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const turn = snap.data()?.turn as { state?: string; speakerId?: string | null; instruction?: string | null } | undefined;
+    if (!turn || turn.state !== "waiting_bot" || turn.speakerId !== botId) return false;
+    tx.set(ref.collection("messages").doc(), {
+      authorId: botId,
+      kind: "text",
+      text,
+      ts: Date.now(),
+      ...(instruction || turn.instruction ? { instruction: instruction ?? turn.instruction } : {}),
+    });
+    tx.set(ref, { turn: { ...turn, speakerId: null } }, { merge: true });
+    return true;
+  });
+}
+
+export interface ApiBotRunInput {
+  roomId: string;
+  bot: BotRecord;
+  instruction: string | null;
+  messages: Msg[];
+  context: string;
+  names: Map<string, string>;
+  cryptoKey?: string;
+  send?: typeof fetch;
+  /** Prefer stream; fall back to complete if the body is not streamable. */
+  preferStream?: boolean;
+}
+
+/**
+ * Call the bot's provider and post one room message. Returns a user-facing error string on failure
+ * (already posted as a system note by the caller when needed).
+ */
+export async function runApiBotTurn(input: ApiBotRunInput): Promise<{ ok: true } | { ok: false; error: string }> {
+  const provider: ModelProvider | null = getBotProvider(input.bot.provider || "");
+  if (!provider) return { ok: false, error: `Fournisseur inconnu pour ${input.bot.name}.` };
+  const cryptoKey = input.cryptoKey ?? botCryptoKey();
+  const apiKey = await readBotApiKey(input.bot.id, cryptoKey);
+  if (!apiKey) return { ok: false, error: `Clé API manquante pour ${input.bot.name}. Rouvre le branchement et enregistre une clé.` };
+
+  const author = (id: string) => (id === "human" ? HUMAN_NAME : id === "orchestrator" ? AGENT_NAME : (input.names.get(id) ?? id));
+  const transcript = input.messages
+    .filter((m) => m.kind === "text")
+    .map((m) => ({ author: author(m.authorId), text: m.text }));
+  const messages = museTurnMessages({
+    botName: input.bot.name,
+    instruction: input.instruction,
+    transcript,
+    context: input.context,
+  });
+  const model = input.bot.model || provider.defaultModel;
+
+  let raw: string;
+  try {
+    if (input.preferStream !== false) {
+      raw = await provider.stream({ apiKey, model, messages, send: input.send });
+    } else {
+      raw = await provider.complete({ apiKey, model, messages, send: input.send });
+    }
+  } catch (e) {
+    const msg = e instanceof ProviderError ? e.message : "Appel au fournisseur impossible.";
+    return { ok: false, error: msg };
+  }
+
+  const checked = checkOutgoing(raw.slice(0, 2000));
+  if (!checked.ok) return { ok: false, error: checked.error };
+
+  await adminDb().doc(`bots/${input.bot.id}`).update({ lastSeen: Date.now() });
+  const posted = await postApiBotReply(input.roomId, input.bot.id, checked.text, input.instruction);
+  if (!posted) return { ok: false, error: "Ce n'est plus le tour de ce bot (tour déjà pris)." };
+  return { ok: true };
+}

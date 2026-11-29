@@ -6,6 +6,8 @@ import { adminDb } from "./admin.js";
 import { isAllowed } from "./access.js";
 import { aiSettings } from "./ai.js";
 import { aiBrain } from "./brain.js";
+import { apiBotDriver } from "./apiBotDriver.js";
+import { BOT_API_CRYPTO_KEY } from "./botSecrets.js";
 import { getAuth } from "firebase-admin/auth";
 import { readMessageTargets } from "./agentMentions.js";
 import { Engine, type Brain, type Msg } from "./engine.js";
@@ -20,9 +22,10 @@ const REGION = "europe-west1";
  *  - message de l'humain  → cadrage, choix du premier bot, consigne
  *  - réponse d'un bot     → relais vers le suivant, ou synthèse + cartes à valider
  * Les messages de Maestro elle-même, les notes et les cartes ne déclenchent rien.
+ * Un bot en mode API est appelé ici (clé scellée), pas via MCP.
  */
 export const orchestratorOnMessage = onDocumentCreated(
-  { document: "rooms/{roomId}/messages/{msgId}", region: REGION, secrets: [AI_API_KEY], timeoutSeconds: 180, maxInstances: 10 },
+  { document: "rooms/{roomId}/messages/{msgId}", region: REGION, secrets: [AI_API_KEY, BOT_API_CRYPTO_KEY], timeoutSeconds: 180, maxInstances: 10 },
   async (event) => {
     const data = event.data?.data();
     if (!data || data.kind !== "text" || data.authorId === "orchestrator") return;
@@ -40,7 +43,13 @@ export const orchestratorOnMessage = onDocumentCreated(
     } catch (e) {
       console.error("Réglage de l'IA invalide", e);
     }
-    const engine = new Engine(roomPort(roomId, uid), brain);
+    let cryptoKey = "";
+    try {
+      cryptoKey = BOT_API_CRYPTO_KEY.value();
+    } catch {
+      cryptoKey = "";
+    }
+    const engine = new Engine(roomPort(roomId, uid), brain, Date.now, apiBotDriver(roomId, uid, cryptoKey));
     const targets = readMessageTargets(data.targets);
     const msg: Msg = { id: msgId, authorId: String(data.authorId), kind: "text", text: String(data.text ?? ""), ts: Number(data.ts) || Date.now(), ...(targets ? { targets } : {}) };
     try {

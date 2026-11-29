@@ -3,7 +3,7 @@ import { httpsCallable } from "firebase/functions";
 import { useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
-import { createLauncherToken, removeBot, renameBot } from "../data/botsApi";
+import { createApiBot, createLauncherToken, listApiModels, removeBot, renameBot } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
 import { agentStatus } from "../data/presence";
 import { connectOffer, currentLanguage, hostedAction, runtimeMode } from "../data/runtimeMode";
@@ -118,13 +118,14 @@ function BotRow({ bot, presence, now, messages, roomName, onTest, locked = false
   );
 }
 
-/** « Brancher un bot » : un seul lien, le mode d'emploi de chaque IA, et l'état des bots en direct. */
+/** « Brancher un bot » : MCP (actuel) ou API fournisseur (Muse), et l'état des bots en direct. */
 export function ConnectBot({ agents, presence, messages, roomName, onTest, onClose }: { agents: Agent[]; presence: RoomState["presence"]; messages: Message[]; roomName: string; onTest: (text: string) => void; onClose: () => void }) {
   useEscapeClose(onClose);
   const mode = runtimeMode();
   const language = currentLanguage();
   const offer = connectOffer(mode, mode === "demo" ? "" : window.location.origin, language);
   const guides = offer.guides;
+  const [kind, setKind] = useState<"mcp" | "api">("mcp");
   const [client, setClient] = useState<"claude" | "muse" | "other">("claude");
   const guide = guides?.find((g) => g.id === client) ?? null;
   const lock = hostedAction(mode, "token", language);
@@ -141,6 +142,14 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   const [launcher, setLauncher] = useState<{ token: string; url: string } | null>(null);
   const [launcherError, setLauncherError] = useState("");
   const [launcherBusy, setLauncherBusy] = useState(false);
+  // API bot form: the key stays in this component until save; the server never returns it.
+  const [apiName, setApiName] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [apiModel, setApiModel] = useState("muse-spark-1.3");
+  const [apiModels, setApiModels] = useState<string[]>([]);
+  const [apiError, setApiError] = useState("");
+  const [apiBusy, setApiBusy] = useState(false);
+  const [apiDone, setApiDone] = useState("");
 
   const copy = (text: string, id: string) => {
     void navigator.clipboard.writeText(text).then(() => setCopied(id));
@@ -172,7 +181,38 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
     }
   };
 
-  const launcherExample = mode === "demo" ? "" : launcherConfigExample(bots, launcher?.url ?? window.location.origin);
+  const refreshModels = async () => {
+    if (!lock.enabled || !apiKey.trim()) return;
+    setApiBusy(true);
+    setApiError("");
+    try {
+      const models = await listApiModels({ provider: "muse", apiKey });
+      setApiModels(models.map((m) => m.id));
+      if (models.length && !models.some((m) => m.id === apiModel)) setApiModel(models[0].id);
+    } catch (e) {
+      setApiError(userErrorMessage(e));
+    } finally {
+      setApiBusy(false);
+    }
+  };
+
+  const saveApiBot = async () => {
+    if (!lock.enabled) return;
+    setApiBusy(true);
+    setApiError("");
+    setApiDone("");
+    try {
+      const result = await createApiBot({ name: apiName, provider: "muse", model: apiModel, apiKey });
+      setApiKey("");
+      setApiDone(`${result.name} est branché via l'API (${result.model}). La clé reste sur le serveur.`);
+    } catch (e) {
+      setApiError(userErrorMessage(e));
+    } finally {
+      setApiBusy(false);
+    }
+  };
+
+  const launcherExample = mode === "demo" ? "" : launcherConfigExample(bots.filter((b) => b.mode === "mcp"), launcher?.url ?? window.location.origin);
 
   return (
     <div className="modal" onClick={onClose}>
@@ -180,7 +220,67 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         <h2>Brancher un bot</h2>
 
         {offer.explanation && <p className="modal__muted">{offer.explanation}</p>}
-        {guides && guide && (
+
+        <div className="tabs">
+          <button className={kind === "mcp" ? "tab tab--active" : "tab"} onClick={() => setKind("mcp")}>
+            MCP
+          </button>
+          <button className={kind === "api" ? "tab tab--active" : "tab"} onClick={() => setKind("api")}>
+            API (Muse)
+          </button>
+        </div>
+
+        {kind === "api" && (
+          <>
+            <p className="modal__muted">
+              Le salon appelle Muse Spark (Meta Model API) pour ce bot : pas de client MCP à lancer. Tu colles ta propre clé ; elle est enregistrée côté serveur, jamais renvoyée au navigateur ni écrite dans le salon.
+            </p>
+            {!lock.enabled && <p className="botrow__hint">{lockReason}</p>}
+            <ol className="steps">
+              <li>
+                Crée une clé sur le <a href="https://dev.meta.ai/docs/authentication" target="_blank" rel="noreferrer">tableau de bord Model API</a> (préfixe <code>LLM_</code>).
+              </li>
+              <li>Donne un nom au bot, colle la clé, choisis un modèle (ex. <code>muse-spark-1.3</code>), puis enregistre.</li>
+              <li>Mentionne le bot dans le salon : le serveur appelle l&apos;API et poste la réponse comme n&apos;importe quel agent.</li>
+            </ol>
+            <div className="copyline">
+              <input placeholder="Nom du bot (ex. Muse Spark)" value={apiName} maxLength={40} disabled={!lock.enabled} onChange={(e) => setApiName(e.target.value)} />
+            </div>
+            <div className="copyline">
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder="Clé API (LLM_…)"
+                value={apiKey}
+                disabled={!lock.enabled}
+                onChange={(e) => setApiKey(e.target.value)}
+              />
+              <button disabled={!lock.enabled || apiBusy || !apiKey.trim()} onClick={() => void refreshModels()}>
+                Lister les modèles
+              </button>
+            </div>
+            <div className="copyline">
+              {apiModels.length > 0 ? (
+                <select value={apiModel} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)}>
+                  {apiModels.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input placeholder="Modèle (muse-spark-1.3)" value={apiModel} maxLength={80} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)} />
+              )}
+              <button disabled={!lock.enabled || apiBusy || apiName.trim().length < 2 || !apiKey.trim() || !apiModel.trim()} onClick={() => void saveApiBot()}>
+                Enregistrer
+              </button>
+            </div>
+            {apiError && <p className="gate__error">{apiError}</p>}
+            {apiDone && <p className="botrow__test botrow__test--ok">{apiDone}</p>}
+          </>
+        )}
+
+        {kind === "mcp" && guides && guide && (
           <>
             <div className="tabs">
               {guides.map((g) => (
@@ -200,6 +300,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </>
         )}
 
+        {kind === "mcp" && (
+          <>
         <h3>Mettre le bot en ligne</h3>
         <p className="modal__muted">
           Un bot n'est « en ligne » que pendant que sa session boucle sur <code>next_turn</code>. Colle l'un de ces messages au début de sa nouvelle session.
@@ -210,6 +312,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           <button onClick={() => copy(workPrompt(promptName || bots[0]?.name || ""), "work")}>{copied === "work" ? "Copié" : "Copier le message Équipe"}</button>
           <button onClick={() => copy(listeningPrompt(promptName || bots[0]?.name || ""), "prompt")}>{copied === "prompt" ? "Copié" : "Copier le message Écoute"}</button>
         </div>
+          </>
+        )}
 
         <h3>Bots connectés (tous tes salons)</h3>
         <p className="modal__muted">Pour choisir dans quels salons un bot parle, utilise « Participants du salon » dans la barre de gauche.</p>
@@ -223,8 +327,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </ul>
         )}
 
-        {mode !== "demo" && <h3>Lanceur : réveiller ou endormir un bot depuis le chat</h3>}
-        {mode !== "demo" && (<>
+        {kind === "mcp" && mode !== "demo" && <h3>Lanceur : réveiller ou endormir un bot depuis le chat</h3>}
+        {kind === "mcp" && mode !== "demo" && (<>
         <p className="modal__muted">
           Les boutons « Réveiller » et « Mettre en veille » (barre de gauche et fiche du bot) déposent une demande que seul un petit script sur ta machine peut exécuter :
           le serveur ne lance jamais rien tout seul, et la commande démarrée vient uniquement de ton fichier de configuration, jamais du réseau.
@@ -254,7 +358,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </li>
           <li>
             Liste chaque bot dans le fichier : la clé est l'identifiant du bot
-            {bots.length > 0 ? <> (les tiens : {bots.map((b) => `${b.id} (${b.name})`).join(", ")})</> : " (visible ici dès qu'il est connecté)"}, avec son dossier de
+            {bots.filter((b) => b.mode === "mcp").length > 0 ? <> (les tiens MCP : {bots.filter((b) => b.mode === "mcp").map((b) => `${b.id} (${b.name})`).join(", ")})</> : " (visible ici dès qu'il est connecté)"}, avec son dossier de
             travail (<code>cwd</code>) et la commande qui ouvre sa session — adapte-la à ton IA (<code>claude</code>, <code>muse</code>…). Chaque bot doit déjà être
             connecté dans son dossier, comme pour une session normale.
             <pre className="launcher__config">{launcherExample}</pre>
@@ -269,8 +373,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         </ol>
         </>)}
 
-        {mode !== "demo" && <h3>Bot distant ou sans navigateur : lien avec jeton</h3>}
-        {mode !== "demo" && (<>
+        {kind === "mcp" && mode !== "demo" && <h3>Bot distant ou sans navigateur : lien avec jeton</h3>}
+        {kind === "mcp" && mode !== "demo" && (<>
         <p className="modal__muted">
           Pour un bot hébergé ailleurs (VM, cloud) ou une IA qui n'ouvre pas de fenêtre de connexion, ce parcours aboutit sans redirection : génère un lien avec jeton,
           place-le toi-même dans la configuration MCP de ce bot, et il est connecté. Il est montré une seule fois : ne le colle jamais dans une conversation.

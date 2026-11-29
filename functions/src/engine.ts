@@ -70,6 +70,18 @@ export interface BotInfo {
   /** Repos déclaré (voir rest.ts) : fin (ms epoch) et raison ; absents = pas de repos */
   restUntil?: number;
   restReason?: string;
+  /** mcp (default) = polls; api = server calls a model provider. */
+  mode?: "mcp" | "api";
+  /** API bots with a sealed key are treated as online without MCP presence. */
+  hasApiKey?: boolean;
+}
+
+/**
+ * Optional driver for API-mode bots: when the floor is granted, the server calls the provider
+ * and posts one reply (same turn gate as MCP). Return a user-facing error to announce in the room.
+ */
+export interface ApiBotDriver {
+  run(input: { botId: string; instruction: string | null; epoch: number }): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 export interface Msg {
   id: string;
@@ -181,6 +193,7 @@ export class Engine {
     private port: RoomPort,
     private brain: Brain | null,
     private now: () => number = Date.now,
+    private apiDriver: ApiBotDriver | null = null,
   ) {}
 
   // ---------- entrées ----------
@@ -324,9 +337,18 @@ export class Engine {
     // La consigne est publiée AVANT d'être posée dans le tour : le bot la voit aussi dans le fil.
     if (next.say) await this.port.post({ kind: "text", text: next.say });
     else await this.note(`la parole passe à ${bot.name}${next.reason ? ` — ${short(next.reason)}` : ""}`);
-    await this.port.update((t) =>
+    const granted = await this.port.update((t) =>
       t.epoch === epoch ? { state: "waiting_bot", speakerId: bot.id, lastSpeakerId: bot.id, instruction: next.say ?? null, since: this.now() } : null,
     );
+    // API bots do not poll MCP: the server calls their provider and posts once.
+    if (granted && bot.mode === "api" && this.apiDriver) {
+      const result = await this.apiDriver.run({ botId: bot.id, instruction: next.say ?? null, epoch });
+      if (!result.ok) {
+        if (!(await this.current(epoch))) return;
+        await this.note(`${bot.name} : ${result.error} La main est à ${HUMAN_NAME}.`);
+        await this.release(epoch);
+      }
+    }
   }
 
   /** Fin de session : synthèse (déposée en mémoire) si la conversation a compté, sinon simple « tour terminé ». */
@@ -443,6 +465,8 @@ export class Engine {
   // ---------- utilitaires ----------
 
   private isOnline(b: BotInfo) {
+    // API bots stay reachable while a key is stored; MCP bots need a recent tool call.
+    if (b.mode === "api") return !!b.hasApiKey;
     return this.now() - b.lastSeen < PRESENCE_WINDOW_MS;
   }
 

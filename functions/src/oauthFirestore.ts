@@ -53,6 +53,7 @@ export function oauthStore(): OAuthStore {
       const mine = await tokens.where("botId", "==", id).get();
       mine.docs.forEach((d) => batch.delete(d.ref));
       batch.delete(bots.doc(id));
+      batch.delete(db.doc(`bot_secrets/${id}`));
       await batch.commit();
     },
     async putBot(bot) {

@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Chaque compte ne voit et n'écrit que SES salons et SES bots (ownerUid = uid).
-// Les connexions de bots (oauth_*) ne sont jamais accessibles depuis le navigateur.
+// Les connexions de bots (oauth_*) et les clés API scellées (bot_secrets) ne sont jamais accessibles depuis le navigateur.
 // Sur users/{uid}, le client ne peut modifier que inboxReadIds (éléments déjà lus).
 service cloud.firestore {
   match /databases/{database}/documents {

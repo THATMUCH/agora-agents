@@ -38,7 +38,22 @@ export function roomPort(roomId: string, uid: string): RoomPort {
       // Seulement les bots invités dans CE salon (liste `botIds` ; sans liste : tous les bots du compte).
       const [snap, room] = await Promise.all([db.collection("bots").where("ownerUid", "==", uid).get(), ref.get()]);
       const botIds = room.data()?.botIds;
-      return snap.docs.filter((d) => inRoom(botIds, d.id)).map((d) => ({ id: d.id, name: String(d.data().name ?? d.id), role: String(d.data().subtitle ?? ""), lastSeen: Number(d.data().lastSeen) || 0, activityTs: Number(d.data().activity?.ts) || 0, activity: String(d.data().activity?.text ?? ""), restUntil: Number(d.data().restUntil) || 0, restReason: String(d.data().restReason ?? "") }));
+      return snap.docs.filter((d) => inRoom(botIds, d.id)).map((d) => {
+        const data = d.data();
+        const mode = data.mode === "api" ? "api" as const : "mcp" as const;
+        return {
+          id: d.id,
+          name: String(data.name ?? d.id),
+          role: String(data.subtitle ?? ""),
+          lastSeen: Number(data.lastSeen) || 0,
+          activityTs: Number(data.activity?.ts) || 0,
+          activity: String(data.activity?.text ?? ""),
+          restUntil: Number(data.restUntil) || 0,
+          restReason: String(data.restReason ?? ""),
+          mode,
+          hasApiKey: mode === "api" ? !!data.hasApiKey : undefined,
+        };
+      });
     },
 
     async post(m) {

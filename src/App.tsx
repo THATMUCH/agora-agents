@@ -56,7 +56,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const [profileBotId, setProfileBotId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoomTab>(initialTab);
-  const profileBot = state.agents.find((a) => a.id === profileBotId && a.mode === "mcp") ?? null;
+  const profileBot = state.agents.find((a) => a.id === profileBotId && (a.mode === "mcp" || a.mode === "api")) ?? null;
 
   return (
     <div className={banner ? "app app--demo" : "app"}>
@@ -108,7 +108,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         <RoutinesPanel
           roomId={room.id}
           roomName={room.name}
-          bots={state.agents.filter((a) => a.mode === "mcp").map((a) => ({ id: a.id, name: a.name }))}
+          bots={state.agents.filter((a) => a.mode === "mcp" || a.mode === "api").map((a) => ({ id: a.id, name: a.name }))}
           onClose={() => setRoutinesOpen(false)}
         />
       )}

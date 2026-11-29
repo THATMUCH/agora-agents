@@ -179,7 +179,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
         {agents.map((a) => {
           const st = agentStatus(a, presence, now);
           const resting = !!restOf(a, now);
-          const open = onSelectBot && a.mode === "mcp" ? () => onSelectBot(a.id) : undefined;
+          const open = onSelectBot && (a.mode === "mcp" || a.mode === "api") ? () => onSelectBot(a.id) : undefined;
           const wake = wakeLabel(a.wake, now);
           const showWake = !!wake && wake.tone !== "ok";
           const identity = (

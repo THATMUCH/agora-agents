@@ -1,0 +1,82 @@
+import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { assertCanAdmit } from "./admission/guard.js";
+import { createApiBot, listApiModels, updateApiBotKey } from "./apiBot.js";
+import { BOT_API_CRYPTO_KEY } from "./botSecrets.js";
+import { OAuthError } from "./oauthCore.js";
+import { oauthStore } from "./oauthFirestore.js";
+import { BOT_PROVIDER_IDS, getBotProvider } from "./providers/index.js";
+import { requireUser } from "./oauthHttp.js";
+
+const REGION = "europe-west1";
+
+const callableOpts = { region: REGION, secrets: [BOT_API_CRYPTO_KEY] };
+
+const s = (v: unknown) => (typeof v === "string" ? v : "");
+
+const fail = (e: unknown): never => {
+  if (e instanceof OAuthError) {
+    if (e.code === "failed_precondition") throw new HttpsError("failed-precondition", e.message);
+    throw new HttpsError("invalid-argument", e.message);
+  }
+  throw e;
+};
+
+const admitNewBot = (uid: string) => assertCanAdmit("bot", uid, Date.now());
+
+/** Connect a bot through a model provider API (Muse first). The key is sealed server-side and never returned. */
+export const createApiBotCall = onCall(callableOpts, async (request) => {
+  const uid = requireUser(request);
+  const d = (request.data ?? {}) as Record<string, unknown>;
+  try {
+    return await createApiBot(
+      oauthStore(),
+      uid,
+      { name: s(d.name), provider: s(d.provider) || "muse", model: s(d.model) || undefined, apiKey: s(d.apiKey), subtitle: s(d.subtitle) || undefined },
+      Date.now(),
+      { cryptoKey: BOT_API_CRYPTO_KEY.value(), beforeNewBot: admitNewBot },
+    );
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+/** Replace the sealed API key (and optional model) of an existing API bot. */
+export const updateApiBotKeyCall = onCall(callableOpts, async (request) => {
+  const uid = requireUser(request);
+  const d = (request.data ?? {}) as Record<string, unknown>;
+  try {
+    return await updateApiBotKey(oauthStore(), uid, s(d.botId), s(d.apiKey), {
+      cryptoKey: BOT_API_CRYPTO_KEY.value(),
+      model: s(d.model) || undefined,
+    });
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+/** List models for a provider. Pass a fresh apiKey, or botId to use the stored key (never sent back). */
+export const listApiModelsCall = onCall(callableOpts, async (request) => {
+  const uid = requireUser(request);
+  const d = (request.data ?? {}) as Record<string, unknown>;
+  try {
+    return await listApiModels(
+      oauthStore(),
+      uid,
+      { provider: s(d.provider) || "muse", apiKey: s(d.apiKey) || undefined, botId: s(d.botId) || undefined },
+      { cryptoKey: BOT_API_CRYPTO_KEY.value() },
+    );
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+/** Public catalog of API providers the connect form can offer (no secrets). */
+export const listBotProvidersCall = onCall({ region: REGION }, async (request) => {
+  requireUser(request);
+  return {
+    providers: BOT_PROVIDER_IDS.map((id) => {
+      const p = getBotProvider(id)!;
+      return { id: p.id, label: p.label, defaultModel: p.defaultModel };
+    }),
+  };
+});

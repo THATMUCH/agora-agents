@@ -69,6 +69,17 @@ firebase functions:secrets:set AI_API_KEY
 Paste your key at the prompt. With `AI_PROVIDER=none`, type `none`. Never put a key in a file of the repository
 or in a chat room.
 
+### Sealing keys for API-connected bots
+
+If you use **Brancher un bot → API (Muse)**, set a second secret that only seals per-bot provider keys (it is not a Muse key):
+
+```bash
+# Example: openssl rand -hex 32
+firebase functions:secrets:set BOT_API_CRYPTO_KEY
+```
+
+Without it, connecting an API bot fails with a clear error. MCP bots do not need this secret.
+
 ## 4. Deploy
 
 ```bash

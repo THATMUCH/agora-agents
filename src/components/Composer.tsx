@@ -11,7 +11,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCas
 
 export function Composer({ agents, presence, roomName, onSend }: { agents: Agent[]; presence: RoomState["presence"]; roomName: string; onSend: (text: string) => void }) {
   // On peut mentionner les bots (ils reçoivent la parole) ET Maestro, l'orchestrateur (elle répond elle-même).
-  const mentionable = agents.filter((a) => a.mode === "mcp" || a.mode === "driven");
+  const mentionable = agents.filter((a) => a.mode === "mcp" || a.mode === "api" || a.mode === "driven");
   const [draft, setDraft] = useState("");
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);

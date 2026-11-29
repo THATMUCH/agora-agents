@@ -43,7 +43,7 @@ export function ownerOptions(agents: Agent[]): OwnerOption[] {
   const options: OwnerOption[] = [{ id: HUMAN_OWNER, label: HUMAN_LABEL }];
   for (const agent of agents) {
     // Maestro anime le salon : elle ne détient pas de skills (seuls Admin et les bots en détiennent).
-    if (agent.mode === "mcp" && agent.id !== HUMAN_OWNER && !options.some((o) => o.id === agent.id)) {
+    if ((agent.mode === "mcp" || agent.mode === "api") && agent.id !== HUMAN_OWNER && !options.some((o) => o.id === agent.id)) {
       options.push({ id: agent.id, label: agent.name });
     }
   }
@@ -58,7 +58,7 @@ export function ownerLabel(owner: string, agents: Agent[]): string {
 
 /** Un propriétaire est valide s'il s'agit de Admin ou d'un agent du salon. */
 export function isKnownOwner(owner: string, agents: Agent[]): boolean {
-  return owner === HUMAN_OWNER || agents.some((a) => a.mode === "mcp" && a.id === owner);
+  return owner === HUMAN_OWNER || agents.some((a) => (a.mode === "mcp" || a.mode === "api") && a.id === owner);
 }
 
 /** Cibles de transfert d'une skill : tous les propriétaires connus sauf l'actuel. */
