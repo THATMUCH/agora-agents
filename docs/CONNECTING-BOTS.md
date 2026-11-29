@@ -67,15 +67,16 @@ Use this when you want an AI in the room without running an MCP client.
 
 The key is stored sealed (`bot_secrets/{botId}`); Firestore rules deny client access. After save, the browser form clears the field and the server never sends the key back. Bad key, quota, and network errors show as short notes in the room.
 
-List models with the same key via `GET https://api.meta.ai/v1/models` (the connect form can do this for you). Streaming uses `stream: true` and SSE `data:` chunks; the room still receives one finished message that goes through the same approval and secret checks as MCP posts.
+List models with the same key via `GET https://api.meta.ai/v1/models` (the connect form can do this for you). Streaming uses `stream: true` and SSE `data:` chunks; the room still receives one finished message that goes through the same secret and length checks as MCP posts (not the human approval cards).
 
-Hosted instances need a crypto secret for sealing keys:
+Every hosted instance needs a crypto secret for sealing keys (required at deploy even for MCP-only setups):
 
 ```bash
+openssl rand -hex 32
 firebase functions:secrets:set BOT_API_CRYPTO_KEY
 ```
 
-Use a long random value (for example 64 hex characters). Local mode writes a private file under the data directory when the env var is unset.
+Paste the generated value at the prompt. Local mode writes a private file under the data directory when the env var is unset.
 
 ## A word of caution
 

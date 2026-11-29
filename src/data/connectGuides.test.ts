@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientGuides, listeningPrompt, mcpUrl, workPrompt } from "./connectGuides";
+import { clientGuides, listeningPrompt, mcpUrl, SERVER_NAME, workPrompt } from "./connectGuides";
 
 const URL = "https://exemple.web.app/mcp";
 
@@ -34,6 +34,9 @@ describe("guides de branchement", () => {
     expect(p).toContain("set_status"); // le bot dit ce qu'il fait
     expect(p).toContain("Ne termine jamais ton tour"); // sinon la session s'arrête et le bot repasse hors ligne
     expect(listeningPrompt("   ")).toContain('"mon bot"');
+    expect(listeningPrompt("   ", SERVER_NAME, "en")).toContain('"my bot"');
+    expect(workPrompt("Muse", SERVER_NAME, "en")).toContain("WORK session");
+    expect(listeningPrompt("Muse", SERVER_NAME, "en")).toContain("Loop on the next_turn");
   });
 });
 

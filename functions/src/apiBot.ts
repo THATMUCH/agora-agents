@@ -3,9 +3,9 @@
  * The server holds the floor, calls the provider, posts once via the same turn gate as MCP.
  */
 import { AGENT_NAME, HUMAN_NAME } from "./config.js";
-import { checkOutgoing } from "./guards.js";
+import { containsSecret } from "./guards.js";
 import { botVisual, OAuthError, reservedIds, slugify, type BotRecord, type OAuthStore } from "./oauthCore.js";
-import { botCryptoKey, deleteBotSecret, putBotSecret, readBotApiKey, sealApiKey, type BotSecretRecord } from "./botSecrets.js";
+import { botCryptoKey, botSecretAad, deleteBotSecret, putBotSecret, readBotApiKey, sealApiKey, type BotSecretRecord } from "./botSecrets.js";
 import { getBotProvider, museTurnMessages, ProviderError, type ModelProvider } from "./providers/index.js";
 import type { Msg } from "./engine.js";
 import { adminDb } from "./admin.js";
@@ -87,8 +87,9 @@ export async function createApiBot(
     existing = await store.getBot(id);
     if (existing && existing.ownerUid !== uid) throw new OAuthError("invalid_request", "Ce nom est déjà pris, essaie-en un autre.");
   }
-  if (existing && existing.mode === "mcp") {
-    throw new OAuthError("invalid_request", "Un bot MCP porte déjà ce nom. Choisis un autre nom, ou retire le bot MCP d'abord.");
+  // Older MCP bots have no mode field. Only overwrite an existing bot that is already API mode.
+  if (existing && existing.mode !== "api") {
+    throw new OAuthError("invalid_request", "Un bot porte déjà ce nom. Choisis un autre nom, ou retire l'ancien bot d'abord.");
   }
   if (!existing && opts.beforeNewBot) await opts.beforeNewBot(uid);
 
@@ -113,7 +114,7 @@ export async function createApiBot(
   await secrets.put(id, {
     ownerUid: uid,
     provider: provider.id,
-    sealed: sealApiKey(apiKey, cryptoKey),
+    sealed: sealApiKey(apiKey, cryptoKey, botSecretAad(id)),
     updatedAt: now,
   });
   return { botId: id, name, provider: provider.id, model, hasApiKey: true };
@@ -142,7 +143,12 @@ export async function updateApiBotKey(
   }
   const model = (opts.model || bot.model || provider.defaultModel).trim();
   const secrets = opts.secrets ?? defaultSecrets;
-  await secrets.put(botId, { ownerUid: uid, provider: provider.id, sealed: sealApiKey(apiKey, cryptoKey), updatedAt: Date.now() });
+  await secrets.put(botId, {
+    ownerUid: uid,
+    provider: provider.id,
+    sealed: sealApiKey(apiKey, cryptoKey, botSecretAad(botId)),
+    updatedAt: Date.now(),
+  });
   await store.updateBot(botId, { hasApiKey: true, model, lastSeen: Date.now() });
   return { botId, hasApiKey: true, model };
 }
@@ -246,11 +252,14 @@ export async function runApiBotTurn(input: ApiBotRunInput): Promise<{ ok: true }
     return { ok: false, error: msg };
   }
 
-  const checked = checkOutgoing(raw.slice(0, 2000));
-  if (!checked.ok) return { ok: false, error: checked.error };
+  // Secret check on the full reply first: truncating before the check can split a key across the cut.
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, error: "Message vide." };
+  if (containsSecret(trimmed)) return { ok: false, error: "Refusé : le message ressemble à un secret (clé, jeton). Aucun secret dans le salon." };
+  const text = trimmed.slice(0, 2000);
 
   await adminDb().doc(`bots/${input.bot.id}`).update({ lastSeen: Date.now() });
-  const posted = await postApiBotReply(input.roomId, input.bot.id, checked.text, input.instruction);
+  const posted = await postApiBotReply(input.roomId, input.bot.id, text, input.instruction);
   if (!posted) return { ok: false, error: "Ce n'est plus le tour de ce bot (tour déjà pris)." };
   return { ok: true };
 }

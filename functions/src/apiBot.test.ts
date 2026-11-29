@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createApiBot, listApiModels, type ApiBotSecretIO } from "./apiBot.js";
-import { openApiKey, type BotSecretRecord } from "./botSecrets.js";
+import { botSecretAad, openApiKey, type BotSecretRecord } from "./botSecrets.js";
 import type { BotRecord, OAuthStore } from "./oauthCore.js";
 
 const CRYPTO = "c".repeat(64);
@@ -51,9 +51,13 @@ function memSecrets(): ApiBotSecretIO & { sealed: Map<string, BotSecretRecord> }
     },
     async readKey(botId, cryptoKey) {
       const rec = sealed.get(botId);
-      return rec ? openApiKey(rec.sealed, cryptoKey) : null;
+      return rec ? openApiKey(rec.sealed, cryptoKey, botSecretAad(botId)) : null;
     },
   };
+}
+
+function okSend(): typeof fetch {
+  return (async () => new Response(JSON.stringify({ data: [{ id: "muse-spark-1.3" }] }), { status: 200 })) as typeof fetch;
 }
 
 test("createApiBot validates the key, stores a sealed secret, and never keeps the plaintext on the bot", async () => {
@@ -87,7 +91,53 @@ test("createApiBot validates the key, stores a sealed secret, and never keeps th
   const rec = secrets.sealed.get("spark")!;
   assert.ok(rec.sealed);
   assert.ok(!rec.sealed.includes(KEY));
-  assert.equal(openApiKey(rec.sealed, CRYPTO), KEY);
+  assert.equal(openApiKey(rec.sealed, CRYPTO, botSecretAad("spark")), KEY);
+});
+
+test("createApiBot refuses to overwrite a non-API bot (legacy MCP has no mode)", async () => {
+  const { store, bots } = memStore();
+  bots.set("spark", {
+    id: "spark",
+    name: "Spark",
+    subtitle: "MCP",
+    initials: "SP",
+    color: "#000",
+    ownerUid: "uid1",
+    createdAt: 1,
+    restUntil: null,
+    restReason: null,
+    // no mode — older MCP bots
+  });
+  await assert.rejects(
+    () =>
+      createApiBot(store, "uid1", { name: "Spark", provider: "muse", apiKey: KEY }, 2, {
+        cryptoKey: CRYPTO,
+        send: okSend(),
+        secrets: memSecrets(),
+      }),
+    (e: Error) => /porte déjà ce nom/.test(e.message),
+  );
+});
+
+test("createApiBot may refresh an existing API bot", async () => {
+  const { store, bots } = memStore();
+  const secrets = memSecrets();
+  await createApiBot(
+    store,
+    "uid1",
+    { name: "Spark", provider: "muse", apiKey: KEY, model: "muse-spark-1.3" },
+    1,
+    { cryptoKey: CRYPTO, send: okSend(), secrets },
+  );
+  const again = await createApiBot(
+    store,
+    "uid1",
+    { name: "Spark", provider: "muse", apiKey: KEY, model: "muse-spark-1.3" },
+    2,
+    { cryptoKey: CRYPTO, send: okSend(), secrets },
+  );
+  assert.equal(again.botId, "spark");
+  assert.equal(bots.get("spark")!.mode, "api");
 });
 
 test("listApiModels rejects a bad key with a clear message", async () => {

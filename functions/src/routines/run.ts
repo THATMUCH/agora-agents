@@ -1,6 +1,8 @@
 import { getAuth } from "firebase-admin/auth";
 import { adminDb } from "../admin.js";
 import { isAllowed } from "../access.js";
+import { apiBotDriver } from "../apiBotDriver.js";
+import { botCryptoKey, BOT_API_CRYPTO_KEY } from "../botSecrets.js";
 import { Engine } from "../engine.js";
 import { roomPort } from "../enginePort.js";
 import { assessWebhook } from "./assessWebhook.js";
@@ -9,6 +11,15 @@ import { renderTemplate } from "./renderTemplate.js";
 import { deliveryIsLive, evictDeliveries, readRoutine, releaseDedupe, rememberDelivery, reserveDedupe, writeRoutineError, type StoredRoutine } from "./store.js";
 import type { RoutineGrant } from "./turn.js";
 import type { WebhookProvider } from "./webhookVerify.js";
+
+/** Crypto key for sealing / driving API bots. Empty when the secret is unset. */
+export function routineCryptoKey(): string {
+  try {
+    return BOT_API_CRYPTO_KEY.value() || botCryptoKey();
+  } catch {
+    return botCryptoKey();
+  }
+}
 
 const PROVIDERS = new Set<WebhookProvider>(["github", "stripe", "slack", "standard"]);
 
@@ -20,8 +31,11 @@ async function ownerAllowed(uid: string): Promise<boolean> {
   }
 }
 
-/** Gives the bot the floor through the orchestrator. Does not post as the bot and does not call the model. */
-export async function deliverRoutine(routine: StoredRoutine & { id: string }, input: { text: string; firedAt: number; dedupeKey: string; now: number }): Promise<RoutineGrant> {
+/** Gives the bot the floor through the orchestrator. API bots are driven; MCP bots still post themselves. */
+export async function deliverRoutine(
+  routine: StoredRoutine & { id: string },
+  input: { text: string; firedAt: number; dedupeKey: string; now: number; cryptoKey?: string },
+): Promise<RoutineGrant> {
   if (!(await ownerAllowed(routine.ownerUid))) {
     await writeRoutineError(routine.id, "account not allowed");
     return { ok: false, reason: "rejected" };
@@ -31,7 +45,13 @@ export async function deliverRoutine(routine: StoredRoutine & { id: string }, in
     await writeRoutineError(routine.id, "room not found");
     return { ok: false, reason: "rejected" };
   }
-  const engine = new Engine(roomPort(routine.roomId, routine.ownerUid), null, () => input.now);
+  const cryptoKey = typeof input.cryptoKey === "string" ? input.cryptoKey : routineCryptoKey();
+  const engine = new Engine(
+    roomPort(routine.roomId, routine.ownerUid),
+    null,
+    () => input.now,
+    apiBotDriver(routine.roomId, routine.ownerUid, cryptoKey),
+  );
   const grant = await engine.grantRoutine({
     botId: routine.botId,
     name: routine.name,

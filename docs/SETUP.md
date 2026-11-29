@@ -71,14 +71,15 @@ or in a chat room.
 
 ### Sealing keys for API-connected bots
 
-If you use **Brancher un bot → API (Muse)**, set a second secret that only seals per-bot provider keys (it is not a Muse key):
+Hosted deploys need a second secret that seals per-bot provider keys (it is not a Muse key). The orchestrator, watchdog, and routines bind it at deploy time, so set it for every hosted instance — even if you only use MCP bots today:
 
 ```bash
-# Example: openssl rand -hex 32
+# Generate once, then paste at the prompt:
+openssl rand -hex 32
 firebase functions:secrets:set BOT_API_CRYPTO_KEY
 ```
 
-Without it, connecting an API bot fails with a clear error. MCP bots do not need this secret.
+Without it, deploy or runtime fails when those functions start. Connecting an API bot also needs this secret to store keys.
 
 ## 4. Deploy
 

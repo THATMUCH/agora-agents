@@ -1,6 +1,7 @@
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { assertCanAdmit } from "./admission/guard.js";
 import { createApiBot, listApiModels, updateApiBotKey } from "./apiBot.js";
+import { allowListApiModels } from "./apiBotRateLimit.js";
 import { BOT_API_CRYPTO_KEY } from "./botSecrets.js";
 import { OAuthError } from "./oauthCore.js";
 import { oauthStore } from "./oauthFirestore.js";
@@ -57,6 +58,9 @@ export const updateApiBotKeyCall = onCall(callableOpts, async (request) => {
 /** List models for a provider. Pass a fresh apiKey, or botId to use the stored key (never sent back). */
 export const listApiModelsCall = onCall(callableOpts, async (request) => {
   const uid = requireUser(request);
+  if (!allowListApiModels(uid)) {
+    throw new HttpsError("resource-exhausted", "Trop de listes de modèles. Réessaie dans une minute.");
+  }
   const d = (request.data ?? {}) as Record<string, unknown>;
   try {
     return await listApiModels(

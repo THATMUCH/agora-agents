@@ -279,14 +279,20 @@ export class Engine {
     if (!t) return false;
     const name = await this.nameOf(who!);
     const next = relay as BotInfo | null;
-    if (next) await this.note(`${name} ne répond plus, ${next.name} ${RELAY_MARK} (même demande, reprends depuis le fil).`);
-    else await this.note(orchestratorStuck ? `tour interrompu (un incident côté serveur). La main est à ${HUMAN_NAME}.` : `${name} n'a pas répondu (est-il connecté ?). La main est à ${HUMAN_NAME}.`);
+    if (next) {
+      await this.note(`${name} ne répond plus, ${next.name} ${RELAY_MARK} (même demande, reprends depuis le fil).`);
+      // Relay grants the floor outside proceed: drive API bots here too.
+      if (next.mode === "api") await this.runApiDriver(next, t.instruction, t.epoch);
+    } else {
+      await this.note(orchestratorStuck ? `tour interrompu (un incident côté serveur). La main est à ${HUMAN_NAME}.` : `${name} n'a pas répondu (est-il connecté ?). La main est à ${HUMAN_NAME}.`);
+    }
     return true;
   }
 
   /**
    * Une routine demande la parole pour un bot. Elle n'écrit jamais à sa place :
    * le bot poste ensuite avec `postIfTurn`, une seule fois, puis la main revient à l'humain.
+   * API bots are driven here (they do not poll MCP).
    */
   async grantRoutine(input: { botId: string; name: string; text: string; firedAt: number; ttlMs?: number; dedupeKey: string }): Promise<RoutineGrant> {
     const found = (await this.port.bots()).find((b) => b.id === input.botId);
@@ -306,6 +312,7 @@ export class Engine {
       return lost.ok ? { ok: false, reason: "busy" } : lost;
     }
     if (preview.note) await this.note(preview.note);
+    if (found?.mode === "api") await this.runApiDriver(found, applied.instruction ?? null, applied.epoch);
     return preview;
   }
 
@@ -340,14 +347,26 @@ export class Engine {
     const granted = await this.port.update((t) =>
       t.epoch === epoch ? { state: "waiting_bot", speakerId: bot.id, lastSpeakerId: bot.id, instruction: next.say ?? null, since: this.now() } : null,
     );
-    // API bots do not poll MCP: the server calls their provider and posts once.
-    if (granted && bot.mode === "api" && this.apiDriver) {
-      const result = await this.apiDriver.run({ botId: bot.id, instruction: next.say ?? null, epoch });
+    if (granted && bot.mode === "api") await this.runApiDriver(bot, next.say ?? null, epoch);
+  }
+
+  /**
+   * Call the provider for an API bot that just got the floor. Any thrown error
+   * (not only ProviderError) returns the floor to the human with a clear note.
+   */
+  private async runApiDriver(bot: BotInfo, instruction: string | null, epoch: number): Promise<void> {
+    if (!this.apiDriver) return;
+    try {
+      const result = await this.apiDriver.run({ botId: bot.id, instruction, epoch });
       if (!result.ok) {
         if (!(await this.current(epoch))) return;
         await this.note(`${bot.name} : ${result.error} La main est à ${HUMAN_NAME}.`);
         await this.release(epoch);
       }
+    } catch {
+      if (!(await this.current(epoch))) return;
+      await this.note(`${bot.name} : appel au fournisseur impossible. La main est à ${HUMAN_NAME}.`);
+      await this.release(epoch);
     }
   }
 

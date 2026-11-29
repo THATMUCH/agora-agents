@@ -713,3 +713,40 @@ test("API bot without a key is offline; driver error releases the floor with a c
   assert.ok(notes.some((n) => /hors ligne/.test(n)));
   assert.equal(room.state.turn.state, "waiting_human");
 });
+
+test("API bot: grantRoutine drives the provider (routines do not stall)", async () => {
+  const apiBot: BotInfo = { id: "spark", name: "Spark", role: "API", lastSeen: 0, mode: "api", hasApiKey: true };
+  const room = fakePort([apiBot]);
+  const runs: string[] = [];
+  const engine = new Engine(room.port, null, () => NOW, {
+    async run({ botId }) {
+      runs.push(botId);
+      return { ok: true };
+    },
+  });
+  const grant = await engine.grantRoutine({
+    botId: "spark",
+    name: "standup",
+    text: "Fais le point.",
+    firedAt: NOW - 1000,
+    ttlMs: 60_000,
+    dedupeKey: "routine-api-1",
+  });
+  assert.equal(grant.ok, true);
+  assert.deepEqual(runs, ["spark"]);
+});
+
+test("API bot: driver throw releases the floor to the human", async () => {
+  const apiBot: BotInfo = { id: "spark", name: "Spark", role: "API", lastSeen: NOW, mode: "api", hasApiKey: true };
+  const room = fakePort([apiBot]);
+  const engine = new Engine(room.port, null, () => NOW, {
+    async run() {
+      throw new Error("boom");
+    },
+  });
+  await engine.onHuman(room.add("human", "@Spark salut"));
+  const notes = room.state.msgs.filter((m) => m.kind === "system").map((m) => m.text);
+  assert.ok(notes.some((n) => /impossible|main/.test(n)));
+  assert.equal(room.state.turn.state, "waiting_human");
+  assert.equal(room.state.turn.speakerId, null);
+});

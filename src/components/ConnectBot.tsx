@@ -3,6 +3,7 @@ import { httpsCallable } from "firebase/functions";
 import { useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
+import { apiBotCopy } from "../data/apiBotCopy";
 import { createApiBot, createLauncherToken, listApiModels, removeBot, renameBot } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
 import { agentStatus } from "../data/presence";
@@ -123,6 +124,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   useEscapeClose(onClose);
   const mode = runtimeMode();
   const language = currentLanguage();
+  const apiCopy = apiBotCopy(language);
   const offer = connectOffer(mode, mode === "demo" ? "" : window.location.origin, language);
   const guides = offer.guides;
   const [kind, setKind] = useState<"mcp" | "api">("mcp");
@@ -204,7 +206,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
     try {
       const result = await createApiBot({ name: apiName, provider: "muse", model: apiModel, apiKey });
       setApiKey("");
-      setApiDone(`${result.name} est branché via l'API (${result.model}). La clé reste sur le serveur.`);
+      setApiDone(apiCopy.saved(result.name, result.model));
     } catch (e) {
       setApiError(userErrorMessage(e));
     } finally {
@@ -226,37 +228,38 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
             MCP
           </button>
           <button className={kind === "api" ? "tab tab--active" : "tab"} onClick={() => setKind("api")}>
-            API (Muse)
+            {apiCopy.tab}
           </button>
         </div>
 
         {kind === "api" && (
           <>
-            <p className="modal__muted">
-              Le salon appelle Muse Spark (Meta Model API) pour ce bot : pas de client MCP à lancer. Tu colles ta propre clé ; elle est enregistrée côté serveur, jamais renvoyée au navigateur ni écrite dans le salon.
-            </p>
+            <p className="modal__muted">{apiCopy.intro}</p>
             {!lock.enabled && <p className="botrow__hint">{lockReason}</p>}
             <ol className="steps">
               <li>
-                Crée une clé sur le <a href="https://dev.meta.ai/docs/authentication" target="_blank" rel="noreferrer">tableau de bord Model API</a> (préfixe <code>LLM_</code>).
+                {apiCopy.step1}{" "}
+                <a href="https://dev.meta.ai/docs/authentication" target="_blank" rel="noreferrer">
+                  Meta Model API
+                </a>
               </li>
-              <li>Donne un nom au bot, colle la clé, choisis un modèle (ex. <code>muse-spark-1.3</code>), puis enregistre.</li>
-              <li>Mentionne le bot dans le salon : le serveur appelle l&apos;API et poste la réponse comme n&apos;importe quel agent.</li>
+              <li>{apiCopy.step2}</li>
+              <li>{apiCopy.step3}</li>
             </ol>
             <div className="copyline">
-              <input placeholder="Nom du bot (ex. Muse Spark)" value={apiName} maxLength={40} disabled={!lock.enabled} onChange={(e) => setApiName(e.target.value)} />
+              <input placeholder={apiCopy.namePlaceholder} value={apiName} maxLength={40} disabled={!lock.enabled} onChange={(e) => setApiName(e.target.value)} />
             </div>
             <div className="copyline">
               <input
                 type="password"
                 autoComplete="off"
-                placeholder="Clé API (LLM_…)"
+                placeholder={apiCopy.keyPlaceholder}
                 value={apiKey}
                 disabled={!lock.enabled}
                 onChange={(e) => setApiKey(e.target.value)}
               />
               <button disabled={!lock.enabled || apiBusy || !apiKey.trim()} onClick={() => void refreshModels()}>
-                Lister les modèles
+                {apiCopy.listModels}
               </button>
             </div>
             <div className="copyline">
@@ -269,10 +272,10 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
                   ))}
                 </select>
               ) : (
-                <input placeholder="Modèle (muse-spark-1.3)" value={apiModel} maxLength={80} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)} />
+                <input placeholder={apiCopy.modelPlaceholder} value={apiModel} maxLength={80} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)} />
               )}
               <button disabled={!lock.enabled || apiBusy || apiName.trim().length < 2 || !apiKey.trim() || !apiModel.trim()} onClick={() => void saveApiBot()}>
-                Enregistrer
+                {apiCopy.save}
               </button>
             </div>
             {apiError && <p className="gate__error">{apiError}</p>}
@@ -309,8 +312,12 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         </p>
         <input className="copyline__name" placeholder="Nom du bot (ex. Claude Code)" value={promptName} maxLength={40} onChange={(e) => setPromptName(e.target.value)} />
         <div className="copyline">
-          <button onClick={() => copy(workPrompt(promptName || bots[0]?.name || ""), "work")}>{copied === "work" ? "Copié" : "Copier le message Équipe"}</button>
-          <button onClick={() => copy(listeningPrompt(promptName || bots[0]?.name || ""), "prompt")}>{copied === "prompt" ? "Copié" : "Copier le message Écoute"}</button>
+          <button onClick={() => copy(workPrompt(promptName || bots[0]?.name || "", undefined, language), "work")}>
+            {copied === "work" ? apiCopy.copied : apiCopy.copyWork}
+          </button>
+          <button onClick={() => copy(listeningPrompt(promptName || bots[0]?.name || "", undefined, language), "prompt")}>
+            {copied === "prompt" ? apiCopy.copied : apiCopy.copyListen}
+          </button>
         </div>
           </>
         )}
