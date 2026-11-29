@@ -72,7 +72,7 @@ Cloud agents cannot reach `127.0.0.1`. Install [`cloudflared`](https://github.co
 
 ## Connect a bot by hand
 
-Keep the app open. The address is `http://127.0.0.1:4517/mcp` (the *Brancher un bot* panel shows the commands). For example:
+Keep the app open. The address is `http://127.0.0.1:4517/mcp` (the *Connect a bot* panel shows the commands). For example:
 
 ```bash
 claude mcp add --scope project --transport http agora-local http://127.0.0.1:4517/mcp

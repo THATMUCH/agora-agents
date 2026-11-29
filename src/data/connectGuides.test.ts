@@ -10,7 +10,7 @@ describe("guides de branchement", () => {
   });
 
   it("chaque IA a des commandes et des étapes, et chaque commande contient l'adresse du salon", () => {
-    const guides = clientGuides(URL);
+    const guides = clientGuides(URL, "salon", "fr");
     expect(guides.map((g) => g.id)).toEqual(["claude", "muse", "other"]);
     for (const g of guides) {
       expect(g.steps.length).toBeGreaterThan(1);
@@ -18,6 +18,17 @@ describe("guides de branchement", () => {
     }
     expect(guides[0].commands[0]).toBe(`claude mcp add --scope project --transport http salon ${URL}`);
     expect(guides[1].commands).toEqual([`muse mcp add salon --url ${URL}`, "muse mcp login salon"]);
+    expect(guides[0].steps.join(" ")).toContain("connexion au salon");
+    expect(guides[2].steps.join(" ")).toContain("lien secret");
+  });
+
+  it("ships the same commands in English with plain-language steps", () => {
+    const guides = clientGuides(URL, "salon", "en");
+    expect(guides[0].commands[0]).toBe(`claude mcp add --scope project --transport http salon ${URL}`);
+    expect(guides[0].steps.join(" ")).toMatch(/room connection/i);
+    expect(guides[0].steps.join(" ")).not.toMatch(/\bMCP\b/);
+    expect(guides[2].label).toBe("Other AI");
+    expect(guides[2].steps.join(" ")).toMatch(/secret link/i);
   });
 
   it("jamais de secret : ni jeton, ni clé, dans les guides ni dans le message d'écoute", () => {

@@ -1,4 +1,5 @@
 import { httpsCallable } from "firebase/functions";
+import { connectUi } from "../data/connectUi";
 import { userErrorMessage } from "../data/userError";
 import { useEffect, useState } from "react";
 import { functions } from "../firebase";
@@ -16,9 +17,10 @@ const prepare = httpsCallable<Record<string, string>, Prepared>(functions, "oaut
 // `handledByBrowser` (version locale) : l'onglet qui a ouvert la demande rend lui-même la réponse au bot.
 const approve = httpsCallable<Record<string, string>, { redirectUrl: string; handledByBrowser?: boolean }>(functions, "oauthApprove");
 
-/** Page /authorize : c'est ici qu'un bot qui se branche sur le lien MCP t'envoie. Tu te connectes (déjà fait) et tu l'autorises. */
+/** Page /authorize : a bot connecting to the room link sends you here. You are already signed in; you authorize it. */
 export function Authorize() {
   const query = Object.fromEntries(new URLSearchParams(window.location.search)) as Record<string, string>;
+  const ui = connectUi();
   const [info, setInfo] = useState<Prepared | null>(null);
   const [botName, setBotName] = useState("");
   const [subtitle, setSubtitle] = useState("");
@@ -118,7 +120,7 @@ export function Authorize() {
   return (
     <main className="gate">
       <div className="gate__card">
-        <h1>Brancher un bot</h1>
+        <h1>{ui.authorizeTitle}</h1>
         {!info && !error && <p>Vérification de la demande…</p>}
         {error && <p className="gate__error">{error}</p>}
         {info && (

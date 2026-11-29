@@ -235,7 +235,7 @@ export class Guide {
     }
     if (ai === "muse") {
       this.actions.openWindow("muse");
-      return "J'ai ouvert la fenêtre : clique sur « Se connecter », puis approuve le code dans ton navigateur. Pour le mettre en ligne, passe encore par « Brancher un bot ».";
+      return "J'ai ouvert la fenêtre : clique sur « Se connecter », puis approuve le code dans ton navigateur. Pour le mettre en ligne, passe encore par « Connecter un bot ».";
     }
     const { tunnelTool } = await this.actions.prepareGrok(name, role);
     await this.invite(roomId, name);

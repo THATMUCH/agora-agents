@@ -1,61 +1,27 @@
 import { clientGuides, mcpUrl, type ClientGuide } from "./connectGuides";
+import { connectUi } from "./connectUi";
+import { languageOf, resolveLanguage, currentLanguage, SUPPORTED_LANGUAGES, type UiLanguage } from "./uiLanguage";
 
 export type RuntimeMode = "demo" | "local" | "cloud";
-export type UiLanguage = "en" | "fr";
-
-export const SUPPORTED_LANGUAGES = ["en", "fr"] as const;
+export type { UiLanguage };
+export { SUPPORTED_LANGUAGES, resolveLanguage, currentLanguage };
 
 /** Actions that call a server or wait on a live bot. Demo mode has neither. */
 export const HOSTED_ACTIONS = ["wake", "sleep", "rename", "remove", "token", "test", "rest"] as const;
 export type HostedAction = (typeof HOSTED_ACTIONS)[number];
 
-const COPY: Record<UiLanguage, { banner: string; account: string; action: string; connect: string }> = {
+const COPY: Record<UiLanguage, { banner: string; account: string; action: string }> = {
   en: {
     banner: "Demo mode: nothing is saved",
     account: "Demo mode",
     action: "This needs local or cloud mode.",
-    connect: "Connecting a bot needs local or cloud mode. Demo mode has no server.",
   },
   fr: {
     banner: "Mode démo : rien n'est enregistré",
     account: "Mode démo",
     action: "Il faut le mode local ou le mode cloud.",
-    connect: "Brancher un bot demande le mode local ou le mode cloud. Le mode démo n'a pas de serveur.",
   },
 };
-
-function baseLanguage(raw: string | null | undefined): UiLanguage | null {
-  if (!raw) return null;
-  const base = raw.trim().toLowerCase().split("-")[0];
-  return (SUPPORTED_LANGUAGES as readonly string[]).includes(base) ? (base as UiLanguage) : null;
-}
-
-/** Query, then the choice saved by the project site, then the browser, then French (the rest of the UI). */
-export function resolveLanguage(hints: { query?: string | null; stored?: string | null; locales?: readonly string[] | null }): UiLanguage {
-  const candidates = [hints.query, hints.stored, ...(hints.locales ?? [])];
-  for (const candidate of candidates) {
-    const code = baseLanguage(candidate);
-    if (code) return code;
-  }
-  return "fr";
-}
-
-export function currentLanguage(): UiLanguage {
-  if (typeof window === "undefined") return "fr";
-  let stored: string | null = null;
-  try {
-    stored = window.localStorage.getItem("agora-agents-lang");
-  } catch {
-    stored = null;
-  }
-  const locales = typeof navigator === "undefined" ? undefined : navigator.languages;
-  return resolveLanguage({ query: new URLSearchParams(window.location.search).get("lang"), stored, locales });
-}
-
-function languageOf(language?: string): UiLanguage {
-  if (language === undefined) return currentLanguage();
-  return resolveLanguage({ query: language });
-}
 
 /**
  * Local wins when both flags are set: the desktop build defines Firestore and local together.
@@ -93,6 +59,6 @@ export interface ConnectOffer {
 
 /** Demo mode returns no guide and no URL. Local and cloud keep the real MCP address. */
 export function connectOffer(mode: RuntimeMode, origin: string, language?: string, server?: string): ConnectOffer {
-  if (mode === "demo") return { guides: null, explanation: COPY[languageOf(language)].connect };
-  return { guides: clientGuides(mcpUrl(origin), server), explanation: null };
+  if (mode === "demo") return { guides: null, explanation: connectUi(language).demoExplanation };
+  return { guides: clientGuides(mcpUrl(origin), server, language), explanation: null };
 }

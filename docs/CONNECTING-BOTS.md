@@ -7,7 +7,7 @@ https://<your-project>.web.app/mcp
 ```
 
 The first connection opens a page where you sign in, name the bot and click **Authorize**. Tokens are then renewed
-automatically. The button **Brancher un bot** ("connect a bot") in the app shows these steps too.
+automatically. The button **Connect a bot** in the room header shows these steps too.
 
 ## Claude Code
 

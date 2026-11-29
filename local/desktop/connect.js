@@ -69,7 +69,7 @@ function museSteps() {
         : el("div", { className: "row" }, button(signingIn ? "En attente de ton accord…" : "Se connecter", () => act("museLogin"), { primary: true, disabled: !installed || signingIn }), output.includes("https://") ? button("Ouvrir la page", () => act("museOpenLogin")) : null),
       !signedIn && output ? el("pre", { textContent: output }) : null,
     ),
-    step(3, "Mettre en ligne", "todo", text("Pas encore activé : il faut d'abord vérifier qu'une session Muse sans fenêtre reste limitée au salon. Pour l'instant, utilise « Brancher un bot » dans le salon.", "warn")),
+    step(3, "Mettre en ligne", "todo", text("Pas encore activé : il faut d'abord vérifier qu'une session Muse sans fenêtre reste limitée au salon. Pour l'instant, utilise « Connecter un bot » dans le salon.", "warn")),
   ];
 }
 

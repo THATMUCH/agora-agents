@@ -5,6 +5,7 @@ import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
 import { createLauncherToken, removeBot, renameBot } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
+import { connectUi } from "../data/connectUi";
 import { agentStatus } from "../data/presence";
 import { connectOffer, currentLanguage, hostedAction, runtimeMode } from "../data/runtimeMode";
 import { userErrorMessage } from "../data/userError";
@@ -24,11 +25,11 @@ function useNow(everyMs: number) {
   return now;
 }
 
-function CopyLine({ text, id, copied, onCopy }: { text: string; id: string; copied: string; onCopy: (text: string, id: string) => void }) {
+function CopyLine({ text, id, copied, onCopy, copyLabel, copiedLabel }: { text: string; id: string; copied: string; onCopy: (text: string, id: string) => void; copyLabel: string; copiedLabel: string }) {
   return (
     <div className="copyline">
       <code>{text}</code>
-      <button onClick={() => onCopy(text, id)}>{copied === id ? "Copié" : "Copier"}</button>
+      <button onClick={() => onCopy(text, id)}>{copied === id ? copiedLabel : copyLabel}</button>
     </div>
   );
 }
@@ -118,11 +119,12 @@ function BotRow({ bot, presence, now, messages, roomName, onTest, locked = false
   );
 }
 
-/** « Brancher un bot » : un seul lien, le mode d'emploi de chaque IA, et l'état des bots en direct. */
+/** Connect a bot: one link, per-AI steps, and live bot status. Single entry point from the room header. */
 export function ConnectBot({ agents, presence, messages, roomName, onTest, onClose }: { agents: Agent[]; presence: RoomState["presence"]; messages: Message[]; roomName: string; onTest: (text: string) => void; onClose: () => void }) {
   useEscapeClose(onClose);
   const mode = runtimeMode();
   const language = currentLanguage();
+  const ui = connectUi(language);
   const offer = connectOffer(mode, mode === "demo" ? "" : window.location.origin, language);
   const guides = offer.guides;
   const [client, setClient] = useState<"claude" | "muse" | "other">("claude");
@@ -137,7 +139,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   const [tokenUrl, setTokenUrl] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // Jeton du lanceur : gardé seulement ici, affiché une fois, jamais écrit dans le salon ni dans un log.
+  // Launcher token: kept only here, shown once, never written to the room or a log.
   const [launcher, setLauncher] = useState<{ token: string; url: string } | null>(null);
   const [launcherError, setLauncherError] = useState("");
   const [launcherBusy, setLauncherBusy] = useState(false);
@@ -145,6 +147,10 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   const copy = (text: string, id: string) => {
     void navigator.clipboard.writeText(text).then(() => setCopied(id));
   };
+
+  const copyLine = (text: string, id: string) => (
+    <CopyLine text={text} id={id} copied={copied} onCopy={copy} copyLabel={ui.copy} copiedLabel={ui.copied} />
+  );
 
   const generate = async () => {
     if (!lock.enabled) return;
@@ -176,8 +182,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
 
   return (
     <div className="modal" onClick={onClose}>
-      <div className="modal__card" role="dialog" aria-label="Brancher un bot" onClick={(e) => e.stopPropagation()}>
-        <h2>Brancher un bot</h2>
+      <div className="modal__card" role="dialog" aria-label={ui.dialogLabel} onClick={(e) => e.stopPropagation()}>
+        <h2>{ui.button}</h2>
 
         {offer.explanation && <p className="modal__muted">{offer.explanation}</p>}
         {guides && guide && (
@@ -195,26 +201,25 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
               ))}
             </ol>
             {guide.commands.map((c, i) => (
-              <CopyLine key={c} text={c} id={`cmd-${i}`} copied={copied} onCopy={copy} />
+              <span key={c}>{copyLine(c, `cmd-${i}`)}</span>
             ))}
           </>
         )}
 
-        <h3>Mettre le bot en ligne</h3>
-        <p className="modal__muted">
-          Un bot n'est « en ligne » que pendant que sa session boucle sur <code>next_turn</code>. Colle l'un de ces messages au début de sa nouvelle session.
-          <strong> Équipe</strong> : le bot travaille vraiment (code, tests) et rapporte ses actions dans le chat. <strong>Écoute</strong> : il discute seulement.
+        <h3>{ui.onlineHeading}</h3>
+        <p className="modal__muted" title="next_turn">
+          {ui.onlineHelp}
         </p>
-        <input className="copyline__name" placeholder="Nom du bot (ex. Claude Code)" value={promptName} maxLength={40} onChange={(e) => setPromptName(e.target.value)} />
+        <input className="copyline__name" placeholder={ui.onlineNamePlaceholder} value={promptName} maxLength={40} onChange={(e) => setPromptName(e.target.value)} />
         <div className="copyline">
-          <button onClick={() => copy(workPrompt(promptName || bots[0]?.name || ""), "work")}>{copied === "work" ? "Copié" : "Copier le message Équipe"}</button>
-          <button onClick={() => copy(listeningPrompt(promptName || bots[0]?.name || ""), "prompt")}>{copied === "prompt" ? "Copié" : "Copier le message Écoute"}</button>
+          <button onClick={() => copy(workPrompt(promptName || bots[0]?.name || ""), "work")}>{copied === "work" ? ui.copied : ui.copyWork}</button>
+          <button onClick={() => copy(listeningPrompt(promptName || bots[0]?.name || ""), "prompt")}>{copied === "prompt" ? ui.copied : ui.copyListen}</button>
         </div>
 
-        <h3>Bots connectés (tous tes salons)</h3>
-        <p className="modal__muted">Pour choisir dans quels salons un bot parle, utilise « Participants du salon » dans la barre de gauche.</p>
+        <h3>{ui.connectedHeading}</h3>
+        <p className="modal__muted">{ui.connectedHelp}</p>
         {bots.length === 0 ? (
-          <p className="modal__muted">En attente d'un premier bot… Il apparaît ici dès qu'il s'est connecté.</p>
+          <p className="modal__muted">{ui.waitingFirst}</p>
         ) : (
           <ul className="botlist">
             {bots.map((b) => (
@@ -223,17 +228,15 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </ul>
         )}
 
-        {mode !== "demo" && <h3>Lanceur : réveiller ou endormir un bot depuis le chat</h3>}
+        {mode !== "demo" && <h3 title={ui.launcherTooltip}>{ui.launcherHeading}</h3>}
         {mode !== "demo" && (<>
-        <p className="modal__muted">
-          Les boutons « Réveiller » et « Mettre en veille » (barre de gauche et fiche du bot) déposent une demande que seul un petit script sur ta machine peut exécuter :
-          le serveur ne lance jamais rien tout seul, et la commande démarrée vient uniquement de ton fichier de configuration, jamais du réseau.
-          {AGENT_NAME} n'est pas concerné : il tourne côté serveur.
+        <p className="modal__muted" title={ui.launcherTooltip}>
+          {ui.launcherHelp}
         </p>
         <ol className="steps">
           <li>
             Crée le fichier de configuration <code>~/.salon-launcher.json</code> :
-            <CopyLine text={`${LAUNCHER_COMMAND} --init`} id="launcher-init" copied={copied} onCopy={copy} />
+            {copyLine(`${LAUNCHER_COMMAND} --init`, "launcher-init")}
           </li>
           <li>
             Génère le jeton du lanceur, puis colle-le dans ce fichier (champs <code>token</code> et <code>url</code>). Il n'est montré qu'une seule fois : ne le colle
@@ -246,8 +249,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
             {launcherError && <p className="gate__error">{launcherError}</p>}
             {launcher && (
               <>
-                <CopyLine text={launcher.token} id="launcher-token" copied={copied} onCopy={copy} />
-                <CopyLine text={launcher.url} id="launcher-url" copied={copied} onCopy={copy} />
+                {copyLine(launcher.token, "launcher-token")}
+                {copyLine(launcher.url, "launcher-url")}
                 <p className="botrow__hint">Note ce jeton maintenant : il ne sera plus affiché. Si tu le perds, génère-en un nouveau (l'ancien cessera de fonctionner).</p>
               </>
             )}
@@ -259,34 +262,33 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
             connecté dans son dossier, comme pour une session normale.
             <pre className="launcher__config">{launcherExample}</pre>
             <div className="copyline">
-              <button onClick={() => copy(launcherExample, "launcher-config")}>{copied === "launcher-config" ? "Copié" : "Copier l'exemple"}</button>
+              <button onClick={() => copy(launcherExample, "launcher-config")}>{copied === "launcher-config" ? ui.copied : "Copier l'exemple"}</button>
             </div>
           </li>
           <li>
             Lance le lanceur et laisse-le tourner, par exemple dans un onglet de terminal (il vérifie les demandes toutes les 5 secondes, Ctrl+C pour quitter) :
-            <CopyLine text={LAUNCHER_COMMAND} id="launcher-run" copied={copied} onCopy={copy} />
+            {copyLine(LAUNCHER_COMMAND, "launcher-run")}
           </li>
         </ol>
         </>)}
 
-        {mode !== "demo" && <h3>Bot distant ou sans navigateur : lien avec jeton</h3>}
+        {mode !== "demo" && <h3 title={ui.remoteTooltip}>{ui.remoteHeading}</h3>}
         {mode !== "demo" && (<>
-        <p className="modal__muted">
-          Pour un bot hébergé ailleurs (VM, cloud) ou une IA qui n'ouvre pas de fenêtre de connexion, ce parcours aboutit sans redirection : génère un lien avec jeton,
-          place-le toi-même dans la configuration MCP de ce bot, et il est connecté. Il est montré une seule fois : ne le colle jamais dans une conversation.
+        <p className="modal__muted" title={ui.remoteTooltip}>
+          {ui.remoteHelp}
         </p>
           <div className="copyline">
-            <input placeholder="Nom du bot (ex. Atlas)" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+            <input placeholder={ui.remoteNamePlaceholder} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
             <button disabled={busy || name.trim().length < 2} onClick={() => void generate()}>
-              Générer
+              {ui.generate}
             </button>
           </div>
           {error && <p className="gate__error">{error}</p>}
-          {tokenUrl && <CopyLine text={tokenUrl} id="token" copied={copied} onCopy={copy} />}
+          {tokenUrl && copyLine(tokenUrl, "token")}
         </>)}
 
         <button className="modal__close" onClick={onClose}>
-          Fermer
+          {ui.close}
         </button>
       </div>
     </div>

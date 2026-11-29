@@ -44,7 +44,6 @@ interface SidebarProps {
   agents: Agent[];
   turn: RoomState["turn"];
   presence: RoomState["presence"];
-  onConnect: () => void;
   /** Choisir les bots de ce salon (indisponible hors Firestore) */
   onManageBots?: () => void;
   /** Ouvrir le plan du projet (nombre de tâches affiché) */
@@ -57,7 +56,7 @@ interface SidebarProps {
   onSignOut?: () => void;
 }
 
-export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateRoom, onRenameRoom, agents, turn, presence, onConnect, onManageBots, onOpenPlan, onOpenRoutines, taskCount, onSelectBot, onSignOut }: SidebarProps) {
+export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateRoom, onRenameRoom, agents, turn, presence, onManageBots, onOpenPlan, onOpenRoutines, taskCount, onSelectBot, onSignOut }: SidebarProps) {
   const now = useNow(5_000);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
@@ -230,9 +229,6 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
           Participants du salon
         </button>
       )}
-      <button className="connect-btn" onClick={onConnect}>
-        + Brancher un bot
-      </button>
 
       {onSignOut && (
         <button className="connect-btn" onClick={onSignOut}>
