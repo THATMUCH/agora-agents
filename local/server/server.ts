@@ -3,7 +3,7 @@
  * Il écoute uniquement sur 127.0.0.1. Le code de `functions/` est repris tel quel (voir local/build.mjs).
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import * as exported from "../../functions/src/index.js";
@@ -84,7 +84,20 @@ export async function startServer(options: ServerOptions) {
   useDatabase(db);
   // Une instance locale n'a qu'une personne : la liste d'accès de la version hébergée ne s'applique pas.
   process.env.ALLOWED_EMAILS = "*";
+  // Key that seals per-bot provider API keys. Prefer env; otherwise a private file in the data dir.
+  const botCryptoFile = join(options.dataDir, "bot-api-crypto.key");
+  const botCryptoKey =
+    (options.env ?? process.env).BOT_API_CRYPTO_KEY?.trim() ||
+    (existsSync(botCryptoFile)
+      ? readFileSync(botCryptoFile, "utf8").trim()
+      : (() => {
+          const key = randomBytes(32).toString("hex");
+          writeFileSync(botCryptoFile, key, { mode: 0o600 });
+          return key;
+        })());
+  process.env.BOT_API_CRYPTO_KEY = botCryptoKey;
   useSecrets((name) => {
+    if (name === "BOT_API_CRYPTO_KEY") return botCryptoKey;
     if (name !== "AI_API_KEY") return "";
     try {
       return settings.key();

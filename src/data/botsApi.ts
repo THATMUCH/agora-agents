@@ -4,6 +4,13 @@ import { functions } from "../firebase";
 const rename = httpsCallable<{ botId: string; name: string; subtitle?: string }, { botId: string; name: string }>(functions, "renameBot");
 const remove = httpsCallable<{ botId: string }, { ok: boolean }>(functions, "removeBot");
 const rest = httpsCallable<{ botId: string; until: number | null; reason?: string }, { ok: boolean }>(functions, "setBotRest");
+const createApi = httpsCallable<
+  { name: string; provider: string; model?: string; apiKey: string; subtitle?: string },
+  { botId: string; name: string; provider: string; model: string; hasApiKey: true }
+>(functions, "createApiBot");
+const updateApiKey = httpsCallable<{ botId: string; apiKey: string; model?: string }, { botId: string; hasApiKey: true; model: string }>(functions, "updateApiBotKey");
+const listModels = httpsCallable<{ provider: string; apiKey?: string; botId?: string }, { models: { id: string }[] }>(functions, "listApiModels");
+const listProviders = httpsCallable<Record<string, never>, { providers: { id: string; label: string; defaultModel: string }[] }>(functions, "listBotProviders");
 
 /** Renomme un de tes bots : même identifiant, donc même historique. Lève une erreur lisible (nom pris, réservé…). */
 export async function renameBot(botId: string, name: string, subtitle?: string): Promise<void> {
@@ -34,4 +41,30 @@ export async function requestBotWake(botId: string, action: "start" | "stop"): P
 /** Crée (ou remplace) le jeton du lanceur local ; à montrer une seule fois, jamais à stocker dans le salon. */
 export async function createLauncherToken(): Promise<{ token: string; url: string }> {
   return (await launcherToken({})).data;
+}
+
+/** Connect a bot through a model provider API. The key is sealed server-side and never returned. */
+export async function createApiBot(input: {
+  name: string;
+  provider: string;
+  model?: string;
+  apiKey: string;
+  subtitle?: string;
+}): Promise<{ botId: string; name: string; provider: string; model: string }> {
+  return (await createApi(input)).data;
+}
+
+/** Replace the sealed API key of an existing API bot. */
+export async function updateApiBotKey(botId: string, apiKey: string, model?: string): Promise<{ model: string }> {
+  return (await updateApiKey({ botId, apiKey, model })).data;
+}
+
+/** List models for a provider (fresh key or stored bot key). */
+export async function listApiModels(input: { provider: string; apiKey?: string; botId?: string }): Promise<{ id: string }[]> {
+  return (await listModels(input)).data.models;
+}
+
+/** Catalog of API providers the connect form can offer. */
+export async function listBotProviders(): Promise<{ id: string; label: string; defaultModel: string }[]> {
+  return (await listProviders({})).data.providers;
 }

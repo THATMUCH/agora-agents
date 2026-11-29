@@ -74,3 +74,12 @@ npm --prefix functions ci
 npm run build
 firebase deploy
 ```
+
+**API bots (Muse) and `BOT_API_CRYPTO_KEY`.** Hosted deploys that pull this version must set a sealing secret before (or as part of) deploy. The orchestrator, watchdog, and routines declare it, so Firebase expects it even if you only use MCP bots:
+
+```bash
+openssl rand -hex 32
+firebase functions:secrets:set BOT_API_CRYPTO_KEY
+```
+
+Paste the value at the prompt. Without it, those functions fail to start. This secret only seals per-bot provider keys; it is not a Muse or orchestrator AI key. See [setup](docs/SETUP.md).

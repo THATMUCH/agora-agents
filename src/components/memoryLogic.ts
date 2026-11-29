@@ -29,7 +29,7 @@ export function authorCategory(source: string, agents: Agent[]): AuthorCategory 
   const human = normalizeText(HUMAN_NAME);
   if (normalized === human || normalized.startsWith(`${human} (`)) return "human";
   if (normalized === normalizeText(AGENT_NAME) || normalized === "orchestrator") return "orchestrator";
-  if (agents.some((a) => a.mode === "mcp" && normalizeText(a.name) === normalized)) return "bot";
+  if (agents.some((a) => (a.mode === "mcp" || a.mode === "api") && normalizeText(a.name) === normalized)) return "bot";
   return "other";
 }
 

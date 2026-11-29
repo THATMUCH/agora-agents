@@ -26,7 +26,7 @@ export function Composer({
   disabledReason?: string;
 }) {
   // On peut mentionner les bots (ils reçoivent la parole) ET Maestro, l'orchestrateur (elle répond elle-même).
-  const mentionable = agents.filter((a) => a.mode === "mcp" || a.mode === "driven");
+  const mentionable = agents.filter((a) => a.mode === "mcp" || a.mode === "api" || a.mode === "driven");
   const [draft, setDraft] = useState("");
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);

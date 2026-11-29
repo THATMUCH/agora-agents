@@ -42,7 +42,7 @@ export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
 /** Propriétaires possibles : Admin et les bots (Maestro coordonne, elle ne détient pas de tâche). */
 export const taskOwners = (agents: Agent[]): { id: string; label: string }[] => [
   { id: "human", label: HUMAN_NAME },
-  ...agents.filter((a) => a.mode === "mcp").map((a) => ({ id: a.id, label: a.name })),
+  ...agents.filter((a) => a.mode === "mcp" || a.mode === "api").map((a) => ({ id: a.id, label: a.name })),
 ];
 
 export const ownerName = (owner: string, agents: Agent[]) => (owner === "human" ? HUMAN_NAME : (agents.find((a) => a.id === owner)?.name ?? owner));

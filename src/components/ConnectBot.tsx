@@ -3,7 +3,7 @@ import { httpsCallable } from "firebase/functions";
 import { Fragment, useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
-import { createLauncherToken, removeBot, renameBot } from "../data/botsApi";
+import { createApiBot, createLauncherToken, listApiModels, removeBot, renameBot } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
 import { connectUi } from "../data/connectUi";
 import { agentStatus } from "../data/presence";
@@ -143,6 +143,17 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   const [launcher, setLauncher] = useState<{ token: string; url: string } | null>(null);
   const [launcherError, setLauncherError] = useState("");
   const [launcherBusy, setLauncherBusy] = useState(false);
+  const [kind, setKind] = useState<"mcp" | "api">("mcp");
+  // API bot form: the key stays in this component until save; the server never returns it.
+  const [apiName, setApiName] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [apiModel, setApiModel] = useState("muse-spark-1.3");
+  const [apiModels, setApiModels] = useState<string[]>([]);
+  const [apiError, setApiError] = useState("");
+  const [apiBusy, setApiBusy] = useState(false);
+  const [apiDone, setApiDone] = useState("");
+
+  const mcpBots = bots.filter((b) => b.mode !== "api");
 
   const copy = (text: string, id: string) => {
     void navigator.clipboard.writeText(text).then(() => setCopied(id));
@@ -178,7 +189,38 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
     }
   };
 
-  const launcherExample = mode === "demo" ? "" : launcherConfigExample(bots, launcher?.url ?? window.location.origin);
+  const refreshModels = async () => {
+    if (!lock.enabled || !apiKey.trim()) return;
+    setApiBusy(true);
+    setApiError("");
+    try {
+      const models = await listApiModels({ provider: "muse", apiKey });
+      setApiModels(models.map((m) => m.id));
+      if (models.length && !models.some((m) => m.id === apiModel)) setApiModel(models[0].id);
+    } catch (e) {
+      setApiError(userErrorMessage(e));
+    } finally {
+      setApiBusy(false);
+    }
+  };
+
+  const saveApiBot = async () => {
+    if (!lock.enabled) return;
+    setApiBusy(true);
+    setApiError("");
+    setApiDone("");
+    try {
+      const result = await createApiBot({ name: apiName, provider: "muse", model: apiModel, apiKey });
+      setApiKey("");
+      setApiDone(ui.apiSaved(result.name, result.model));
+    } catch (e) {
+      setApiError(userErrorMessage(e));
+    } finally {
+      setApiBusy(false);
+    }
+  };
+
+  const launcherExample = mode === "demo" ? "" : launcherConfigExample(mcpBots, launcher?.url ?? window.location.origin);
 
   return (
     <div className="modal" onClick={onClose}>
@@ -186,7 +228,68 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         <h2>{ui.button}</h2>
 
         {offer.explanation && <p className="modal__muted">{offer.explanation}</p>}
-        {guides && guide && (
+
+        <div className="tabs">
+          <button className={kind === "mcp" ? "tab tab--active" : "tab"} onClick={() => setKind("mcp")}>
+            {ui.mcpTab}
+          </button>
+          <button className={kind === "api" ? "tab tab--active" : "tab"} onClick={() => setKind("api")}>
+            {ui.apiTab}
+          </button>
+        </div>
+
+        {kind === "api" && (
+          <>
+            <p className="modal__muted">{ui.apiIntro}</p>
+            {!lock.enabled && <p className="botrow__hint">{lockReason}</p>}
+            <ol className="steps">
+              <li>
+                {ui.apiStep1}{" "}
+                <a href="https://dev.meta.ai/docs/authentication" target="_blank" rel="noreferrer">
+                  Meta Model API
+                </a>
+              </li>
+              <li>{ui.apiStep2}</li>
+              <li>{ui.apiStep3}</li>
+            </ol>
+            <div className="copyline">
+              <input placeholder={ui.apiNamePlaceholder} value={apiName} maxLength={40} disabled={!lock.enabled} onChange={(e) => setApiName(e.target.value)} />
+            </div>
+            <div className="copyline">
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder={ui.apiKeyPlaceholder}
+                value={apiKey}
+                disabled={!lock.enabled}
+                onChange={(e) => setApiKey(e.target.value)}
+              />
+              <button disabled={!lock.enabled || apiBusy || !apiKey.trim()} onClick={() => void refreshModels()}>
+                {ui.apiListModels}
+              </button>
+            </div>
+            <div className="copyline">
+              {apiModels.length > 0 ? (
+                <select value={apiModel} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)}>
+                  {apiModels.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input placeholder={ui.apiModelPlaceholder} value={apiModel} maxLength={80} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)} />
+              )}
+              <button disabled={!lock.enabled || apiBusy || apiName.trim().length < 2 || !apiKey.trim() || !apiModel.trim()} onClick={() => void saveApiBot()}>
+                {ui.apiSave}
+              </button>
+            </div>
+            {apiError && <p className="gate__error">{apiError}</p>}
+            {apiDone && <p className="botrow__test botrow__test--ok">{apiDone}</p>}
+          </>
+        )}
+
+        {kind === "mcp" && guides && guide && (
           <>
             <div className="tabs">
               {guides.map((g) => (
@@ -206,15 +309,19 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </>
         )}
 
+        {kind === "mcp" && (
+          <>
         <h3 aria-describedby="connect-online-tech">{ui.onlineHeading}</h3>
         <p className="modal__muted">
           {ui.onlineHelp} <span id="connect-online-tech">{ui.onlineTechNote}</span>
         </p>
         <input className="copyline__name" placeholder={ui.onlineNamePlaceholder} value={promptName} maxLength={40} onChange={(e) => setPromptName(e.target.value)} />
         <div className="copyline">
-          <button onClick={() => copy(workPrompt(promptName || bots[0]?.name || ""), "work")}>{copied === "work" ? ui.copied : ui.copyWork}</button>
-          <button onClick={() => copy(listeningPrompt(promptName || bots[0]?.name || ""), "prompt")}>{copied === "prompt" ? ui.copied : ui.copyListen}</button>
+          <button onClick={() => copy(workPrompt(promptName || bots[0]?.name || "", undefined, language), "work")}>{copied === "work" ? ui.copied : ui.copyWork}</button>
+          <button onClick={() => copy(listeningPrompt(promptName || bots[0]?.name || "", undefined, language), "prompt")}>{copied === "prompt" ? ui.copied : ui.copyListen}</button>
         </div>
+          </>
+        )}
 
         <h3>{ui.connectedHeading}</h3>
         <p className="modal__muted">{ui.connectedHelp}</p>
@@ -228,8 +335,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </ul>
         )}
 
-        {mode !== "demo" && <h3 aria-describedby="connect-launcher-tech">{ui.launcherHeading}</h3>}
-        {mode !== "demo" && (<>
+        {kind === "mcp" && mode !== "demo" && <h3 aria-describedby="connect-launcher-tech">{ui.launcherHeading}</h3>}
+        {kind === "mcp" && mode !== "demo" && (<>
         <p className="modal__muted">
           {ui.launcherHelp} <span id="connect-launcher-tech">{ui.launcherTechNote}</span>
         </p>
@@ -258,7 +365,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </li>
           <li>
             {ui.launcherStep3Prefix}
-            {bots.length > 0 ? ui.launcherStep3WithBots(bots.map((b) => `${b.id} (${b.name})`).join(", ")) : ui.launcherStep3Empty}
+            {mcpBots.length > 0 ? ui.launcherStep3WithBots(mcpBots.map((b) => `${b.id} (${b.name})`).join(", ")) : ui.launcherStep3Empty}
             {ui.launcherStep3Suffix}
             <pre className="launcher__config">{launcherExample}</pre>
             <div className="copyline">
@@ -272,8 +379,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         </ol>
         </>)}
 
-        {mode !== "demo" && <h3 aria-describedby="connect-remote-tech">{ui.remoteHeading}</h3>}
-        {mode !== "demo" && (<>
+        {kind === "mcp" && mode !== "demo" && <h3 aria-describedby="connect-remote-tech">{ui.remoteHeading}</h3>}
+        {kind === "mcp" && mode !== "demo" && (<>
         <p className="modal__muted">
           {ui.remoteHelp} <span id="connect-remote-tech">{ui.remoteTechNote}</span>
         </p>

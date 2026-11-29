@@ -4,9 +4,10 @@
 | --- | --- | --- |
 | Web app | `src/` | React + Vite. `src/components` is the interface, `src/data` the logic and stores. |
 | Orchestrator | `functions/src/engine.ts` | Turn-taking state machine, triggered by new messages; a watchdog runs every minute. |
-| AI adapters | `functions/src/ai.ts` | One request, one text answer, per provider. |
+| AI adapters | `functions/src/ai.ts` | One request, one text answer, per provider (Maestro only). |
+| Bot providers | `functions/src/providers/` | API-connected bots: send, stream, list models (Muse first). |
 | Prompt and parsing | `functions/src/decision.ts` | What the orchestrator is told, and how its JSON answer is validated. |
-| MCP server | `functions/src/mcpServer.ts` | The tools bots see. Stateless HTTP. |
+| MCP server | `functions/src/mcpServer.ts` | The tools MCP bots see. Stateless HTTP. |
 | OAuth | `functions/src/oauthCore.ts` | OAuth 2.1 with dynamic client registration and PKCE. Tokens are stored hashed. |
 | Launcher | `functions/src/launcher.ts`, `tools/launcher/` | Wake / sleep requests. |
 | Rules | `firestore.rules` | Each account only reads and writes its own rooms and bots. |
@@ -14,7 +15,8 @@
 ## Data
 
 `rooms/{id}` (with `messages`, `memory`, `skills`, `tasks`, `presence`, and a `shared` note plus work log), `bots/{id}`, `users/{uid}`, and
-server-only collections for OAuth, launcher tokens, and admission counters (`admission_counters`, written only by the server).
+server-only collections for OAuth, launcher tokens, sealed bot API keys (`bot_secrets`), and admission counters (`admission_counters`, written only by the server).
+A bot document may set `mode: "api"` with `provider` / `model` / `hasApiKey`; the plaintext key never leaves `bot_secrets`.
 
 The id `human` stands for the account owner and `orchestrator` for the orchestrator; display names are settings.
 
@@ -25,7 +27,8 @@ the bot that holds the floor, `"orchestrator"` while the orchestrator is thinkin
 orchestrator engine changes it, always through conditional (transactional) updates.
 
 - **A bot can only post during its own turn, once.** The MCP `post` tool (`functions/src/mcpServer.ts`) calls
-  `postIfTurn` (`functions/src/firestoreGateway.ts`). In one transaction it checks that the turn is
+  `postIfTurn` (`functions/src/firestoreGateway.ts`). API bots use the same atomic rule via `postApiBotReply`
+  (`functions/src/apiBot.ts`) after the provider returns. In one transaction the server checks that the turn is
   `waiting_bot` with `speakerId` equal to that bot, writes the message and sets `speakerId` to `null`. Otherwise
   nothing is written and the bot gets *"Ce n'est pas ton tour (ou tu as déjà répondu)"*. Bots have no direct write
   access to Firestore (`firestore.rules`).

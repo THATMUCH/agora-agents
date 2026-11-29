@@ -59,6 +59,27 @@ export interface ConnectUiCopy {
   authorizeChecking: string;
   /** Demo-mode explanation when guides are hidden. */
   demoExplanation: string;
+  /** Tabs: MCP client vs provider API. */
+  mcpTab: string;
+  apiTab: string;
+  apiIntro: string;
+  apiStep1: string;
+  apiStep2: string;
+  apiStep3: string;
+  apiNamePlaceholder: string;
+  apiKeyPlaceholder: string;
+  apiListModels: string;
+  apiModelPlaceholder: string;
+  apiSave: string;
+  apiSaved: (name: string, model: string) => string;
+  /** Bot profile: replace sealed key. */
+  replaceKey: string;
+  replaceKeyHelp: string;
+  newApiKeyLabel: string;
+  saveKey: string;
+  keyReplaced: string;
+  apiBotHint: (provider: string, model: string | undefined) => string;
+  cancel: string;
 }
 
 function copyFor(lang: UiLanguage): ConnectUiCopy {
@@ -109,6 +130,27 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       authorizeTitle: "Connect a bot",
       authorizeChecking: "Checking the request…",
       demoExplanation: "Connecting a bot needs local or cloud mode. Demo mode has no server.",
+      mcpTab: "MCP",
+      apiTab: "API (Muse)",
+      apiIntro:
+        "The room calls Muse Spark (Meta Model API) for this bot: no MCP client to run. You paste your own key; it is stored on the server, never sent back to the browser or written in the room.",
+      apiStep1: "Create a key in the Model API dashboard (LLM_ prefix).",
+      apiStep2: "Name the bot, paste the key, pick a model (e.g. muse-spark-1.3), then save.",
+      apiStep3: "Mention the bot in the room: the server calls the API and posts the reply like any other agent.",
+      apiNamePlaceholder: "Bot name (e.g. Muse Spark)",
+      apiKeyPlaceholder: "API key (LLM_…)",
+      apiListModels: "List models",
+      apiModelPlaceholder: "Model (muse-spark-1.3)",
+      apiSave: "Save",
+      apiSaved: (name, model) => `${name} is connected via the API (${model}). The key stays on the server.`,
+      replaceKey: "Replace key",
+      replaceKeyHelp: "Replace this bot's API key. The old one is overwritten on the server; the new key is never sent back to the browser.",
+      newApiKeyLabel: "New API key",
+      saveKey: "Save key",
+      keyReplaced: "Key replaced.",
+      apiBotHint: (provider, model) =>
+        `API bot (${provider}${model ? ` · ${model}` : ""}). No MCP session: the server calls the provider when this bot has the floor.`,
+      cancel: "Cancel",
     };
   }
   return {
@@ -156,6 +198,27 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     authorizeTitle: "Connecter un bot",
     authorizeChecking: "Vérification de la demande…",
     demoExplanation: "Connecter un bot demande le mode local ou le mode cloud. Le mode démo n'a pas de serveur.",
+    mcpTab: "MCP",
+    apiTab: "API (Muse)",
+    apiIntro:
+      "Le salon appelle Muse Spark (Meta Model API) pour ce bot : pas de client MCP à lancer. Tu colles ta propre clé ; elle est enregistrée côté serveur, jamais renvoyée au navigateur ni écrite dans le salon.",
+    apiStep1: "Crée une clé sur le tableau de bord Model API (préfixe LLM_).",
+    apiStep2: "Donne un nom au bot, colle la clé, choisis un modèle (ex. muse-spark-1.3), puis enregistre.",
+    apiStep3: "Mentionne le bot dans le salon : le serveur appelle l'API et poste la réponse comme n'importe quel agent.",
+    apiNamePlaceholder: "Nom du bot (ex. Muse Spark)",
+    apiKeyPlaceholder: "Clé API (LLM_…)",
+    apiListModels: "Lister les modèles",
+    apiModelPlaceholder: "Modèle (muse-spark-1.3)",
+    apiSave: "Enregistrer",
+    apiSaved: (name, model) => `${name} est branché via l'API (${model}). La clé reste sur le serveur.`,
+    replaceKey: "Remplacer la clé",
+    replaceKeyHelp: "Remplace la clé API de ce bot. L'ancienne est écrasée côté serveur ; la nouvelle n'est jamais renvoyée au navigateur.",
+    newApiKeyLabel: "Nouvelle clé API",
+    saveKey: "Enregistrer la clé",
+    keyReplaced: "Clé remplacée.",
+    apiBotHint: (provider, model) =>
+      `Bot API (${provider}${model ? ` · ${model}` : ""}). Pas de session MCP : le serveur appelle le fournisseur quand il a la parole.`,
+    cancel: "Annuler",
   };
 }
 

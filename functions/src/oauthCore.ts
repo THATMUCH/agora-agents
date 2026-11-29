@@ -14,7 +14,7 @@ import type { RestState } from "./rest.js";
 export const ACCESS_TTL_MS = 365 * 24 * 3600 * 1000;
 export const CODE_TTL_MS = 10 * 60 * 1000;
 // Noms qu'un bot ne peut pas prendre : identifiants techniques et noms affichés de l'humain et de l'orchestrateur.
-const reservedIds = () => new Set(["human", "orchestrator", "system", "salon", slugify(AGENT_NAME), slugify(HUMAN_NAME)]);
+export const reservedIds = () => new Set(["human", "orchestrator", "system", "salon", slugify(AGENT_NAME), slugify(HUMAN_NAME)]);
 
 export interface OAuthClient {
   clientId: string;
@@ -38,6 +38,9 @@ export interface TokenRecord {
   clientId: string | null;
   exp: number | null;
 }
+/** How the bot joins the room: MCP client (pull) or model provider API (server push). Default mcp. */
+export type BotConnectionMode = "mcp" | "api";
+
 export interface BotRecord {
   id: string;
   name: string;
@@ -51,6 +54,16 @@ export interface BotRecord {
   restReason?: string | null;
   /** Dernière demande de réveil / d'arrêt faite depuis le chat (voir launcher.ts). */
   wake?: WakeRequest | null;
+  /** mcp (default) = the bot polls MCP; api = the server calls a model provider. */
+  mode?: BotConnectionMode;
+  /** Provider id when mode is api (e.g. muse). */
+  provider?: string;
+  /** Model id when mode is api. */
+  model?: string;
+  /** True when a sealed API key is stored. Never the key itself. */
+  hasApiKey?: boolean;
+  /** Last presence touch (MCP tools or a successful API turn). */
+  lastSeen?: number;
 }
 
 export interface OAuthStore {
