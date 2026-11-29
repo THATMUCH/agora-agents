@@ -84,7 +84,7 @@ function Rail({ room, now, busy, onResolve, onOpenMemory, onSelectBot }: {
   busy: boolean;
   onResolve: Resolve;
   onOpenMemory?: () => void;
-  onSelectBot?: (id: string) => void;
+  onSelectBot?: (id: string) => void; hasOlderMessages?: boolean; onLoadOlder?: () => Promise<void>;
 }) {
   const pending = pendingProposals(room.messages);
   const fact = latestFact(room.memory);
@@ -238,7 +238,7 @@ export function Chat({
   onInterrupt,
   onResolveProposal,
   onOpenMemory,
-  onSelectBot,
+  onSelectBot, hasOlderMessages, onLoadOlder,
 }: {
   room: RoomState;
   roomName: string;
@@ -246,23 +246,23 @@ export function Chat({
   onInterrupt: () => void;
   onResolveProposal: Resolve;
   onOpenMemory?: () => void;
-  onSelectBot?: (id: string) => void;
+  onSelectBot?: (id: string) => void; hasOlderMessages?: boolean; onLoadOlder?: () => Promise<void>;
 }) {
-  const endRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null); const scrollRef = useRef<HTMLDivElement>(null); const [loadingOlder, setLoadingOlder] = useState(false); const preserveScrollRef = useRef<{ height: number; top: number } | null>(null);
   const now = useNow(10_000);
   const { turn } = room;
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
-  const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
+  const tour = orchestratorTour(room.messages, turn.turnsSinceHuman); const loadOlder = async () => { const el = scrollRef.current; if (!onLoadOlder || loadingOlder || !el) return; preserveScrollRef.current = { height: el.scrollHeight, top: el.scrollTop }; setLoadingOlder(true); try { await onLoadOlder(); } finally { setLoadingOlder(false); } };
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollRef.current; const s = preserveScrollRef.current; if (s && el) { preserveScrollRef.current = null; requestAnimationFrame(() => { el.scrollTop = el.scrollHeight - s.height + s.top; }); } else endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [room.messages.length, turn.state]);
 
   return (
     <div className="conv">
       <main className="chat">
-        <div className="chat__scroll">
+        <div className="chat__scroll" ref={scrollRef}>{hasOlderMessages && (<button className="chat__load-older" onClick={loadOlder} disabled={loadingOlder}>{loadingOlder ? "Chargement…" : "Load older messages"}</button>)}
           {room.messages.length === 0 && (
             <p className="empty">
               Écris un message : {AGENT_NAME} choisit quel bot répond.
