@@ -69,6 +69,21 @@ export function demoStore(now = Date.now()): MemoryRoomStore {
       { id: "t2", title: "Sign-in screen", owner: "nova", status: "doing", branch: "feature/sign-in-screen", updatedAt: now - 3 * min },
       { id: "t3", title: "Small-screen checks", owner: "scout", status: "todo", branch: null, updatedAt: now - 3 * min },
     ],
+    approvals: [
+      {
+        id: "a1",
+        agentId: "atlas",
+        agentName: "Atlas",
+        title: "Run the database migration",
+        summary: "Adds the users table before Scout tests the sign-in screen.",
+        kind: "command",
+        command: "npm run migrate -- --env staging",
+        cwd: "/work/mobile-app/api",
+        status: "pending",
+        createdAt: now - min,
+        expiresAt: now + 9 * min,
+      },
+    ],
     presence: {
       atlas: { lastSeen: now },
       nova: { lastSeen: now, activity: { text: "Polishing the error states", ts: now } },

@@ -1,9 +1,12 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useRef, useState } from "react";
 import { HUMAN, findAgent } from "../data/agents";
+import { buildThread } from "../data/approvals";
+import { MESSAGE_WINDOW } from "../data/messageWindow";
 import { MAX_TURNS_WITHOUT_HUMAN } from "../data/rules";
 import { activityOf, seenAgo } from "../data/presence";
 import type { Agent, Message, RoomState } from "../types";
+import { ApprovalCard, ApprovalTrace } from "./ApprovalCard";
 import { Composer } from "./Composer";
 import { MentionText } from "./MentionText";
 import { Avatar } from "./Sidebar";
@@ -242,6 +245,7 @@ export function Chat({
   onSend,
   onInterrupt,
   onResolveProposal,
+  onResolveApproval,
   onOpenMemory,
   onSelectBot,
 }: {
@@ -250,6 +254,7 @@ export function Chat({
   onSend: (text: string) => void;
   onInterrupt: () => void;
   onResolveProposal: Resolve;
+  onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
 }) {
@@ -259,25 +264,28 @@ export function Chat({
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
   const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
+  const { thread, waiting } = buildThread(room.messages, room.approvals, now, room.messages.length >= MESSAGE_WINDOW);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [room.messages.length, turn.state]);
+  }, [room.messages.length, waiting.length, turn.state]);
 
   return (
     <div className="conv">
       <main className="chat">
         <div className="chat__scroll">
-          {room.messages.length === 0 && (
+          {thread.length === 0 && waiting.length === 0 && (
             <p className="empty">
               Écris un message : {AGENT_NAME} choisit quel bot répond.
               <br />
               Tape <code>@</code> pour donner la parole à un bot précis.
             </p>
           )}
-          {room.messages.map((m) => (
-            <Item key={m.id} onResolve={onResolveProposal} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />
-          ))}
+          {thread.map((entry) => {
+            if (entry.type === "approval") return <ApprovalTrace key={`approval:${entry.approval.id}`} approval={entry.approval} now={now} />;
+            const m = entry.message;
+            return <Item key={m.id} onResolve={onResolveProposal} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />;
+          })}
           {busy && (
             <div className="typing">
               {turn.state === "summarizing" ? `${AGENT_NAME} rédige la synthèse…` : `${speaker?.name ?? "…"} ${speaker ? (activityOf(speaker.id, room.presence, Date.now()) ?? "écrit") : "écrit"}…`}
@@ -289,6 +297,9 @@ export function Chat({
               </button>
             </div>
           )}
+          {waiting.map((a) => (
+            <ApprovalCard key={a.id} approval={a} now={now} onResolve={onResolveApproval} />
+          ))}
           <div ref={endRef} />
         </div>
         <Composer agents={room.agents} presence={room.presence} roomName={roomName} onSend={onSend} />

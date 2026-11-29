@@ -2,6 +2,8 @@ import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, 
 import { db } from "../firebase";
 import type { MemoryFact, MemoryFactKind, Message, RoomState, Skill, Task } from "../types";
 import { ORCHESTRATOR, botAgent } from "./agents";
+import { APPROVAL_WINDOW, approvalFromData, type RoomApproval } from "./approvals";
+import { resolveApproval } from "./approvalsApi";
 import { newestFirstToChronological, MESSAGE_WINDOW } from "./messageWindow";
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
@@ -28,10 +30,12 @@ export class FirestoreRoomStore implements RoomStore {
     memory: [],
     skills: [],
     tasks: [],
+    approvals: [],
     presence: {},
     turn: { state: "idle", speakerId: null, turnsSinceHuman: 0 },
   };
   private listeners = new Set<() => void>();
+  private roomId;
   private roomRef;
   private messagesCol;
   private memoryCol;
@@ -41,6 +45,7 @@ export class FirestoreRoomStore implements RoomStore {
   private botIds: RoomBotIds = null;
 
   constructor(uid: string, roomId: string, onError: (e: Error) => void = console.error) {
+    this.roomId = roomId;
     this.roomRef = doc(db, "rooms", roomId);
     this.messagesCol = collection(this.roomRef, "messages");
     this.memoryCol = collection(this.roomRef, "memory");
@@ -88,6 +93,12 @@ export class FirestoreRoomStore implements RoomStore {
         }),
       onError,
     );
+    // Demandes de validation des bots : lecture seule ici, la réponse passe par la fonction serveur.
+    onSnapshot(
+      query(collection(this.roomRef, "approvals"), orderBy("createdAt", "desc"), limit(APPROVAL_WINDOW)),
+      (s) => this.commit({ approvals: s.docs.map((d) => approvalFromData(d.id, d.data())).filter((a): a is RoomApproval => a !== null) }),
+      onError,
+    );
     // Bots du compte : liste ET présence réelle (lastSeen écrit par le serveur MCP à chaque appel du bot).
     onSnapshot(
       query(collection(db, "bots"), where("ownerUid", "==", uid)),
@@ -130,6 +141,10 @@ export class FirestoreRoomStore implements RoomStore {
   /** Bots du compte, bots de CE salon (liste `botIds` du salon), et Maestro. */
   private membership(): Pick<RoomState, "agents" | "accountBots" | "roomBotIds"> {
     return { accountBots: this.allBots, roomBotIds: this.botIds, agents: [...roomBots(this.allBots, this.botIds), ORCHESTRATOR] };
+  }
+
+  resolveApproval(id: string, allow: boolean) {
+    return resolveApproval(this.roomId, id, allow);
   }
 
   addTask(input: TaskInput) {

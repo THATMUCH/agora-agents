@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Agent, MemoryFact, MemoryFactKind, Message, PresenceInfo, RoomState, Skill, Task, TurnState } from "../types";
 import { ORCHESTRATOR } from "./agents";
+import { approvalErrorMessage, approvalState } from "./approvals";
 import { roomBots } from "./membership";
 import { cleanTask, type TaskInput } from "./plan";
 import { cleanContext, emptyContext, type ContextInput } from "./roomContext";
@@ -40,6 +41,8 @@ export interface RoomStore {
   /** Modifie un message existant (ex. carte à valider : statut, texte retouché). */
   updateMessage(id: string, patch: Partial<Pick<Message, "text" | "status">>): void;
   setTurn(patch: Partial<RoomState["turn"]>): void;
+  /** Valider ou refuser la demande d'un bot : réservé à Admin. Échoue si elle n'est plus en attente. */
+  resolveApproval(id: string, allow: boolean): Promise<void>;
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -60,6 +63,7 @@ export class MemoryRoomStore implements RoomStore {
     memory: SEED_FACTS,
     skills: SEED_SKILLS,
     tasks: [],
+    approvals: [],
     presence: {},
     turn: { state: "idle", speakerId: null, turnsSinceHuman: 0 },
   });
@@ -176,6 +180,13 @@ export class MemoryRoomStore implements RoomStore {
 
   setTurn(patch: Partial<RoomState["turn"]>) {
     this.commit({ ...this.state, turn: { ...this.state.turn, ...patch } });
+  }
+
+  async resolveApproval(id: string, allow: boolean) {
+    const current = this.state.approvals.find((a) => a.id === id);
+    if (!current || approvalState(current, Date.now()) !== "pending") throw new Error(approvalErrorMessage({ code: "failed-precondition" }));
+    const status = allow ? ("allowed" as const) : ("denied" as const);
+    this.commit({ ...this.state, approvals: this.state.approvals.map((a) => (a.id === id ? { ...a, status } : a)) });
   }
 
   /** Hors Firestore, la présence n'existe pas : ce setter sert aux tests et au développement local. */
