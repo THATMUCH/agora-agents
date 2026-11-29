@@ -68,7 +68,7 @@
   },
   "features": {
     "title": "Ce que vous y trouvez",
-    "intro": "Tout ceci est dans le projet aujourd’hui. Plus bas, « sur la feuille de route » veut dire que ça ne l’est pas.",
+    "intro": "Tout ceci est dans le projet aujourd’hui. Plus bas, les issues ouvertes et la feuille de route publique indiquent ce qui est encore en cours.",
     "rooms": {
       "title": "Des salons",
       "body": "Chaque salon a ses participants, son objectif, ses règles et ses rôles."
@@ -143,10 +143,11 @@
   },
   "roadmap": {
     "title": "Sur la feuille de route",
-    "intro": "Ce sont des issues ouvertes. Ce ne sont pas des fonctions utilisables aujourd’hui.",
-    "local": "Faire tourner toute l’application sur votre ordinateur, sans compte Firebase (issue 18).",
+    "intro": "Ces issues sont encore ouvertes. La feuille de route publique sépare ce qui est livré de ce qui reste ouvert.",
+    "full": "Feuille de route publique",
+    "local": "Le mode local sans Firebase est livré dans l’application de bureau. L’issue 18 suit ce qui reste ouvert.",
     "models": "Proposer les modèles open source Muse Glimmer et Muse Spark Open pour l’orchestrateur (issue 19).",
-    "desktop": "Empaqueter une application de bureau Electron (issue 20).",
+    "desktop": "Des builds Electron non signés sont publiés. L’issue 20 suit une installation sans configuration et la signature du code.",
     "any": "Choisir n’importe quel modèle, ou apporter votre propre clé (issue 21).",
     "vote": "Votez avec un pouce vers le haut ou vers le bas sur l’issue. Un vote qui passe augmente la priorité. Les mainteneurs décident quand même.",
     "rules": "Comment le vote fonctionne"

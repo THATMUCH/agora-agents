@@ -113,6 +113,8 @@ Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Roadmap and voting
 
+The public roadmap is [docs/ROADMAP.md](docs/ROADMAP.md): what has shipped, what is in progress, and what is Now, Next, and Later.
+
 New features are chosen in the open. Share an early idea in [Discussions](https://github.com/THATMUCH/agora-agents/discussions/categories/ideas). When it is ready to build, open a [feature proposal](https://github.com/THATMUCH/agora-agents/issues/new?template=feature-proposal.yml) and vote with 👍 or 👎. The rules are in [GOVERNANCE.md](GOVERNANCE.md).
 
 [Open proposals, most 👍 first](https://github.com/THATMUCH/agora-agents/issues?q=is%3Aopen+label%3Aproposal+sort%3Areactions-%2B1-desc)
