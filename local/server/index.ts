@@ -1,6 +1,7 @@
 // Ce que les tests (et d'autres programmes) peuvent utiliser du salon local.
 export { startServer, DEFAULT_PORT } from "./server.js";
 export { DocDb } from "./db.js";
+export { Forbidden, readForUi, writeForUi } from "./uiApi.js";
 export { Settings } from "./settings.js";
 export { cleanSettings } from "./providers.js";
 export { complete } from "../../functions/src/ai.js";

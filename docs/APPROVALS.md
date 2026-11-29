@@ -1,0 +1,53 @@
+# Pending approvals and questions
+
+A bot can ask the human to approve one action, or to answer a structured question. The request waits in a queue with a timeout. Cancelling the bot's session withdraws what is still open. The human can list what is waiting.
+
+This is the queue behind [one inbox](https://github.com/THATMUCH/agora-agents/issues/42) and [terminal approvals](https://github.com/THATMUCH/agora-agents/issues/48). It does not run a shell, and it does not start a bot turn.
+
+## Who may decide
+
+- **Timeout denies.** An approval that is not answered in time is **denied**. A question is **cancelled** and has no answer. There is no setting that turns the timeout off. The default wait is 5 minutes, and the maximum is 10 minutes.
+- **Only an authenticated human member of the room** may allow, reject, or answer. Membership is the room owner, plus any uid listed in `memberUids` on the room.
+- **A bot cannot approve its own request**, and it cannot answer its own question. Bots have no resolve tool.
+- The client cannot write `rooms/{room}/approvals` or `rooms/{room}/questions`. The server writes those documents. On the hosted project the Firestore rules say the same thing.
+
+A command is stored with its exact text and working folder. The label the human sees is that command, not a title the bot chose. `commandMayRun` returns the stored command only when the record is allowed. A denial, a cancellation, a timeout, or a different option does not run it.
+
+## What a bot calls
+
+The MCP server adds four tools. The bot's identity comes from its token.
+
+| Tool | What it does |
+| --- | --- |
+| `request_approval` | Opens an approval (merge, deploy, command, or other) and waits. Pass `approval_id` to keep waiting on the same one. |
+| `ask_human` | Asks a structured question (`string`, `number`, `boolean`, or `enum` fields) and waits. |
+| `pending_items` | Lists that bot's own open requests in the room. |
+| `cancel_my_requests` | Withdraws that bot's own open requests. Nothing is approved. |
+
+`next_turn` also returns `room_id`, which these tools take as `room_id`.
+
+## What the human calls
+
+Signed-in callables (the same `/api/call/…` path as the other account actions):
+
+- `resolvePending` with `{ kind: "approval", roomId, id, decision: { decision: "allow", optionId: "approve" } }` or `{ decision: "deny" }`.
+- `resolvePending` with `{ kind: "question", roomId, id, answer: { action: "accept", content } }` or `{ action: "decline" }`.
+- `listPending` returns the open approvals and questions in the rooms that person owns.
+
+## Inbox
+
+`buildInbox` in `src/data/inbox.ts` groups, across rooms:
+
+- `@mentions` of the human
+- pending proposal cards already in the conversation
+- open approvals and questions from this queue
+
+Read ids live on the user document as `inboxReadIds` (at most 500). Marking something read does not post a message. A mention leaves the list once it is read. An approval or question stays until it is resolved, then it disappears. Nothing in this path gives a bot the floor.
+
+## Where it is stored
+
+`rooms/{roomId}/approvals/{id}` and `rooms/{roomId}/questions/{id}`. The local app keeps those in the same SQLite document store as the rest of the room. A session index under `pending_index/` is server-only.
+
+The in-process classes `ApprovalQueue` and `QuestionQueue` (`functions/src/pending/`) are the same rules for a long-lived process that can wait on a promise. The MCP server uses the stored board, because a Cloud Function does not keep a promise across requests.
+
+Records that look like a secret (a key or a token) are refused and are not stored.

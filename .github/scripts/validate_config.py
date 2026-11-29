@@ -31,6 +31,9 @@ def main():
     required_notice = "agora-agents, copyright 2026 Thomas Millet\n"
     if not notice.startswith(required_notice) or not notice.endswith("\n"):
         fail("NOTICE must start with the required copyright line and end with a newline")
+    zooid = "Portions derived from Zooid (https://github.com/zooid-ai/zooid), Copyright (c) 2026 Zooid contributors, MIT License"
+    if notice.count(zooid) != 1:
+        fail("NOTICE must contain the Zooid attribution exactly once")
 
     for gone in (".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/idea.md"):
         if (ROOT / gone).exists():

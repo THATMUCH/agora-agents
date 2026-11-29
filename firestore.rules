@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Chaque compte ne voit et n'écrit que SES salons et SES bots (ownerUid = uid).
-// Les connexions de bots (oauth_*), les compteurs (users) et le reste ne sont jamais accessibles depuis le navigateur.
+// Les connexions de bots (oauth_*) ne sont jamais accessibles depuis le navigateur.
+// Sur users/{uid}, le client ne peut modifier que inboxReadIds (éléments déjà lus).
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -25,10 +26,16 @@ service cloud.firestore {
         && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 120))
         && (!('tag' in request.resource.data) || (request.resource.data.tag is string && request.resource.data.tag.size() <= 20));
 
-      // messages, mémoire… : réservés au propriétaire du salon
-      match /{document=**} {
-        allow read, write: if signedIn()
+      // messages, mémoire… : réservés au propriétaire du salon.
+      // approvals et questions sont lisibles, mais seul le serveur les écrit :
+      // le client ne peut pas s'accorder une approbation en modifiant le document.
+      match /{sub}/{id} {
+        allow read: if signedIn()
           && get(/databases/$(database)/documents/rooms/$(room)).data.ownerUid == request.auth.uid;
+        allow write: if signedIn()
+          && get(/databases/$(database)/documents/rooms/$(room)).data.ownerUid == request.auth.uid
+          && sub != "approvals"
+          && sub != "questions";
       }
     }
 
@@ -38,10 +45,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // État de l'orchestrateur / quota IA du compte : lecture seule pour lui.
+    // État de l'orchestrateur / quota IA du compte : lecture seule, sauf la liste des éléments déjà lus de la boîte.
     match /users/{user} {
       allow read: if signedIn() && request.auth.uid == user;
-      allow write: if false;
+      allow create: if false;
+      allow update: if signedIn() && request.auth.uid == user
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["inboxReadIds"])
+        && request.resource.data.inboxReadIds is list
+        && request.resource.data.inboxReadIds.size() <= 500;
+      allow delete: if false;
     }
 
     // Routines and webhook replay keys are written only by the server (admin SDK).

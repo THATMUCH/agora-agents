@@ -10,7 +10,7 @@
     "test": "vitest run",
     "test:release": "node --test local/package.test.mjs local/updates.test.mjs site/assets/download.test.mjs",
     "test:all": "npm test && npm --prefix functions test && npm run test:local && npm run test:release",
-    "test:local": "npm run local:build && node --test local/test/*.test.mjs && tsc -p local/tsconfig.json",
+    "test:local": "npm run local:build && npm --prefix functions run build && node --test local/test/*.test.mjs && tsc -p local/tsconfig.json",
     "local:build": "node local/build.mjs",
     "local": "npm run local:build && node local/dist/app/cli.cjs",
     "desktop": "npm run local:build && electron local/dist/app",
