@@ -7,6 +7,7 @@
  */
 import { AGENT_NAME } from "../../functions/src/config.js";
 import { slugify } from "../../functions/src/oauthCore.js";
+import { isRoomArchived } from "../../functions/src/roomsLifecycle.js";
 import type { DocDb } from "./db.js";
 import { LOCAL_UID } from "./uiApi.js";
 
@@ -102,6 +103,9 @@ export class Guide {
   }
 
   private async handle(roomId: string, text: string): Promise<boolean> {
+    const room = (await this.db.doc(`rooms/${roomId}`).get()).data();
+    // Archived rooms stay silent: no guide replies and the orchestrator is skipped.
+    if (isRoomArchived(room)) return true;
     const state = await this.load(roomId);
     if (asksForAgent(text)) {
       if (state?.step === "confirm") await this.reject(roomId, state);

@@ -6,6 +6,7 @@ import { cleanRoomName, prepareRoomCreation, roomNameError } from "./roomName";
 import { cleanRoomMeta, metaFromData } from "./roomMeta";
 
 export { cleanRoomName };
+export { partitionRooms, selectableRooms } from "./roomLifecycle";
 
 export interface RoomInfo {
   id: string;
@@ -15,6 +16,13 @@ export interface RoomInfo {
   description: string;
   /** « tests » (à côté du nom dans la liste) ; "" = aucune */
   tag: string;
+  /** When set, the room is hidden from the default list and restorable. */
+  archivedAt: number | null;
+}
+
+function archivedAtFrom(data: Record<string, unknown> | undefined): number | null {
+  const at = data?.archivedAt;
+  return typeof at === "number" && Number.isFinite(at) && at > 0 ? at : null;
 }
 
 /** Les salons du compte connecté (triés du plus ancien au plus récent ; pas d'index composite nécessaire). */
@@ -27,7 +35,13 @@ export function useRooms(uid: string): RoomInfo[] | null {
         (s) =>
           setRooms(
             s.docs
-              .map((d) => ({ id: d.id, name: String(d.data().name ?? d.id), createdAt: Number(d.data().createdAt) || 0, ...metaFromData(d.data()) }))
+              .map((d) => ({
+                id: d.id,
+                name: String(d.data().name ?? d.id),
+                createdAt: Number(d.data().createdAt) || 0,
+                ...metaFromData(d.data()),
+                archivedAt: archivedAtFrom(d.data()),
+              }))
               .sort((a, b) => a.createdAt - b.createdAt),
           ),
         (e) => console.error("rooms", e),
@@ -67,4 +81,22 @@ export async function renameRoom(roomId: string, rawName: string, otherNames: st
 export async function updateRoomMeta(roomId: string, input: { description?: string; tag?: string }): Promise<void> {
   const { description, tag } = cleanRoomMeta(input);
   await updateDoc(doc(db, "rooms", roomId), { description, tag });
+}
+
+/** Hide a room from the default list. Owner-only; enforced by the `archiveRoom` callable. */
+export async function archiveRoom(roomId: string): Promise<void> {
+  await httpsCallable<{ roomId: string }, { id: string }>(functions, "archiveRoom")({ roomId });
+}
+
+/** Restore an archived room to the default list. */
+export async function unarchiveRoom(roomId: string): Promise<void> {
+  await httpsCallable<{ roomId: string }, { id: string }>(functions, "unarchiveRoom")({ roomId });
+}
+
+/**
+ * Permanently delete a room and its related data. Owner-only; the server refuses
+ * a direct client delete and cleans subcollections plus routines.
+ */
+export async function deleteRoom(roomId: string): Promise<void> {
+  await httpsCallable<{ roomId: string }, { id: string }>(functions, "deleteRoom")({ roomId });
 }

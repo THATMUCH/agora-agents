@@ -5,20 +5,39 @@ import type { Chip } from "./guards.js";
 import { inRoom } from "./membership.js";
 import { contextFromData } from "./roomContext.js";
 import type { RoomGateway, TurnInfo } from "./mcpServer.js";
+import { isRoomArchived } from "./roomsLifecycle.js";
 import { applySharedChange, boardFromData, rejectedRoomHint } from "./sharedBoard.js";
+
+/**
+ * Named room access for a bot. When the bot is a member of an archived room,
+ * the answer is `archived` (caller must refuse, not fall back).
+ */
+export function namedRoomAccess(
+  data: { ownerUid?: unknown; botIds?: unknown; archivedAt?: unknown } | undefined,
+  ctx: { uid: string; botId: string },
+): "open" | "archived" | "foreign" {
+  if (!data || data.ownerUid !== ctx.uid || !inRoom(data.botIds, ctx.botId)) return "foreign";
+  return isRoomArchived(data) ? "archived" : "open";
+}
 
 /**
  * Accès d'UN bot aux salons de SON propriétaire (jamais à ceux d'un autre compte).
  * Le salon visé : celui où le bot a la parole ; sinon celui qu'il nomme ; sinon le plus ancien du compte.
+ * Un salon archivé n'est jamais ouvert : ni tour, ni fallback vers un autre salon.
  */
 export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGateway {
   const db = adminDb();
   const rooms = db.collection("rooms");
   const mine = () => rooms.where("ownerUid", "==", ctx.uid);
 
+  const openForBot = (data: { ownerUid?: unknown; botIds?: unknown; archivedAt?: unknown } | undefined) =>
+    namedRoomAccess(data, ctx) === "open";
+
   const waitingRoom = async () => {
     const snap = await mine().where("turn.speakerId", "==", ctx.botId).where("turn.state", "==", "waiting_bot").limit(1).get();
-    return snap.docs[0] ?? null;
+    const doc = snap.docs[0] ?? null;
+    if (!doc || isRoomArchived(doc.data())) return null;
+    return doc;
   };
 
   const resolveRoom = async (hint?: string) => {
@@ -26,16 +45,24 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
     if (wanted) {
       if (!wanted.includes("/")) {
         const byId = await rooms.doc(wanted).get();
-        if (byId.exists && byId.data()?.ownerUid === ctx.uid && inRoom(byId.data()?.botIds, ctx.botId)) return byId.ref;
+        if (byId.exists) {
+          const access = namedRoomAccess(byId.data(), ctx);
+          // Member of an archived room: refuse, do not fall back to another room.
+          if (access === "archived") return null;
+          if (access === "open") return byId.ref;
+        }
       }
-      const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
-      const byName = all.find((d) => String(d.data().name).toLowerCase() === wanted.toLowerCase());
-      if (byName) return byName.ref;
+      const membership = (await mine().get()).docs.filter((d) => {
+        const access = namedRoomAccess(d.data(), ctx);
+        return access === "open" || access === "archived";
+      });
+      const byName = membership.find((d) => String(d.data().name).toLowerCase() === wanted.toLowerCase());
+      if (byName) return namedRoomAccess(byName.data(), ctx) === "open" ? byName.ref : null;
     }
     const waiting = await waitingRoom();
     if (waiting) return waiting.ref;
     // Par défaut : le plus ancien des salons où ce bot est invité.
-    const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
+    const all = (await mine().get()).docs.filter((d) => openForBot(d.data()));
     return all.sort((a, b) => Number(a.data().createdAt ?? 0) - Number(b.data().createdAt ?? 0))[0]?.ref ?? null;
   };
 
@@ -45,9 +72,18 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
     const wanted = hint.trim();
     if (rejectedRoomHint(wanted)) return null;
     const byId = await rooms.doc(wanted).get();
-    if (byId.exists && byId.data()?.ownerUid === ctx.uid && inRoom(byId.data()?.botIds, ctx.botId)) return byId.ref;
-    const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
-    return all.find((d) => String(d.data().name).toLowerCase() === wanted.toLowerCase())?.ref ?? null;
+    if (byId.exists) {
+      const access = namedRoomAccess(byId.data(), ctx);
+      if (access === "archived") return null;
+      if (access === "open") return byId.ref;
+    }
+    const membership = (await mine().get()).docs.filter((d) => {
+      const access = namedRoomAccess(d.data(), ctx);
+      return access === "open" || access === "archived";
+    });
+    const byName = membership.find((d) => String(d.data().name).toLowerCase() === wanted.toLowerCase());
+    if (byName) return namedRoomAccess(byName.data(), ctx) === "open" ? byName.ref : null;
+    return null;
   };
 
   return {
@@ -87,7 +123,10 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
       const w = await waitingRoom();
       if (!w) return false;
       return db.runTransaction(async (tx) => {
-        const turn = (await tx.get(w.ref)).data()?.turn as TurnInfo | undefined;
+        const snap = await tx.get(w.ref);
+        const data = snap.data();
+        if (!data || isRoomArchived(data)) return false;
+        const turn = data.turn as TurnInfo | undefined;
         if (!turn || turn.state !== "waiting_bot" || turn.speakerId !== agentId) return false;
         tx.set(w.ref.collection("messages").doc(), {
           authorId: agentId,
@@ -163,7 +202,7 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
       return db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const data = snap.data();
-        if (!snap.exists || data?.ownerUid !== ctx.uid || !inRoom(data?.botIds, ctx.botId)) {
+        if (!snap.exists || data?.ownerUid !== ctx.uid || isRoomArchived(data) || !inRoom(data?.botIds, ctx.botId)) {
           return { ok: false, code: "room" as const, error: "Ce salon ne t'est pas ouvert." };
         }
         const applied = applySharedChange(data?.shared, change);

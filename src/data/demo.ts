@@ -11,7 +11,6 @@ import { MemoryRoomStore, type RoomStore } from "./store";
  * Firebase, accounts or API keys. Everything here is fictional; nothing is saved and no AI is called.
  * Seed text and the simulated reply follow the interface language (EN/FR).
  */
-
 type DemoCopy = {
   roomDescription: string;
   objective: string;
@@ -181,7 +180,7 @@ function languageOf(language?: string): UiLanguage {
 /** Demo room list for the sidebar. Description follows the interface language. */
 export function demoRooms(language?: string): RoomInfo[] {
   const copy = COPY[languageOf(language)];
-  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo" }];
+  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo", archivedAt: null }];
 }
 
 /** Full simulated reply text for the given language (always marked as a demo). */

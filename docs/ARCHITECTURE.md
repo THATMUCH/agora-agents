@@ -58,6 +58,10 @@ A routine is a saved prompt that gives one bot the floor, either on a cron sched
 
 Creating a room and admitting a new bot are counted per member, in hosted mode and in local mode. The first room prepared at sign-in does not count, and reconnecting a bot does not count. Defaults are 30 new rooms and 20 new bots per hour. See [ADMISSION.md](ADMISSION.md).
 
+## Archive and delete
+
+An owner can archive a room (`archivedAt` on `rooms/{id}`): it leaves the default list, stays restorable, and bots / Maestro / routines no longer treat it as open (the turn is cleared on archive). The account must keep at least one *active* (non-archived) room: that is what “last room” means. Deleting requires archive first and goes through the `deleteRoom` callable (not a client `delete`): the server removes the room document, its subcollections, and routines for that room (recursive delete where the backend supports it). Client writes under an archived room are refused. Archiving or deleting does not reset the admission counter. The same callables run in local mode.
+
 ## Two back ends, one server code
 
 The hosted version runs on Firebase. The [local mode](LOCAL.md) reuses `functions/src/**` unchanged and swaps only what surrounds it: a SQLite document store for Firestore, one Node server on `127.0.0.1` for Hosting, Auth and Cloud Functions, and small client modules for `firebase/*`. When you add a server function it is picked up by both; a new Firestore feature must also be added to `local/server/db.ts` and `local/client/firestore.ts`.

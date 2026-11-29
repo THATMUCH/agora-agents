@@ -288,6 +288,14 @@ button, input { font: inherit; }
 .room-rename__actions button, .room-rename__open { padding: 5px 10px; border-radius: 6px; border: 1px solid #c9c4d6; background: #fff; color: #fff; font-size: 12.5px; cursor: pointer; }
 .room-rename__open { margin: -24px 8px 20px; align-self: flex-start; opacity: 0.85; }
 .room-rename__open:hover { opacity: 1; }
+.room-lifecycle { margin: -16px 8px 20px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.room-lifecycle__hint { margin: 0; font-size: 12px; line-height: 16px; color: var(--sidebar-sub); }
+.room-lifecycle__actions { margin: 0; flex-wrap: wrap; }
+.room-lifecycle .room-rename__open { margin: 0; }
+.room-lifecycle .fact__danger { padding: 5px 10px; border-radius: 6px; border: 1px solid #c0392b; background: #c0392b; color: #fff; font-size: 12.5px; cursor: pointer; }
+.room-lifecycle .fact__danger:disabled { opacity: 0.5; cursor: default; }
+.room-lifecycle .room-rename__actions button { padding: 5px 10px; border-radius: 6px; border: 1px solid #c9c4d6; background: #fff; color: #383842; font-size: 12.5px; cursor: pointer; }
+.composer-wrap__archived { margin: 0; padding: 12px 14px; font-size: 13px; line-height: 18px; color: var(--secondary); background: var(--file-bg); border-radius: 10px; }
 
 /* ---- Cartes à valider proposées par l’orchestrateur (colonne « Décision en attente ») ---- */
 .proposal--inline { flex: none; align-self: stretch; border: 2px solid var(--ink); }

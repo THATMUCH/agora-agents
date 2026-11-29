@@ -12,7 +12,7 @@ The gate is coarse. It is there so a burst of room creates or new bots cannot ke
 
 A value that is missing, not an integer, or outside those bounds is ignored and the default is used. Raising a budget is how an operator loosens the gate. The two kinds do not share a counter: filling the room budget does not block a new bot.
 
-A full window answers `resource-exhausted`. Local mode returns HTTP 429. The hosted callable uses the same error code. The interface shows the French message from the function. Waiting for the window to end is the recovery. Deleting rooms or removing bots does not reset the counter.
+A full window answers `resource-exhausted`. Local mode returns HTTP 429. The hosted callable uses the same error code. The interface shows the French message from the function. Waiting for the window to end is the recovery. Archiving a room, deleting a room, or removing bots does not reset the counter.
 
 The counter documents live in `admission_counters/{id}`. The id is a hash of the kind and the member. Clients cannot read or write that collection (`firestore.rules` denies it, and the local UI allow-list does not include it).
 
