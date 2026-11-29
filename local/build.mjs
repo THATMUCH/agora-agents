@@ -14,7 +14,8 @@ const functionsSrc = join(root, "functions", "src") + sep;
 const localAdapters = {
   name: "agora-local",
   setup(b) {
-    b.onResolve({ filter: /^\.\/admin\.js$/ }, (args) => (args.importer.startsWith(functionsSrc) ? { path: join(here, "server", "admin.ts") } : undefined));
+    // `./admin.js` from `functions/src`, and `../admin.js` from a folder under it (routines).
+    b.onResolve({ filter: /(?:^|\/)admin\.js$/ }, (args) => (args.importer.startsWith(functionsSrc) && /^\.\.?\/admin\.js$/.test(args.path) ? { path: join(here, "server", "admin.ts") } : undefined));
     b.onResolve({ filter: /^(firebase-functions(\/.*)?|firebase-admin\/auth)$/ }, () => ({ path: join(here, "server", "functionsShim.ts") }));
   },
 };

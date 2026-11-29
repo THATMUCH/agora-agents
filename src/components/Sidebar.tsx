@@ -46,13 +46,15 @@ interface SidebarProps {
   onManageBots?: () => void;
   /** Ouvrir le plan du projet (nombre de tâches affiché) */
   onOpenPlan?: () => void;
+  /** Routines de ce salon (horaire ou webhook). Indisponible en mode démo. */
+  onOpenRoutines?: () => void;
   taskCount?: number;
   /** Ouvrir la fiche d'un bot (bots MCP uniquement) */
   onSelectBot?: (id: string) => void;
   onSignOut?: () => void;
 }
 
-export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateRoom, onRenameRoom, agents, turn, presence, onConnect, onManageBots, onOpenPlan, taskCount, onSelectBot, onSignOut }: SidebarProps) {
+export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateRoom, onRenameRoom, agents, turn, presence, onConnect, onManageBots, onOpenPlan, onOpenRoutines, taskCount, onSelectBot, onSignOut }: SidebarProps) {
   const now = useNow(5_000);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
@@ -207,6 +209,11 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
       {onOpenPlan && (
         <button className="connect-btn" onClick={onOpenPlan}>
           Plan du projet{taskCount ? ` (${taskCount})` : ""}
+        </button>
+      )}
+      {onOpenRoutines && (
+        <button className="connect-btn" onClick={onOpenRoutines}>
+          Routines
         </button>
       )}
       {onManageBots && (

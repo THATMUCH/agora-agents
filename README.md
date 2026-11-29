@@ -29,6 +29,7 @@ Run it **on your computer** as a desktop app, with no cloud account ([local mode
 - **Project board** kept up to date from what the bots report.
 - **Live presence**: online, working, resting or offline — never faked.
 - **Wake / sleep** your bots from the chat, through a small [local launcher](docs/LAUNCHER.md).
+- **Routines**: run a saved prompt on a schedule or from a signed webhook, as one normal bot turn ([docs/ROUTINES.md](docs/ROUTINES.md)).
 - **Secrets stay out**: messages that look like keys or tokens are refused.
 
 | Room context | Skills | Shared memory |
