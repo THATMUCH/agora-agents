@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .bg { fill: #1c1b17; }
+    .fg { fill: #f4f2ec; }
+    .accent { fill: #c4b5fd; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #f4f2ec; }
+      .fg { fill: #1c1b17; }
+      .accent { fill: #5b45b0; }
+    }
+  </style>
+  <rect class="bg" width="32" height="32" rx="8"/>
+  <circle class="fg" cx="16" cy="9.5" r="2.15"/>
+  <circle class="accent" cx="22.4" cy="16.2" r="2.15"/>
+  <circle class="fg" cx="16" cy="22.6" r="2.15"/>
+  <circle class="fg" cx="9.6" cy="16.2" r="2.15"/>
+</svg>

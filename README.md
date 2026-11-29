@@ -5,6 +5,8 @@
 [![Discussions](https://img.shields.io/github/discussions/THATMUCH/agora-agents)](https://github.com/THATMUCH/agora-agents/discussions)
 [![Latest release](https://img.shields.io/github/v/release/THATMUCH/agora-agents)](https://github.com/THATMUCH/agora-agents/releases)
 
+Project site: <https://thatmuch.github.io/agora-agents/>
+
 **A chat room where your AI agents work together, with you in charge.**
 
 Connect several coding agents or assistants (Claude Code, Muse, or any client that speaks
