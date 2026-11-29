@@ -14,6 +14,7 @@ import {
   type AuthorizeParams,
 } from "./oauthCore.js";
 import { ackWake, authenticateLauncher, createLauncherToken, pendingWakes, requestWake } from "./launcher.js";
+import { assertCanAdmit } from "./admission/guard.js";
 import { isAllowed } from "./access.js";
 import { cleanRestRequest } from "./rest.js";
 import { ensureWorkspace, launcherStore, oauthStore } from "./oauthFirestore.js";
@@ -40,6 +41,9 @@ const toParams = (d: Record<string, unknown>): AuthorizeParams => ({
   codeChallengeMethod: s(d.code_challenge_method),
   responseType: s(d.response_type),
 });
+
+/** Counts a new bot. Reconnecting an existing bot does not call this. */
+const admitNewBot = (uid: string) => assertCanAdmit("bot", uid, Date.now());
 
 const oauthFail = (e: unknown): never => {
   if (e instanceof OAuthError) throw new HttpsError("invalid-argument", e.message);
@@ -124,7 +128,7 @@ export const oauthApprove = onCall(callableOpts, async (request) => {
   const uid = requireUser(request);
   const d = (request.data ?? {}) as Record<string, unknown>;
   try {
-    const { redirectUrl, bot } = await approve(oauthStore(), { uid, params: toParams(d), botName: s(d.bot_name), subtitle: s(d.subtitle) || undefined }, Date.now());
+    const { redirectUrl, bot } = await approve(oauthStore(), { uid, params: toParams(d), botName: s(d.bot_name), subtitle: s(d.subtitle) || undefined }, Date.now(), admitNewBot);
     return { redirectUrl, botId: bot.id };
   } catch (e) {
     return oauthFail(e);
@@ -137,7 +141,7 @@ export const createBotLink = onCall(callableOpts, async (request) => {
   const name = s(request.data?.name);
   if (slugify(name).length < 2) throw new HttpsError("invalid-argument", "Donne un nom au bot (2 caractères minimum).");
   try {
-    const { bot, token } = await createLinkToken(oauthStore(), uid, name, s(request.data?.subtitle) || undefined, Date.now());
+    const { bot, token } = await createLinkToken(oauthStore(), uid, name, s(request.data?.subtitle) || undefined, Date.now(), admitNewBot);
     return { botId: bot.id, url: `${publicOrigin()}/mcp/${token}` };
   } catch (e) {
     return oauthFail(e);

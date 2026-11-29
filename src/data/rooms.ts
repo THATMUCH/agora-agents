@@ -1,6 +1,7 @@
-import { addDoc, collection, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import { useEffect, useState } from "react";
-import { db } from "../firebase";
+import { db, functions } from "../firebase";
 import { cleanRoomName, roomNameError } from "./roomName";
 import { cleanRoomMeta, metaFromData } from "./roomMeta";
 
@@ -36,18 +37,17 @@ export function useRooms(uid: string): RoomInfo[] | null {
   return rooms;
 }
 
-/** `botIds` : les bots invités dès la création (modifiable ensuite). Sans liste, le salon accueille tous les bots du compte. */
-export async function createRoom(uid: string, rawName: string, botIds?: string[]): Promise<string> {
+/**
+ * Creates the room on the server so the admission limit applies in hosted and local mode.
+ * `uid` is the signed-in member; the server reads the session and does not trust this argument.
+ * `botIds`, when set, are the bots invited at creation (the list can change later). With no list, the room admits every bot of the account.
+ */
+export async function createRoom(_uid: string, rawName: string, botIds?: string[]): Promise<string> {
   const name = cleanRoomName(rawName);
   if (!name) throw new Error("Donne un nom au salon.");
-  const ref = await addDoc(collection(db, "rooms"), {
-    ownerUid: uid,
-    name,
-    createdAt: Date.now(),
-    ...(botIds ? { botIds } : {}),
-    turn: { state: "idle", speakerId: null, turnsSinceHuman: 0 },
-  });
-  return ref.id;
+  const call = httpsCallable<{ name: string; botIds?: string[] }, { id: string }>(functions, "createRoom");
+  const { data } = await call({ name, ...(botIds ? { botIds } : {}) });
+  return data.id;
 }
 
 /**

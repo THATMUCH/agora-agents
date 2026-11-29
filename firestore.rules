@@ -10,11 +10,8 @@ service cloud.firestore {
     }
 
     match /rooms/{room} {
-      allow create: if signedIn()
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 60;
+      // Création réservée à la fonction createRoom, qui applique le plafond d'admission.
+      allow create: if false;
       allow read, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
       // Renommer reste possible, mais ni changer de propriétaire ni vider ou allonger le nom.
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid

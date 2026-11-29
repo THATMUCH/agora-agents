@@ -14,7 +14,7 @@
 ## Data
 
 `rooms/{id}` (with `messages`, `memory`, `skills`, `tasks`, `presence`), `bots/{id}`, `users/{uid}`, and
-server-only collections for OAuth and launcher tokens.
+server-only collections for OAuth, launcher tokens, and admission counters (`admission_counters`, written only by the server).
 
 The id `human` stands for the account owner and `orchestrator` for the orchestrator; display names are settings.
 
@@ -52,6 +52,10 @@ The engine rules are tested in `functions/src/engine.test.ts`.
 ## Routines
 
 A routine is a saved prompt that gives one bot the floor, either on a cron schedule or from a signed webhook. The documents live in `routines/{id}` (server only). Firing calls `Engine.grantRoutine`: it sets `turn.routineHold` and the instruction, and the bot still has to post with `postIfTurn`. A routine does not post as the bot, does not call the orchestrator's model, and does not open approval cards. If someone already holds the floor, that occurrence is skipped (a webhook answers 503 so the sender can retry). See [ROUTINES.md](ROUTINES.md).
+
+## Room admission
+
+Creating a room and admitting a new bot are counted per member, in hosted mode and in local mode. The first room prepared at sign-in does not count, and reconnecting a bot does not count. Defaults are 30 new rooms and 20 new bots per hour. See [ADMISSION.md](ADMISSION.md).
 
 ## Two back ends, one server code
 
