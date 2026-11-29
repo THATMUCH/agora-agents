@@ -178,8 +178,8 @@ export class Guide {
       choice.ai === "claude"
         ? `Mettre « ${choice.name} » (Claude Code) en ligne`
         : choice.ai === "muse"
-          ? "Ouvrir « Brancher une IA » pour connecter Muse"
-          : `Préparer le bot Grok « ${choice.name} » et ouvrir « Brancher une IA » pour copier ses accès`;
+          ? "Ouvrir « Connecter une IA » pour connecter Muse"
+          : `Préparer le bot Grok « ${choice.name} » et ouvrir « Connecter une IA » pour copier ses accès`;
     const why =
       choice.ai === "claude"
         ? "La session n'aura que les outils du salon. Elle consomme ton abonnement et s'arrêtera après 30 minutes sans message."
@@ -229,7 +229,7 @@ export class Guide {
   private async run(roomId: string, { ai, name = "", role = "" }: State): Promise<string> {
     if (ai === "claude") {
       const result = await this.actions.startClaude(name);
-      if (result === "already") return "Claude Code est déjà en ligne. Pour changer, arrête-le d'abord dans « Brancher une IA » (⌘J).";
+      if (result === "already") return "Claude Code est déjà en ligne. Pour changer, arrête-le d'abord dans « Connecter une IA » (⌘J).";
       await this.invite(roomId, name);
       return `C'est parti : « ${name} » se connecte. Dans quelques secondes, écris @${name}.`;
     }

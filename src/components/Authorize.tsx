@@ -121,7 +121,7 @@ export function Authorize() {
     <main className="gate">
       <div className="gate__card">
         <h1>{ui.authorizeTitle}</h1>
-        {!info && !error && <p>Vérification de la demande…</p>}
+        {!info && !error && <p>{ui.authorizeChecking}</p>}
         {error && <p className="gate__error">{error}</p>}
         {info && (
           <>

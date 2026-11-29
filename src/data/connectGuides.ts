@@ -37,7 +37,7 @@ export function clientGuides(url: string, server: string = SERVER_NAME, language
         commands: [`claude mcp add --scope project --transport http ${server} ${url}`],
         steps: [
           "In a terminal, go to the project folder and run the command below.",
-          `Start \`claude\` in that same folder, approve the room connection « ${server} », then type /mcp, pick ${server}, and Sign in.`,
+          `Start \`claude\` in that same folder, approve the room connection "${server}", then type /mcp, pick ${server}, and Authenticate.`,
           authorize,
           "Open a NEW session in that same folder: room tools load only when a session starts.",
         ],

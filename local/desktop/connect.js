@@ -1,4 +1,4 @@
-// Fenêtre « Brancher une IA ». Tout le texte passe par textContent : rien n'est interprété comme du HTML.
+// Fenêtre « Connecter une IA ». Tout le texte passe par textContent : rien n'est interprété comme du HTML.
 const api = window.agoraConnect;
 const $ = (id) => document.getElementById(id);
 let ai = "claude";

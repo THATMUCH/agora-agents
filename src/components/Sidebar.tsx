@@ -1,6 +1,7 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { HUMAN } from "../data/agents";
+import { connectUi } from "../data/connectUi";
 import { currentLanguage, demoAccountLabel, runtimeMode } from "../data/runtimeMode";
 import { userErrorMessage } from "../data/userError";
 import { agentStatus, restOf } from "../data/presence";
@@ -66,6 +67,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
   const [renameError, setRenameError] = useState("");
   const currentRoom = rooms.find((r) => r.id === currentRoomId);
   const demoLabel = demoAccountLabel(runtimeMode(), currentLanguage());
+  const ui = connectUi();
 
   const create = async () => {
     if (!onCreateRoom) return;
@@ -226,7 +228,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
       )}
       {onManageBots && (
         <button className="connect-btn" onClick={onManageBots}>
-          Participants du salon
+          {ui.roomParticipants}
         </button>
       )}
 

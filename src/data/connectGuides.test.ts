@@ -26,6 +26,9 @@ describe("guides de branchement", () => {
     const guides = clientGuides(URL, "salon", "en");
     expect(guides[0].commands[0]).toBe(`claude mcp add --scope project --transport http salon ${URL}`);
     expect(guides[0].steps.join(" ")).toMatch(/room connection/i);
+    expect(guides[0].steps.join(" ")).toMatch(/Authenticate/);
+    expect(guides[0].steps.join(" ")).not.toMatch(/Sign in/);
+    expect(guides[0].steps.join(" ")).not.toMatch(/[«»]/);
     expect(guides[0].steps.join(" ")).not.toMatch(/\bMCP\b/);
     expect(guides[2].label).toBe("Other AI");
     expect(guides[2].steps.join(" ")).toMatch(/secret link/i);

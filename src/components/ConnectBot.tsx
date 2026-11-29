@@ -1,6 +1,6 @@
 import { AGENT_NAME } from "../config";
 import { httpsCallable } from "firebase/functions";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
 import { createLauncherToken, removeBot, renameBot } from "../data/botsApi";
@@ -201,14 +201,14 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
               ))}
             </ol>
             {guide.commands.map((c, i) => (
-              <span key={c}>{copyLine(c, `cmd-${i}`)}</span>
+              <Fragment key={c}>{copyLine(c, `cmd-${i}`)}</Fragment>
             ))}
           </>
         )}
 
-        <h3>{ui.onlineHeading}</h3>
-        <p className="modal__muted" title="next_turn">
-          {ui.onlineHelp}
+        <h3 aria-describedby="connect-online-tech">{ui.onlineHeading}</h3>
+        <p className="modal__muted">
+          {ui.onlineHelp} <span id="connect-online-tech">{ui.onlineTechNote}</span>
         </p>
         <input className="copyline__name" placeholder={ui.onlineNamePlaceholder} value={promptName} maxLength={40} onChange={(e) => setPromptName(e.target.value)} />
         <div className="copyline">
@@ -228,22 +228,23 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </ul>
         )}
 
-        {mode !== "demo" && <h3 title={ui.launcherTooltip}>{ui.launcherHeading}</h3>}
+        {mode !== "demo" && <h3 aria-describedby="connect-launcher-tech">{ui.launcherHeading}</h3>}
         {mode !== "demo" && (<>
-        <p className="modal__muted" title={ui.launcherTooltip}>
-          {ui.launcherHelp}
+        <p className="modal__muted">
+          {ui.launcherHelp} <span id="connect-launcher-tech">{ui.launcherTechNote}</span>
         </p>
         <ol className="steps">
           <li>
-            Crée le fichier de configuration <code>~/.salon-launcher.json</code> :
+            {ui.launcherStep1Prefix}
+            <code>~/.salon-launcher.json</code>
+            {ui.launcherStep1Suffix}
             {copyLine(`${LAUNCHER_COMMAND} --init`, "launcher-init")}
           </li>
           <li>
-            Génère le jeton du lanceur, puis colle-le dans ce fichier (champs <code>token</code> et <code>url</code>). Il n'est montré qu'une seule fois : ne le colle
-            jamais dans le salon, un message ou un journal. Un nouveau jeton remplace l'ancien.
+            {ui.launcherStep2}
             <div className="copyline">
               <button disabled={launcherBusy} onClick={() => void generateLauncher()}>
-                {launcher ? "Générer un nouveau jeton" : "Générer le jeton"}
+                {launcher ? ui.generateTokenAgain : ui.generateToken}
               </button>
             </div>
             {launcherError && <p className="gate__error">{launcherError}</p>}
@@ -251,31 +252,30 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
               <>
                 {copyLine(launcher.token, "launcher-token")}
                 {copyLine(launcher.url, "launcher-url")}
-                <p className="botrow__hint">Note ce jeton maintenant : il ne sera plus affiché. Si tu le perds, génère-en un nouveau (l'ancien cessera de fonctionner).</p>
+                <p className="botrow__hint">{ui.launcherTokenHint}</p>
               </>
             )}
           </li>
           <li>
-            Liste chaque bot dans le fichier : la clé est l'identifiant du bot
-            {bots.length > 0 ? <> (les tiens : {bots.map((b) => `${b.id} (${b.name})`).join(", ")})</> : " (visible ici dès qu'il est connecté)"}, avec son dossier de
-            travail (<code>cwd</code>) et la commande qui ouvre sa session — adapte-la à ton IA (<code>claude</code>, <code>muse</code>…). Chaque bot doit déjà être
-            connecté dans son dossier, comme pour une session normale.
+            {ui.launcherStep3Prefix}
+            {bots.length > 0 ? ui.launcherStep3WithBots(bots.map((b) => `${b.id} (${b.name})`).join(", ")) : ui.launcherStep3Empty}
+            {ui.launcherStep3Suffix}
             <pre className="launcher__config">{launcherExample}</pre>
             <div className="copyline">
-              <button onClick={() => copy(launcherExample, "launcher-config")}>{copied === "launcher-config" ? ui.copied : "Copier l'exemple"}</button>
+              <button onClick={() => copy(launcherExample, "launcher-config")}>{copied === "launcher-config" ? ui.copied : ui.copyExample}</button>
             </div>
           </li>
           <li>
-            Lance le lanceur et laisse-le tourner, par exemple dans un onglet de terminal (il vérifie les demandes toutes les 5 secondes, Ctrl+C pour quitter) :
+            {ui.launcherStep4}
             {copyLine(LAUNCHER_COMMAND, "launcher-run")}
           </li>
         </ol>
         </>)}
 
-        {mode !== "demo" && <h3 title={ui.remoteTooltip}>{ui.remoteHeading}</h3>}
+        {mode !== "demo" && <h3 aria-describedby="connect-remote-tech">{ui.remoteHeading}</h3>}
         {mode !== "demo" && (<>
-        <p className="modal__muted" title={ui.remoteTooltip}>
-          {ui.remoteHelp}
+        <p className="modal__muted">
+          {ui.remoteHelp} <span id="connect-remote-tech">{ui.remoteTechNote}</span>
         </p>
           <div className="copyline">
             <input placeholder={ui.remoteNamePlaceholder} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />

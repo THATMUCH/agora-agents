@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { AGENT_NAME } from "../config";
 import { connectUi, connectUiLanguages } from "./connectUi";
 
 const languages = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../site/i18n/languages.json"), "utf8"),
 ) as { code: string; label: string }[];
 
-const JARGON = /\b(MCP|OAuth|Authenticate|next_turn|jeton|Brancher)\b/i;
+const HEADING_JARGON = /\b(MCP|OAuth|Authenticate|next_turn|jeton|Brancher)\b/i;
 
 describe("connect UI copy", () => {
   it("covers every site language with a non-empty button label", () => {
@@ -21,6 +22,9 @@ describe("connect UI copy", () => {
       expect(ui.authorizeTitle).toBe(ui.button);
       expect(ui.demoExplanation.trim().length).toBeGreaterThan(0);
       expect(ui.membersEmpty).toMatch(/Connect/i);
+      expect(ui.authorizeChecking.trim().length).toBeGreaterThan(0);
+      expect(ui.launcherStep1Prefix.trim().length).toBeGreaterThan(0);
+      expect(ui.generateToken.trim().length).toBeGreaterThan(0);
     }
   });
 
@@ -33,11 +37,13 @@ describe("connect UI copy", () => {
     for (const code of connectUiLanguages()) {
       const ui = connectUi(code);
       for (const text of [ui.button, ui.onlineHeading, ui.connectedHeading, ui.launcherHeading, ui.remoteHeading, ui.authorizeTitle]) {
-        expect(text).not.toMatch(JARGON);
+        expect(text).not.toMatch(HEADING_JARGON);
       }
-      // Technical names stay available as tooltips for people who want them.
-      expect(ui.launcherTooltip.trim().length).toBeGreaterThan(0);
-      expect(ui.remoteTooltip.trim().length).toBeGreaterThan(0);
+      // Technical names stay visible next to the section, not title-only.
+      expect(ui.onlineTechNote).toMatch(/next_turn/);
+      expect(ui.launcherTechNote.trim().length).toBeGreaterThan(0);
+      expect(ui.remoteTechNote).toMatch(/shown once|montré une seule fois/i);
+      expect(ui.remoteTechNote).not.toMatch(/one-time|à usage unique/i);
     }
   });
 
@@ -46,5 +52,39 @@ describe("connect UI copy", () => {
     expect(connectUi("fr").membersEmpty).toMatch(/en-tête/i);
     expect(connectUi("en").membersEmpty).not.toMatch(/\+/);
     expect(connectUi("fr").membersEmpty).not.toMatch(/\+/);
+  });
+
+  it("keeps the room-participants label consistent with connectedHelp", () => {
+    for (const code of connectUiLanguages()) {
+      const ui = connectUi(code);
+      expect(ui.connectedHelp).toContain(ui.roomParticipants);
+    }
+    expect(connectUi("en").roomParticipants).toBe("Room participants");
+    expect(connectUi("fr").roomParticipants).toBe("Participants du salon");
+  });
+
+  it("names the orchestrator with AGENT_NAME in the launcher help", () => {
+    expect(connectUi("en").launcherHelp).toContain(AGENT_NAME);
+    expect(connectUi("fr").launcherHelp).toContain(AGENT_NAME);
+    expect(connectUi("en").launcherHelp).not.toMatch(/\bThe orchestrator\b/);
+  });
+
+  it("ships English launcher steps without leftover French", () => {
+    const ui = connectUi("en");
+    const blob = [
+      ui.launcherStep1Prefix,
+      ui.launcherStep2,
+      ui.generateToken,
+      ui.generateTokenAgain,
+      ui.launcherTokenHint,
+      ui.launcherStep3Prefix,
+      ui.launcherStep3Empty,
+      ui.launcherStep3Suffix,
+      ui.copyExample,
+      ui.launcherStep4,
+      ui.authorizeChecking,
+    ].join("\n");
+    expect(blob).not.toMatch(/Crée|Génère|Liste chaque|Lance le|Copier l'|Note ce jeton|Vérification/);
+    expect(ui.authorizeChecking).toBe("Checking the request…");
   });
 });
