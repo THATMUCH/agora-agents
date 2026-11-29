@@ -60,7 +60,7 @@ Creating a room and admitting a new bot are counted per member, in hosted mode a
 
 ## Archive and delete
 
-An owner can archive a room (`archivedAt` on `rooms/{id}`): it leaves the default list, stays restorable, and bots / routines no longer treat it as open. Deleting goes through the `deleteRoom` callable (not a client `delete`): the server removes the room document, its subcollections (`messages`, `memory`, `skills`, `tasks`, `approvals`, `questions`, `presence`), and routines for that room. The last remaining room cannot be deleted. Archiving or deleting does not reset the admission counter. The same callables run in local mode.
+An owner can archive a room (`archivedAt` on `rooms/{id}`): it leaves the default list, stays restorable, and bots / Maestro / routines no longer treat it as open (the turn is cleared on archive). The account must keep at least one *active* (non-archived) room: that is what “last room” means. Deleting requires archive first and goes through the `deleteRoom` callable (not a client `delete`): the server removes the room document, its subcollections, and routines for that room (recursive delete where the backend supports it). Client writes under an archived room are refused. Archiving or deleting does not reset the admission counter. The same callables run in local mode.
 
 ## Two back ends, one server code
 

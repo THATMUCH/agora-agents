@@ -10,6 +10,7 @@ import { getAuth } from "firebase-admin/auth";
 import { readMessageTargets } from "./agentMentions.js";
 import { Engine, type Brain, type Msg } from "./engine.js";
 import { roomPort } from "./enginePort.js";
+import { isRoomArchived } from "./roomsLifecycle.js";
 
 // Défini par : firebase functions:secrets:set AI_API_KEY   (jamais dans le code ; « none » si AI_PROVIDER=none)
 const AI_API_KEY = defineSecret("AI_API_KEY");
@@ -27,8 +28,9 @@ export const orchestratorOnMessage = onDocumentCreated(
     const data = event.data?.data();
     if (!data || data.kind !== "text" || data.authorId === "orchestrator") return;
     const { roomId, msgId } = event.params;
-    const uid = (await adminDb().doc(`rooms/${roomId}`).get()).data()?.ownerUid as string | undefined;
-    if (!uid) return;
+    const roomData = (await adminDb().doc(`rooms/${roomId}`).get()).data();
+    const uid = roomData?.ownerUid as string | undefined;
+    if (!uid || isRoomArchived(roomData)) return;
 
     // Un compte non autorisé ne consomme jamais ta clé, même s'il a réussi à créer un salon.
     if (!isAllowed((await getAuth().getUser(uid)).email)) return;
@@ -58,8 +60,9 @@ export const orchestratorWatchdog = onSchedule({ schedule: "every 1 minutes", re
   const db = adminDb();
   const waiting = await db.collection("rooms").where("turn.state", "==", "waiting_bot").get();
   for (const room of waiting.docs) {
-    const uid = room.data().ownerUid as string | undefined;
-    if (!uid) continue;
+    const data = room.data();
+    const uid = data.ownerUid as string | undefined;
+    if (!uid || isRoomArchived(data)) continue;
     try {
       await new Engine(roomPort(room.id, uid), null).checkTimeout();
     } catch (e) {

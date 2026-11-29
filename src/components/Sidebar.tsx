@@ -7,6 +7,7 @@ import { agentStatus, restOf } from "../data/presence";
 import type { Agent, RoomState } from "../types";
 import { prepareRoomCreation } from "../data/roomName";
 import { partitionRooms, type RoomInfo } from "../data/rooms";
+import { roomLifecycleUi } from "../data/roomLifecycleUi";
 import { prepareRename } from "./renameRoomLogic";
 import { WakeButton } from "./WakeButton";
 import { wakeLabel } from "./wakeLogic";
@@ -98,8 +99,11 @@ export function Sidebar({
   const currentRoom = rooms.find((r) => r.id === currentRoomId);
   const currentArchived = !!currentRoom?.archivedAt;
   const demoLabel = demoAccountLabel(runtimeMode(), currentLanguage());
+  const copy = roomLifecycleUi(currentLanguage());
   const canManage = !!(onArchiveRoom || onUnarchiveRoom || onDeleteRoom);
-  const onlyRoom = rooms.length <= 1;
+  /** Last *active* room: archive/delete refused when no other non-archived room remains. */
+  const onlyActive = active.length <= 1;
+  const noOtherActive = active.length === 0;
 
   const create = async () => {
     if (!onCreateRoom) return;
@@ -174,7 +178,7 @@ export function Sidebar({
     >
       # {r.name}
       {r.tag && <span className="channel__tag">{r.tag}</span>}
-      {archivedList && <span className="channel__tag">archivé</span>}
+      {archivedList && <span className="channel__tag">{copy.archivedTag}</span>}
     </a>
   );
 
@@ -209,7 +213,7 @@ export function Sidebar({
 
       {archived.length > 0 && (
         <>
-          <h2 className="eyebrow eyebrow--dark">ARCHIVES</h2>
+          <h2 className="eyebrow eyebrow--dark">{copy.archivesHeading}</h2>
           <nav className="channels">{archived.map((r) => roomLink(r, true))}</nav>
         </>
       )}
@@ -229,7 +233,7 @@ export function Sidebar({
             <span className="room-rename__actions">
               <button type="submit">Renommer</button>
               <button type="button" onClick={() => setRenaming(false)}>
-                Annuler
+                {copy.cancel}
               </button>
             </span>
           </form>
@@ -243,60 +247,59 @@ export function Sidebar({
         <div className="room-lifecycle">
           {confirm === "archive" && onArchiveRoom ? (
             <>
-              <p className="room-lifecycle__hint">Archiver « {currentRoom.name} » ? Il quitte la liste ; tu pourras le restaurer. Les bots n&apos;y écrivent plus.</p>
+              <p className="room-lifecycle__hint">{copy.archiveConfirm(currentRoom.name)}</p>
               <span className="room-rename__actions">
-                <button type="button" className="fact__danger" disabled={busy} onClick={() => void runAction("archive")}>
-                  Confirmer l&apos;archivage
+                <button type="button" className="fact__danger" disabled={busy || onlyActive} onClick={() => void runAction("archive")}>
+                  {copy.archiveAction}
                 </button>
                 <button type="button" disabled={busy} onClick={() => setConfirm(null)}>
-                  Annuler
+                  {copy.cancel}
                 </button>
               </span>
+              {onlyActive && <span className="room-new__error" role="alert">{copy.keepOneActive}</span>}
             </>
           ) : confirm === "unarchive" && onUnarchiveRoom ? (
             <>
-              <p className="room-lifecycle__hint">Restaurer « {currentRoom.name} » dans la liste des salons ?</p>
+              <p className="room-lifecycle__hint">{copy.restoreConfirm(currentRoom.name)}</p>
               <span className="room-rename__actions">
                 <button type="button" disabled={busy} onClick={() => void runAction("unarchive")}>
-                  Restaurer
+                  {copy.restoreAction}
                 </button>
                 <button type="button" disabled={busy} onClick={() => setConfirm(null)}>
-                  Annuler
+                  {copy.cancel}
                 </button>
               </span>
             </>
           ) : confirm === "delete" && onDeleteRoom ? (
             <>
-              <p className="room-lifecycle__hint">
-                Supprimer « {currentRoom.name} » ? Messages, mémoire, skills, plan, demandes en attente et routines de ce salon seront effacés. Irréversible.
-              </p>
+              <p className="room-lifecycle__hint">{copy.deleteConfirm(currentRoom.name)}</p>
               <span className="room-rename__actions">
-                <button type="button" className="fact__danger" disabled={busy || onlyRoom} onClick={() => void runAction("delete")}>
-                  Supprimer définitivement
+                <button type="button" className="fact__danger" disabled={busy || noOtherActive} onClick={() => void runAction("delete")}>
+                  {copy.deleteAction}
                 </button>
                 <button type="button" disabled={busy} onClick={() => setConfirm(null)}>
-                  Annuler
+                  {copy.cancel}
                 </button>
               </span>
-              {onlyRoom && <span className="room-new__error" role="alert">Tu dois garder au moins un salon.</span>}
+              {noOtherActive && <span className="room-new__error" role="alert">{copy.keepOneActive}</span>}
             </>
           ) : currentArchived ? (
             <span className="room-rename__actions room-lifecycle__actions">
               {onUnarchiveRoom && (
                 <button type="button" className="room-rename__open" onClick={() => { setConfirm("unarchive"); setActionError(""); }}>
-                  Restaurer
+                  {copy.restoreOpen}
                 </button>
               )}
               {onDeleteRoom && (
                 <button type="button" className="room-rename__open" onClick={() => { setConfirm("delete"); setActionError(""); }}>
-                  Supprimer…
+                  {copy.deleteOpen}
                 </button>
               )}
             </span>
           ) : (
             onArchiveRoom && (
               <button type="button" className="room-rename__open" onClick={() => { setRenaming(false); setConfirm("archive"); setActionError(""); }}>
-                Archiver ce salon
+                {copy.archiveOpen}
               </button>
             )
           )}

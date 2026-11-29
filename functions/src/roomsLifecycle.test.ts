@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isRoomArchived, ROOM_SUBCOLLECTIONS } from "./roomsLifecycle.js";
+import { isRoomActive, isRoomArchived, ROOM_SUBCOLLECTIONS } from "./roomsLifecycle.js";
 
-describe("isRoomArchived", () => {
+describe("isRoomArchived / isRoomActive", () => {
   it("accepts a finite positive timestamp only", () => {
     assert.equal(isRoomArchived({ archivedAt: 1 }), true);
     assert.equal(isRoomArchived({ archivedAt: Date.now() }), true);
@@ -12,6 +12,13 @@ describe("isRoomArchived", () => {
     assert.equal(isRoomArchived({ archivedAt: -1 }), false);
     assert.equal(isRoomArchived({ archivedAt: "1" }), false);
     assert.equal(isRoomArchived(null), false);
+  });
+
+  it("treats non-archived rooms as active", () => {
+    assert.equal(isRoomActive({}), true);
+    assert.equal(isRoomActive({ archivedAt: null }), true);
+    assert.equal(isRoomActive({ archivedAt: 10 }), false);
+    assert.equal(isRoomActive(null), false);
   });
 });
 

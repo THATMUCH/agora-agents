@@ -6,6 +6,8 @@ import { requireUser } from "./oauthHttp.js";
 import { deleteRoomFor, setRoomArchivedFor } from "./roomsLifecycle.js";
 
 const callableOpts = { region: "europe-west1", invoker: "public" as const, cors: true, maxInstances: 3, timeoutSeconds: 30 };
+/** Delete may cascade large subcollections; allow a long run on both backends. */
+const deleteOpts = { ...callableOpts, timeoutSeconds: 300 };
 
 /**
  * Create a room for the signed-in member. The client cannot write the room
@@ -51,11 +53,11 @@ export const unarchiveRoomCall = onCall(callableOpts, async (request) => {
 });
 
 /**
- * Permanently delete a room the caller owns, with its messages, memory, skills,
- * tasks, approvals, questions, presence, and routines. Direct client deletes
- * are refused (`firestore.rules` / local UI API).
+ * Permanently delete an archived room the caller owns, with its messages,
+ * memory, skills, tasks, approvals, questions, presence, and routines.
+ * Archive first. Direct client deletes are refused (`firestore.rules` / local UI API).
  */
-export const deleteRoomCall = onCall(callableOpts, async (request) => {
+export const deleteRoomCall = onCall(deleteOpts, async (request) => {
   const uid = requireUser(request);
   const roomId = typeof request.data?.roomId === "string" ? request.data.roomId : "";
   return deleteRoomFor(uid, roomId);

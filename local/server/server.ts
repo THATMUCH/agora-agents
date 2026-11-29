@@ -287,13 +287,15 @@ export async function startServer(options: ServerOptions) {
             ? 401
             : e.code === "permission-denied"
               ? 403
-              : e.code === "invalid-argument" || e.code === "failed-precondition" || e.code === "not-found"
-                ? 400
-                : e.code === "already-exists"
-                  ? 409
-                  : e.code === "resource-exhausted"
-                    ? 429
-                    : 500;
+              : e.code === "not-found"
+                ? 404
+                : e.code === "invalid-argument" || e.code === "failed-precondition"
+                  ? 400
+                  : e.code === "already-exists"
+                    ? 409
+                    : e.code === "resource-exhausted"
+                      ? 429
+                      : 500;
         return json(res, status, { error: { code: e.code, message: e.message } });
       }
       if (e instanceof Forbidden) return json(res, 403, { error: { code: "permission-denied", message: e.message } });
