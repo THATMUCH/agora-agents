@@ -2,6 +2,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { onRequest } from "firebase-functions/v2/https";
 import { firestoreGateway } from "./firestoreGateway.js";
 import { buildMcpServer } from "./mcpServer.js";
+import type { CommandPort } from "./commandPort.js";
 import { authenticate, extractToken } from "./oauthCore.js";
 import { oauthStore } from "./oauthFirestore.js";
 import { publicOrigin } from "./oauthHttp.js";
@@ -45,7 +46,10 @@ export const mcp = onRequest(
     }
 
     const pending = new PendingBoard(docStore(adminDb() as unknown as DbLike));
-    const server = buildMcpServer(bot, { gateway: firestoreGateway({ uid: bot.ownerUid, botId: bot.id }), pending });
+    // Posé sur la requête par la seule version locale : aucun client ne peut l'ajouter par le réseau.
+    const port = (req as { commands?: CommandPort }).commands;
+    const commands = port && (await port.isEnabled(bot.id)) ? port : undefined;
+    const server = buildMcpServer(bot, { gateway: firestoreGateway({ uid: bot.ownerUid, botId: bot.id }), pending, commands });
     // `jsonOnly` (version locale, bots passant par un tunnel) : réponse JSON simple plutôt qu'un flux d'événements.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: (req as { jsonOnly?: boolean }).jsonOnly === true });
     res.on("close", () => {

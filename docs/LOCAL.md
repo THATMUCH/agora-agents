@@ -90,6 +90,28 @@ Write your bots' commands in `~/.salon-launcher.json` (the `bots` key, see [LAUN
 
 The room's wake and sleep buttons do not drive the sessions started from *Brancher une IA*; stop those from the window.
 
+## Bot commands (terminal panel)
+
+In the desktop app on macOS and Linux, a bot can propose a shell command that the app runs **only when you click**. It is off for every bot. What it protects against, and what it does not, is in [TERMINAL.md](TERMINAL.md). An approved command has all of your rights.
+
+1. Open **Salon → Commandes des bots** (`Cmd`/`Ctrl`+`Shift`+`T`). A panel opens at the right of the window.
+2. Next to a bot of this computer, choose **Autoriser…** and pick its folder. The bot now has the `propose_command` tool.
+3. When it proposes a command, the panel opens. Read the command and the folder, then choose **Exécuter** or **Refuser**. **Exécuter** answers after 1.5 seconds, and only to a mouse or trackpad click.
+4. The output appears in the panel. **Arrêter** stops a running command.
+5. The bot learns whether it succeeded. It receives the output only if you choose **Envoyer le résultat au bot**.
+
+The room keeps one line per command run or refused: bot, command, folder and outcome, not the output.
+
+| | |
+| --- | --- |
+| Command | One line, no tab or invisible character, 2000 characters at most. Run with `/bin/sh -c`, without your shell startup files |
+| Folder | Must be inside the one you allowed, links followed. It is where the command starts, not a limit on what it reaches |
+| Environment | `HOME`, `USER`, `LANG`, `TMPDIR`, `SHELL`, and the `PATH` of your login shell |
+| Limits | A proposal expires after 2 minutes. One per bot, 10 per 10 minutes, one running at a time, 2 minutes of run time, 100 KB of output |
+| Memory | Allowed bots and commands are forgotten when you quit |
+
+Remote bots, `npm run local` (no window), Windows and the hosted version do not offer it.
+
 ## Your data
 
 | | |

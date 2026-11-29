@@ -90,6 +90,7 @@ export class Terminal {
   private entries: Entry[] = [];
   private proposed = new Map<string, number[]>();
   private listeners = new Set<() => void>();
+  private settledListeners = new Set<(command: PanelCommand) => void>();
   private timers = new Set<NodeJS.Timeout>();
 
   constructor(private options: TerminalOptions) {
@@ -102,6 +103,16 @@ export class Terminal {
   onChange(listener: () => void) {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  /** Prévenu une fois quand une commande est refusée ou terminée : pour le journal du salon. */
+  onSettled(listener: (command: PanelCommand) => void) {
+    this.settledListeners.add(listener);
+    return () => void this.settledListeners.delete(listener);
+  }
+
+  private settled(entry: Entry) {
+    this.settledListeners.forEach((listener) => listener(view(entry)));
   }
 
   private changed() {
@@ -195,7 +206,7 @@ export class Terminal {
   /** Les commandes pour le panneau, la plus ancienne d'abord (copies : le panneau ne peut rien modifier). */
   list(): PanelCommand[] {
     this.expire();
-    return this.entries.map(({ child: _child, finish: _finish, ...view }) => ({ ...view, warnings: [...view.warnings] }));
+    return this.entries.map(view);
   }
 
   statusFor(botId: string, id: string): BotCommand | null {
@@ -217,6 +228,7 @@ export class Terminal {
     const found = this.pending(id);
     if (!found.ok) return found;
     found.value.status = "refused";
+    this.settled(found.value);
     this.changed();
     return { ok: true, value: null };
   }
@@ -287,6 +299,7 @@ export class Terminal {
       entry.status = code === 0 && !entry.note ? "succeeded" : "failed";
       delete entry.child;
       delete entry.finish;
+      this.settled(entry);
       this.changed();
     };
     child.on("error", () => {
@@ -326,8 +339,12 @@ export class Terminal {
     this.folders.clear();
     this.proposed.clear();
     this.listeners.clear();
+    this.settledListeners.clear();
   }
 }
+
+/** Une copie sans le processus : ce qu'on peut montrer. */
+const view = ({ child: _child, finish: _finish, ...shown }: Entry): PanelCommand => ({ ...shown, warnings: [...shown.warnings] });
 
 /** Signal au groupe de processus entier ; sans effet s'il n'en reste rien. */
 function signal(child: ChildProcess, name: NodeJS.Signals) {

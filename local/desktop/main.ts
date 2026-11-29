@@ -250,8 +250,11 @@ async function start() {
     decrypt: async (sealed: string) => (await ready(), (await safeStorage.decryptStringAsync(Buffer.from(sealed, "base64"))).result),
   };
   const port = Number(process.env.AGORA_PORT) || DEFAULT_PORT;
+  // Les commandes des bots (docs/TERMINAL.md). Pas proposées sous Windows.
+  let commandPath: string | null = null;
+  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= shellPath()) });
   try {
-    server = await startServer({ dataDir: app.getPath("userData"), uiDir: join(__dirname, "ui"), port, secretBox: box, onAuthorizeRequest: showAuthorization,
+    server = await startServer({ dataDir: app.getPath("userData"), uiDir: join(__dirname, "ui"), port, secretBox: box, onAuthorizeRequest: showAuthorization, terminal,
       // « @orchestrateur ajoute un agent » : les actions passent par le même chemin que la fenêtre « Brancher une IA ».
       guide: {
         installed: (ai) => connect!.installed(ai),
@@ -288,9 +291,6 @@ async function start() {
   });
   ipcMain.handle("connect", connectAction);
 
-  // Les commandes des bots (docs/TERMINAL.md). Pas proposées sous Windows.
-  let commandPath: string | null = null;
-  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= shellPath()) });
   if (terminal.available) {
     panel = new TerminalPanel({ terminal, bots: () => server!.agents.localBots(), window: () => main, open: showQuietly, layout });
   }

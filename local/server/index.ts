@@ -12,3 +12,4 @@ export { applySharedChange, emptyBoard, writeNote } from "../../functions/src/sh
 export { Terminal, TERMINAL_LIMITS } from "./terminal.js";
 export { checkCommand, commandEnv, folderWithin, outputForBot } from "./terminalRules.js";
 export { ARM_MS, isFromPanel, PanelController } from "./panelLogic.js";
+export { logLine } from "./botCommands.js";

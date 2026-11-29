@@ -1,6 +1,6 @@
 # Terminal: threat model and design
 
-For [the integrated terminal](https://github.com/THATMUCH/agora-agents/issues/48). Agreed on 29 November 2026, before any terminal code. **Nothing here is implemented yet.**
+For [the integrated terminal](https://github.com/THATMUCH/agora-agents/issues/48). Agreed on 29 November 2026, before any terminal code. Steps 1 to 3 are implemented in the desktop app: [how to use it](LOCAL.md#bot-commands-terminal-panel). The Electron fuses and the terminal you type in are not.
 
 ## Summary
 
@@ -60,7 +60,7 @@ For [the integrated terminal](https://github.com/THATMUCH/agora-agents/issues/48
 
 - Bots **do not read your terminal**: only the result of their own commands, when you send it.
 - Bot commands come **before** the terminal you can type in.
-- The panel opens from the application menu, not from a button in the room page.
+- The panel opens from the application menu, not from a button in the room page. It also opens by itself, without taking the keyboard, when a command is proposed.
 - Removing secrets automatically cannot be guaranteed. A secret that is split or encoded gets through.
 
 ## Steps
