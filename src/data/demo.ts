@@ -1,5 +1,5 @@
 import { AGENT_NAME } from "../config";
-import type { RoomState } from "../types";
+import type { Message, RoomState } from "../types";
 import { ORCHESTRATOR, botAgent } from "./agents";
 import { MemoryRoomStore } from "./store";
 
@@ -67,5 +67,5 @@ export function demoStore(now = Date.now()): MemoryRoomStore {
     },
     turn: { state: "waiting_human", speakerId: null, turnsSinceHuman: 3 },
   };
-  return new MemoryRoomStore(agents, seed);
+  const olderMessages: Message[] = [{ id: "o1", authorId: "human", kind: "text", text: "We need sign-in before the public launch.", ts: now - 20 * min }, { id: "o2", authorId: "orchestrator", kind: "text", text: "Agreed. Email sign-in first.", ts: now - 19 * min }, { id: "o3", authorId: "atlas", kind: "text", text: "The account tables are ready.", ts: now - 18 * min }, { id: "o4", authorId: "nova", kind: "text", text: "The sign-in mock-up is shared.", ts: now - 17 * min }]; return new MemoryRoomStore(agents, seed, olderMessages);
 }

@@ -128,7 +128,8 @@ export interface RoomState {
   accountBots: Agent[];
   /** Bots invités dans ce salon ; null = salon sans liste (accueille tous les bots du compte) */
   roomBotIds: string[] | null;
-  messages: Message[];
+  messages: Message[];  
+  hasOlderMessages?: boolean;
   memory: MemoryFact[];
   skills: Skill[];
   /** Plan du projet de ce salon */

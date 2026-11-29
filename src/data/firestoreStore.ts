@@ -1,8 +1,8 @@
-import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, setDoc, startAfter, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
 import type { MemoryFact, MemoryFactKind, Message, RoomState, Skill, Task } from "../types";
 import { ORCHESTRATOR, botAgent } from "./agents";
-import { newestFirstToChronological, MESSAGE_WINDOW } from "./messageWindow";
+import { hasMoreOlderMessages, mergeOlderMessages, newestFirstToChronological, oldestMessageTs, MESSAGE_WINDOW } from "./messageWindow";
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
@@ -20,7 +20,7 @@ export class FirestoreRoomStore implements RoomStore {
     agents: [ORCHESTRATOR],
     accountBots: [],
     roomBotIds: null,
-    messages: [],
+    messages: [], hasOlderMessages: false,
     memory: [],
     skills: [],
     tasks: [],
@@ -34,7 +34,7 @@ export class FirestoreRoomStore implements RoomStore {
   private skillsCol;
   private tasksCol;
   private allBots: RoomState["accountBots"] = [];
-  private botIds: RoomBotIds = null;
+  private botIds: RoomBotIds = null; private olderMessages: Message[] = []; private reachedFirstMessage = false;
 
   constructor(uid: string, roomId: string, onError: (e: Error) => void = console.error) {
     this.roomRef = doc(db, "rooms", roomId);
@@ -47,7 +47,7 @@ export class FirestoreRoomStore implements RoomStore {
       // Les 200 messages les PLUS RÉCENTS (tri décroissant), remis dans l'ordre chronologique. Trier par ordre croissant
       // avec limit(200) montrait les 200 plus anciens : dans un salon actif, les nouveaux messages devenaient invisibles.
       query(messagesCol, orderBy("ts", "desc"), limit(MESSAGE_WINDOW)),
-      (s) => this.commit({ messages: newestFirstToChronological(s.docs.map((d) => ({ ...(d.data() as Message), id: d.id }))) }),
+      (s) => this.commit({ messages: mergeOlderMessages(newestFirstToChronological(s.docs.map((d) => ({ ...(d.data() as Message), id: d.id }))), this.olderMessages), hasOlderMessages: !this.reachedFirstMessage && s.docs.length >= MESSAGE_WINDOW }),
       onError,
     );
     onSnapshot(
@@ -165,7 +165,7 @@ export class FirestoreRoomStore implements RoomStore {
     this.listeners.forEach((l) => l());
   }
 
-  postMessage(m: Omit<Message, "id" | "ts">): Message {
+  async loadOlderMessages(){const t=oldestMessageTs(this.state.messages);if(t===null)return false;const s=await getDocs(query(this.messagesCol,orderBy("ts","desc"),startAfter(t),limit(MESSAGE_WINDOW)));const p=newestFirstToChronological(s.docs.map((d)=>({...d.data()as Message,id:d.id})));this.olderMessages=mergeOlderMessages(this.olderMessages,p);this.reachedFirstMessage=!hasMoreOlderMessages(p);const h=!this.reachedFirstMessage;this.commit({messages:mergeOlderMessages(this.state.messages,p),hasOlderMessages:h});return h;}postMessage(m: Omit<Message, "id" | "ts">): Message {
     const ref = doc(this.messagesCol);
     const msg: Message = { ...m, id: ref.id, ts: Date.now() };
     const { id: _id, ...data } = msg;

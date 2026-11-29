@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Agent, MemoryFact, MemoryFactKind, Message, PresenceInfo, RoomState, Skill, Task, TurnState } from "../types";
 import { ORCHESTRATOR } from "./agents";
 import { roomBots } from "./membership";
+import { MESSAGE_WINDOW, mergeOlderMessages } from "./messageWindow";
 import { cleanTask, type TaskInput } from "./plan";
 import { cleanContext, emptyContext, type ContextInput } from "./roomContext";
 import { cleanSkill, type SkillInput } from "./skills";
@@ -37,6 +38,7 @@ export interface RoomStore {
   /** Modifie un message existant (ex. carte à valider : statut, texte retouché). */
   updateMessage(id: string, patch: Partial<Pick<Message, "text" | "status">>): void;
   setTurn(patch: Partial<RoomState["turn"]>): void;
+  loadOlderMessages(): Promise<boolean>;
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -60,10 +62,12 @@ export class MemoryRoomStore implements RoomStore {
     turn: { state: "idle", speakerId: null, turnsSinceHuman: 0 },
   });
   private listeners = new Set<() => void>();
+  private olderMessages: Message[] = [];
 
   /** `seed` : état de départ (mode démo, voir demo.ts). */
-  constructor(agents: Agent[] = [ORCHESTRATOR], seed: Partial<RoomState> = {}) {
-    this.state = { ...this._init(agents), ...seed };
+  constructor(agents: Agent[] = [ORCHESTRATOR], seed: Partial<RoomState> = {}, olderMessages: Message[] = []) {
+    this.state = { ...this._init(agents), ...seed, hasOlderMessages: olderMessages.length > 0 };
+    this.olderMessages = olderMessages;
   }
 
   subscribe = (l: () => void) => {
@@ -76,8 +80,9 @@ export class MemoryRoomStore implements RoomStore {
   private commit(next: RoomState) {
     this.state = next; // nouvelle référence → useSyncExternalStore re-rend
     this.listeners.forEach((l) => l());
+  
   }
-
+    async loadOlderMessages(): Promise<boolean> { const page = this.olderMessages.splice(-MESSAGE_WINDOW); if (page.length === 0) return false; this.commit({ ...this.state, messages: mergeOlderMessages(this.state.messages, page), hasOlderMessages: this.olderMessages.length > 0 }); return this.olderMessages.length > 0; }
   postMessage(m: Omit<Message, "id" | "ts">): Message {
     const msg: Message = { ...m, id: uid(), ts: Date.now() };
     this.commit({ ...this.state, messages: [...this.state.messages, msg] });
