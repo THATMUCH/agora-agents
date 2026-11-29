@@ -332,23 +332,26 @@ async function main() {
     printHelp();
     return;
   }
-  const event = process.env.GITHUB_EVENT_NAME || "";
-  if (event === "pull_request" || event === "pull_request_target") {
-    throw new Error("Refusing to tally votes from a pull request event.");
-  }
 
   const fixture = flagValue(argv, "--fixture");
-  const dryRun = argv.includes("--dry-run") || process.env.DRY_RUN === "1" || process.env.DRY_RUN === "true" || Boolean(fixture);
   const nowFlag = flagValue(argv, "--now");
   const now = nowFlag ? new Date(nowFlag) : new Date();
   if (Number.isNaN(now.getTime())) throw new Error(`Invalid --now '${nowFlag}'`);
 
+  // A fixture never calls the API. It must still run when CI sets GITHUB_EVENT_NAME=pull_request.
   if (fixture) {
     const payload = JSON.parse(readFileSync(fixture, "utf8"));
     const plan = planActions({ ...payload, now: payload.now ? new Date(payload.now) : now, rules: VOTE_RULES });
     console.log(formatPlan(plan, true));
     return;
   }
+
+  const event = process.env.GITHUB_EVENT_NAME || "";
+  if (event === "pull_request" || event === "pull_request_target") {
+    throw new Error("Refusing to tally votes from a pull request event.");
+  }
+
+  const dryRun = argv.includes("--dry-run") || process.env.DRY_RUN === "1" || process.env.DRY_RUN === "true";
 
   const repository = flagValue(argv, "--repo") || process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;

@@ -302,7 +302,10 @@ test("the fixture CLI prints a dry-run and does not need a token", () => {
     ".github/scripts/proposal-votes.mjs",
     "--fixture",
     ".github/scripts/fixtures/sample.json",
-  ], { encoding: "utf8" });
+  ], {
+    encoding: "utf8",
+    env: { ...process.env, GITHUB_EVENT_NAME: "pull_request" },
+  });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /dry-run/);
   assert.match(result.stdout, /#1 Room templates/);
