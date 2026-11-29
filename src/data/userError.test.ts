@@ -45,6 +45,31 @@ describe("error code mapping", () => {
     }
   });
 
+  it("keeps a plain server sentence for the codes that explain the refusal", () => {
+    expect(messageForError({ code: "functions/invalid-argument", message: "Donne un nom au bot (2 caractères minimum)." }, "fr")).toBe("Donne un nom au bot (2 caractères minimum).");
+    expect(messageForError({ code: "functions/invalid-argument", message: "Seul context.md se réécrit ici. [400]" }, "en")).toBe("Seul context.md se réécrit ici.");
+    expect(messageForError({ code: "functions/already-exists", message: "Un autre salon porte déjà ce nom. [409]" }, "fr")).toBe("Un autre salon porte déjà ce nom.");
+    expect(messageForError({ code: "functions/failed-precondition", message: "Expression cron invalide." }, "fr")).toBe("Expression cron invalide.");
+    expect(messageForError({ code: "functions/resource-exhausted", message: "Trop de créations pour cette heure." }, "en")).toBe("Trop de créations pour cette heure.");
+    expect(messageForError({ code: "functions/permission-denied", message: "Ce compte n'est pas autorisé sur cette instance." }, "en")).toBe("Ce compte n'est pas autorisé sur cette instance.");
+    expect(messageForError({ code: "functions/internal", message: "Donne un nom au bot (2 caractères minimum)." }, "en")).not.toContain("Donne un nom");
+  });
+
+  it("uses the code sentence when the server text is only a raw code", () => {
+    expect(messageForError({ code: "functions/invalid-argument", message: "invalid-argument" }, "en")).toBe(messageForError({ code: "functions/invalid-argument" }, "en"));
+    expect(messageForError({ code: "functions/failed-precondition", message: "failed-precondition [400]" }, "fr")).toBe(messageForError({ code: "functions/failed-precondition" }, "fr"));
+    const raw = messageForError({ code: "functions/already-exists", message: "already-exists [409]" }, "en");
+    expect(raw).toBe(messageForError({ code: "functions/already-exists" }, "en"));
+    expect(raw).not.toContain("already-exists");
+    expect(raw).not.toContain("[409]");
+    expect(messageForError({ code: "functions/failed-precondition" }, "fr")).not.toMatch(/attente/);
+    expect(messageForError({ code: "functions/permission-denied" }, "fr")).not.toMatch(/membre du salon|répondre/);
+    expect(messageForError({ code: "functions/unauthenticated" }, "fr")).not.toMatch(/répondre/);
+    expect(messageForError({ code: "functions/not-found" }, "fr")).not.toMatch(/demande/);
+    expect(messageForError({ code: "functions/failed-precondition" }, "en")).not.toMatch(/waiting/i);
+    expect(messageForError({ code: "functions/permission-denied" }, "en")).not.toMatch(/member of the room/i);
+  });
+
   it("keeps a short sentence written for the screen when it has no code", () => {
     expect(messageForError(new Error("Donne un nom au salon."), "en")).toBe("Donne un nom au salon.");
     expect(messageForError(new Error("internal"), "en")).toBe("That did not work. Try again.");
@@ -71,6 +96,12 @@ describe("error code mapping", () => {
       spy.mockClear();
       userErrorMessage(new Error(`boom ${SECRET}`), "en");
       expect(String(spy.mock.calls[0][0])).toBe("unknown");
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
+      spy.mockClear();
+      const coded = userErrorMessage(Object.assign(new Error(`Refusé ${SECRET}`), { code: "functions/permission-denied" }), "en");
+      expect(coded).not.toContain(SECRET);
+      expect(coded).not.toContain("sk-");
+      expect(String(spy.mock.calls[0][0])).toBe("permission-denied");
       expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
     } finally {
       spy.mockRestore();

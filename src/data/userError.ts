@@ -11,10 +11,10 @@ const SENTENCES: Record<UiLanguage, Record<string, string>> = {
     unknown: "The room could not finish this. Try again in a moment.",
     unavailable: "The room is unreachable. Check your connection, then try again.",
     "deadline-exceeded": "The room took too long to answer. Try again.",
-    unauthenticated: "Sign in again, then try again.",
-    "permission-denied": "You cannot do that. Only a member of the room can.",
-    "not-found": "That no longer exists.",
-    "failed-precondition": "That action is no longer waiting. Reload, then try again.",
+    unauthenticated: "You are not signed in. Sign in, then try again.",
+    "permission-denied": "You are not allowed to do that.",
+    "not-found": "That could not be found.",
+    "failed-precondition": "That cannot be done right now. Check, then try again.",
     "invalid-argument": "That request was not accepted. Check the details, then try again.",
     "resource-exhausted": "Too many requests. Wait a moment, then try again.",
     "already-exists": "That already exists. Choose something else.",
@@ -35,10 +35,10 @@ const SENTENCES: Record<UiLanguage, Record<string, string>> = {
     unknown: "Le salon n'a pas pu finir ça. Réessaie dans un instant.",
     unavailable: "Le salon est injoignable. Vérifie ta connexion, puis réessaie.",
     "deadline-exceeded": "Le salon a mis trop de temps à répondre. Réessaie.",
-    unauthenticated: "Reconnecte-toi pour répondre.",
-    "permission-denied": "Seul un membre du salon peut répondre.",
-    "not-found": "Cette demande n'existe plus.",
-    "failed-precondition": "Cette demande n'est plus en attente : déjà tranchée, ou délai dépassé.",
+    unauthenticated: "Tu n'es pas connecté. Connecte-toi, puis réessaie.",
+    "permission-denied": "Tu n'as pas le droit de faire ça.",
+    "not-found": "Cet élément est introuvable.",
+    "failed-precondition": "Ce n'est pas possible pour le moment. Vérifie, puis réessaie.",
     "invalid-argument": "Cette demande n'a pas été acceptée. Vérifie les informations, puis réessaie.",
     "resource-exhausted": "Trop de demandes. Attends un peu, puis réessaie.",
     "already-exists": "Ça existe déjà. Choisis autre chose.",
@@ -68,6 +68,9 @@ const ALIAS: Record<string, string> = {
 };
 
 const CODE_TOKEN = /^[a-z][a-z0-9-]*$/;
+
+/** These codes often carry a sentence the server wrote for the screen. The mapped sentence is only the fallback. */
+const SERVER_MESSAGE_CODES = new Set(["invalid-argument", "already-exists", "failed-precondition", "resource-exhausted", "permission-denied"]);
 
 function languageOf(language?: string): UiLanguage {
   if (language === undefined) return currentLanguage();
@@ -134,12 +137,21 @@ function sentenceFor(code: string, language: UiLanguage): string | null {
   return SENTENCES[language][ALIAS[code] ?? code] ?? null;
 }
 
+/** Drop the HTTP status the client SDK appends (` [400]`, ` [409]`). The sentence itself stays. */
+function withoutStatus(message: string): string {
+  return message.replace(/ \[(\d+)\]$/, "");
+}
+
 /** The sentence to show. Does not log. */
 export function messageForError(error: unknown, language?: string): string {
   const lang = languageOf(language);
   const code = errorCode(error);
-  if (code) return sentenceFor(code, lang) ?? FALLBACK[lang];
   const text = errorText(error).trim();
+  if (code && SERVER_MESSAGE_CODES.has(ALIAS[code] ?? code)) {
+    const sentence = plainSentence(withoutStatus(text));
+    if (sentence) return sentence;
+  }
+  if (code) return sentenceFor(code, lang) ?? FALLBACK[lang];
   if (knownSentence(text)) return text;
   return plainSentence(text) ?? FALLBACK[lang];
 }
