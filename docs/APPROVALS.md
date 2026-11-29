@@ -2,7 +2,7 @@
 
 A bot can ask the human to approve one action, or to answer a structured question. The request waits in a queue with a timeout. Cancelling the bot's session withdraws what is still open. The human can list what is waiting.
 
-This is the queue behind [one inbox](https://github.com/THATMUCH/agora-agents/issues/42) and [terminal approvals](https://github.com/THATMUCH/agora-agents/issues/48). It does not run a shell, and it does not start a bot turn.
+This is the queue behind [one inbox](https://github.com/THATMUCH/agora-agents/issues/42) and [terminal approvals](https://github.com/THATMUCH/agora-agents/issues/48). It does not run a shell, and it does not start a bot turn. Running commands is covered by the [terminal threat model](TERMINAL.md).
 
 ## Who may decide
 
