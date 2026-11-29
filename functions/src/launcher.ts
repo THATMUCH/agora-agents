@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { OAuthError, type OAuthStore } from "./oauthCore.js";
+import { bearerToken, OAuthError, type OAuthStore } from "./oauthCore.js";
 import { containsSecret } from "./guards.js";
 
 /**
@@ -58,7 +58,7 @@ export async function createLauncherToken(store: LauncherStore, uid: string, now
 
 /** Le compte du lanceur, ou null si le jeton est inconnu. */
 export async function authenticateLauncher(store: LauncherStore, header: string | undefined): Promise<string | null> {
-  const token = header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  const token = bearerToken(header);
   if (!token || !LAUNCHER_TOKEN_RE.test(token)) return null;
   return (await store.getLauncherToken(sha(token)))?.uid ?? null;
 }
