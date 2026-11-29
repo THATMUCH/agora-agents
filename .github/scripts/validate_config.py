@@ -27,8 +27,10 @@ def triggers(data):
 
 def main():
     notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
-    if notice != "agora-agents, copyright 2026 Thomas Millet\n":
-        fail("NOTICE must be the single required copyright line plus a newline")
+    # The project copyright line stays first. Third-party attributions (for example an MIT port) are appended after it.
+    required_notice = "agora-agents, copyright 2026 Thomas Millet\n"
+    if not notice.startswith(required_notice) or not notice.endswith("\n"):
+        fail("NOTICE must start with the required copyright line and end with a newline")
 
     for gone in (".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/idea.md"):
         if (ROOT / gone).exists():
