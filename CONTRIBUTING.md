@@ -54,17 +54,15 @@ Contributions are accepted under the [Apache License 2.0](LICENSE) (see section 
 
 ## Releases (maintainers)
 
-The desktop app is published by pushing a tag `v*`, for example `v0.1.0`. That runs [`.github/workflows/desktop-release.yml`](.github/workflows/desktop-release.yml), which builds unsigned archives on macOS (Apple silicon), Windows (x64), and Linux (x64) and attaches them to a GitHub Release. The notes are generated for that tag.
+Stable desktop releases are tag pushes. A green push to `main` refreshes the `nightly` pre-release. The pipeline, checksums, and the macOS signing limit are in [docs/RELEASING.md](docs/RELEASING.md).
 
 1. Set `version` in `package.json` to the same number without the `v`, and merge that change to `main`.
 2. On the commit you want to ship: `git tag v0.1.0 && git push origin v0.1.0`.
-3. Leave the GitHub Release to the workflow. Do not create it by hand.
+3. Leave the GitHub Release to the workflow. Do not create it by hand, and do not expect the workflow to create the `v*` tag.
 4. A tag that contains a hyphen (`v0.1.0-rc.1`) is a prerelease. It is not offered as the latest download on the website.
-5. To check the build without publishing, run **Desktop release** from the Actions tab. It uploads artifacts only.
+5. To check the build without publishing, run **Desktop release** from the Actions tab on `main`. It uploads artifacts only.
 
-Asset names, the packaging flags, and update checks are in [docs/LOCAL.md](docs/LOCAL.md#cut-a-release).
-
-The release also uploads `latest-mac.yml`, `latest.yml`, and `latest-linux.yml` for those same archives. The packaged app reads them. An unsigned macOS build cannot install the update; it links to the release. See [Updates](docs/LOCAL.md#updates).
+Asset names and update checks are in [docs/LOCAL.md](docs/LOCAL.md#cut-a-release). A stable release uploads `latest-mac.yml`, `latest.yml`, `latest-linux.yml`, and `SHA256SUMS`. The packaged app reads the channel files from the latest stable release. An unsigned macOS build cannot install the update; it links to the release. See [Updates](docs/LOCAL.md#updates).
 
 ## Style
 

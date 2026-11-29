@@ -122,7 +122,7 @@ npm run test:all
 
 ## Cut a release
 
-Maintainers publish the desktop app by pushing a version tag. Do not create the GitHub Release by hand.
+Maintainers publish the desktop app by pushing a version tag. The workflow, the rolling `nightly` pre-release, checksums, and the macOS signing limit are in [RELEASING.md](RELEASING.md). Do not create the GitHub Release by hand.
 
 1. Set `version` in `package.json` to the number you are shipping (for `v0.1.0`, the field is `0.1.0`). The packaged app reads that field. Merge the change to `main`.
 2. On that commit: `git tag v0.1.0 && git push origin v0.1.0`.
@@ -138,15 +138,17 @@ The asset names are stable, and the website matches them:
 
 A tag that contains a hyphen, such as `v0.1.0-rc.1`, is published as a prerelease. GitHub does not call it the latest release, so the website does not offer it and the app does not install it over a stable version.
 
-The same job writes `latest-mac.yml`, `latest.yml`, and `latest-linux.yml` next to those archives. Each file records the archive name, its size, and a SHA-512 digest. The website ignores `.yml` files, so the download button still uses the archives in the table. The tag must match `version` in `package.json` (`v0.1.0` for `0.1.0`); the metadata step fails the build when it does not.
+The same job writes `latest-mac.yml`, `latest.yml`, and `latest-linux.yml` next to those archives. Each file records the archive name, its size, and a SHA-512 digest. The website ignores `.yml` files, so the download button still uses the archives in the table. The tag must match `version` in `package.json` (`v0.1.0` for `0.1.0`); the metadata step fails the build when it does not. The publish step also uploads `SHA256SUMS`, a SHA-256 digest of the archives and those channel files.
 
-To build without publishing, open **Actions → Desktop release → Run workflow**. That run uploads the three archives as workflow artifacts only. It does not create a release and does not need a tag.
+A push to `main` that passes CI refreshes a separate pre-release tagged `nightly`. That pre-release is not marked latest. Channel files are not attached to it, and the app does not follow it.
+
+To build without publishing, open **Actions → Desktop release → Run workflow** on `main`. That run uploads the three archives as workflow artifacts only. It does not create a release and does not need a tag.
 
 `node local/package.mjs` accepts `--platform darwin|win32|linux`, `--arch`, and `--unsigned`. The same values can be set with `AGORA_PLATFORM`, `AGORA_ARCH`, and `AGORA_UNSIGNED=1`. Arguments win. `node local/archive-release.mjs` then writes the archive next to the packaged app (`AGORA_PLATFORM` and `AGORA_ARCH` required). `node local/update-metadata.mjs` writes the channel file for that archive.
 
 ## Updates
 
-A packaged app looks for a newer GitHub Release when it starts, then again every four hours. `npm run desktop` and `npm run local` are not packaged: they do not contact GitHub and they do not install anything. Menu **Vérifier les mises à jour…** says so if you use it from source.
+A packaged app looks for a newer GitHub Release when it starts, then again every four hours. The check reads the latest stable release (`/releases/latest/download/`). The `nightly` pre-release is excluded. There is no setting to follow nightly; download that build from its release page if you want it. See [RELEASING.md](RELEASING.md#updates-and-the-nightly-channel). `npm run desktop` and `npm run local` are not packaged: they do not contact GitHub and they do not install anything. Menu **Vérifier les mises à jour…** says so if you use it from source.
 
 In **Réglages de l'IA…**, *Vérifier les mises à jour automatiquement* turns the scheduled check off. The menu can still check once. Nothing is downloaded until you confirm, and the app does not restart unless you choose **Redémarrer**. The default button is **Plus tard**.
 

@@ -83,6 +83,16 @@ test("an unknown OS falls back to the release page and still lists platforms", (
   assert.equal(plan.platforms.length, 3);
 });
 
+test("checksum files and update manifests are not offered as downloads", () => {
+  const withSums = {
+    ...release,
+    assets: [asset("SHA256SUMS"), ...release.assets],
+  };
+  const plan = planDownload({ status: 200, release: withSums, os: "linux", arch: "x64" });
+  assert.equal(plan.platforms.length, 3);
+  assert.equal(plan.platforms.some((item) => item.name === "SHA256SUMS"), false);
+});
+
 test("update manifests are not offered as downloads, even when they are listed first", () => {
   const withManifests = {
     ...release,

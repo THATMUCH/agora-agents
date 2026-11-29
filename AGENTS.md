@@ -103,7 +103,7 @@ bash .github/scripts/install-actionlint.sh /tmp/actionlint && /tmp/actionlint -c
 node .github/scripts/check-site.mjs
 ```
 
-Desktop archives are built by [`.github/workflows/desktop-release.yml`](.github/workflows/desktop-release.yml) on a `v*` tag or a manual run. Pull requests cover that logic through `npm run test:release`.
+Desktop archives are built by [`.github/workflows/desktop-release.yml`](.github/workflows/desktop-release.yml). A push to `main` that passes `test` and `repo-config` refreshes the `nightly` pre-release. A `v*` tag publishes a stable release. A manual run on `main` builds artifacts only. Pull requests cover that logic through `npm run test:release`. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Code style
 

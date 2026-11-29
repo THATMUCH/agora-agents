@@ -1,6 +1,10 @@
 name: Desktop release
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   push:
     tags:
       - "v*"
@@ -9,9 +13,76 @@ on:
 permissions:
   contents: read
 
+# One group for build and publish. A second run waits, so two publishes cannot upload at once
+# and an older nightly cannot replace a newer one.
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
 jobs:
+  plan:
+    name: Plan
+    if: >-
+      github.repository == 'THATMUCH/agora-agents' &&
+      (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.conclusion == 'success'
+        )
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+      checkout: ${{ steps.plan.outputs.checkout }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      latest: ${{ steps.plan.outputs.latest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Read required CI jobs
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          case "${RUN_ID}" in
+            ''|*[!0-9]*)
+              echo "workflow run id must be a number" >&2
+              exit 1
+              ;;
+          esac
+          gh api --paginate "/repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100&filter=latest" --jq '.jobs[] | {name,conclusion}' > ci-jobs.jsonl
+
+      - name: Decide what to publish
+        id: plan
+        env:
+          CI_JOBS_FILE: ${{ github.event_name == 'workflow_run' && 'ci-jobs.jsonl' || '' }}
+        run: node local/release-plan.mjs
+
   build:
     name: Build (${{ matrix.os }})
+    needs: plan
+    if: needs.plan.result == 'success' && needs.plan.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -32,6 +103,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.checkout }}
+          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@v7
@@ -76,16 +150,27 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  release:
+  publish:
     name: Publish GitHub Release
-    needs: build
-    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    needs: [plan, build]
+    if: needs.plan.result == 'success' && needs.build.result == 'success' && (needs.plan.outputs.publish == 'nightly' || needs.plan.outputs.publish == 'stable')
     runs-on: ubuntu-latest
     permissions:
       # Publishing a release needs contents: write. Downloading artifacts needs actions: read.
       contents: write
       actions: read
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.checkout }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Download archives
         uses: actions/download-artifact@v8
         with:
@@ -94,16 +179,12 @@ jobs:
           merge-multiple: true
 
       - name: Publish
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          prerelease: ${{ contains(github.ref_name, '-') && 'true' || 'false' }}
-          files: |
-            desktop-artifacts/*.zip
-            desktop-artifacts/*.tar.gz
-            desktop-artifacts/*.yml
-          body: |
-            Unsigned desktop builds for macOS (Apple silicon), Windows (x64), and Linux (x64). Your operating system may warn you before the app opens.
-
-            The `latest*.yml` files are the update manifests for those same archives. macOS builds are unsigned, so the app links here instead of installing.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGORA_RELEASE_KIND: ${{ needs.plan.outputs.publish }}
+          AGORA_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          AGORA_RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+          AGORA_RELEASE_PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          AGORA_RELEASE_LATEST: ${{ needs.plan.outputs.latest }}
+          AGORA_ASSET_DIR: desktop-artifacts
+        run: node local/release-publish.mjs
