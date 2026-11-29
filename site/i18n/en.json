@@ -68,7 +68,7 @@
   },
   "features": {
     "title": "What you get",
-    "intro": "All of this is in the project today. Further down, “on the roadmap” means it is not.",
+    "intro": "All of this is in the project today. Further down, the open issues and the public roadmap say what is still in progress.",
     "rooms": {
       "title": "Rooms",
       "body": "Each room has its own participants, objective, rules, and roles."
@@ -143,10 +143,11 @@
   },
   "roadmap": {
     "title": "On the roadmap",
-    "intro": "These are open issues. They are not features you can use today.",
-    "local": "Run the whole app on your own computer, with no Firebase account (issue 18).",
+    "intro": "These issues are still open. The public roadmap separates what has shipped from what is still open.",
+    "full": "Public roadmap",
+    "local": "Local mode without Firebase ships in the desktop app. Issue 18 tracks what is still open.",
     "models": "Offer the open-source models Muse Glimmer and Muse Spark Open for the orchestrator (issue 19).",
-    "desktop": "Package an Electron desktop app (issue 20).",
+    "desktop": "Unsigned Electron builds are published. Issue 20 tracks a no-setup install and code signing.",
     "any": "Choose any model, or bring your own key (issue 21).",
     "vote": "Vote with a thumbs-up or a thumbs-down on the issue. A passing vote raises the priority. The maintainers still decide.",
     "rules": "How voting works"
