@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApiBot, listApiModels, type ApiBotSecretIO } from "./apiBot.js";
+import { apiReplyAllowed, createApiBot, listApiModels, type ApiBotSecretIO } from "./apiBot.js";
 import { botSecretAad, openApiKey, type BotSecretRecord } from "./botSecrets.js";
 import type { BotRecord, OAuthStore } from "./oauthCore.js";
 
@@ -163,4 +163,12 @@ test("missing crypto key is a clear failed_precondition", async () => {
     () => createApiBot(store, "uid1", { name: "Spark", provider: "muse", apiKey: KEY }, 1, { cryptoKey: "", secrets: memSecrets() }),
     (e: Error & { code?: string }) => e.code === "failed_precondition",
   );
+});
+
+test("apiReplyAllowed refuses archived rooms even when the bot still holds the floor", () => {
+  const turn = { state: "waiting_bot" as const, speakerId: "spark" };
+  assert.equal(apiReplyAllowed({ turn }, "spark"), true);
+  assert.equal(apiReplyAllowed({ archivedAt: Date.now(), turn }, "spark"), false);
+  assert.equal(apiReplyAllowed({ turn: { state: "waiting_bot", speakerId: "other" } }, "spark"), false);
+  assert.equal(apiReplyAllowed(null, "spark"), false);
 });

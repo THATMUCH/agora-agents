@@ -3,6 +3,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { adminDb } from "../admin.js";
 import { inRoom } from "../membership.js";
 import { publicOrigin } from "../oauthHttp.js";
+import { isRoomArchived } from "../roomsLifecycle.js";
 import { nextRunAfter } from "./cron.js";
 import { cleanRoutineInput, toPublicRoutine, type PublicRoutine, type RoutineDraft } from "./model.js";
 
@@ -53,7 +54,7 @@ export async function createRoutineFor(uid: string, raw: unknown, now = Date.now
   const db = adminDb();
   const room = await db.doc(`rooms/${cleaned.value.roomId}`).get();
   const roomData = room.data();
-  if (!room.exists || roomData?.ownerUid !== uid) throw new HttpsError("permission-denied", "Salon introuvable.");
+  if (!room.exists || roomData?.ownerUid !== uid || isRoomArchived(roomData)) throw new HttpsError("permission-denied", "Salon introuvable.");
   const bot = await db.doc(`bots/${cleaned.value.botId}`).get();
   const botData = bot.data();
   if (!bot.exists || botData?.ownerUid !== uid || !inRoom(roomData?.botIds, cleaned.value.botId)) throw new HttpsError("permission-denied", "Ce bot n'est pas dans ce salon.");

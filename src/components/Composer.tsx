@@ -9,7 +9,22 @@ const MENTION_BEFORE_CARET = /(^|\s)@([\p{L}\p{N}-]*)$/u;
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-export function Composer({ agents, presence, roomName, onSend }: { agents: Agent[]; presence: RoomState["presence"]; roomName: string; onSend: (text: string) => void }) {
+export function Composer({
+  agents,
+  presence,
+  roomName,
+  onSend,
+  disabled = false,
+  disabledReason,
+}: {
+  agents: Agent[];
+  presence: RoomState["presence"];
+  roomName: string;
+  onSend: (text: string) => void;
+  /** Archived rooms: hide the input and show a short explanation. */
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
   // On peut mentionner les bots (ils reçoivent la parole) ET Maestro, l'orchestrateur (elle répond elle-même).
   const mentionable = agents.filter((a) => a.mode === "mcp" || a.mode === "api" || a.mode === "driven");
   const [draft, setDraft] = useState("");
@@ -49,6 +64,7 @@ export function Composer({ agents, presence, roomName, onSend }: { agents: Agent
   };
 
   const send = () => {
+    if (disabled) return;
     const text = draft.trim();
     if (!text) return;
     // The picker id is the target. A name typed by hand is not added here.
@@ -84,6 +100,16 @@ export function Composer({ agents, presence, roomName, onSend }: { agents: Agent
   };
 
   const now = Date.now();
+
+  if (disabled) {
+    return (
+      <div className="composer-wrap">
+        <p className="composer-wrap__archived" role="status">
+          {disabledReason}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="composer-wrap">

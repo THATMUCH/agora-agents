@@ -5,6 +5,7 @@ import { apiBotDriver } from "../apiBotDriver.js";
 import { botCryptoKey, BOT_API_CRYPTO_KEY } from "../botSecrets.js";
 import { Engine } from "../engine.js";
 import { roomPort } from "../enginePort.js";
+import { isRoomArchived } from "../roomsLifecycle.js";
 import { assessWebhook } from "./assessWebhook.js";
 import { DEFAULT_SCHEDULE_TTL_MS, nextRunAfter, scheduleAction } from "./cron.js";
 import { renderTemplate } from "./renderTemplate.js";
@@ -41,7 +42,8 @@ export async function deliverRoutine(
     return { ok: false, reason: "rejected" };
   }
   const room = await adminDb().doc(`rooms/${routine.roomId}`).get();
-  if (room.data()?.ownerUid !== routine.ownerUid) {
+  const roomData = room.data();
+  if (roomData?.ownerUid !== routine.ownerUid || isRoomArchived(roomData)) {
     await writeRoutineError(routine.id, "room not found");
     return { ok: false, reason: "rejected" };
   }

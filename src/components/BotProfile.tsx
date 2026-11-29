@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { evaluateTest, testMessage } from "../data/botTest";
 import { updateApiBotKey } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
+import { connectUi } from "../data/connectUi";
 import { inRoom } from "../data/membership";
 import { activityOf, agentStatus, restLabel, restOf } from "../data/presence";
 import type { Agent, MemoryFact, Message, RoomState, Skill } from "../types";
@@ -78,6 +79,7 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
   const [keyDone, setKeyDone] = useState("");
   const renameErrors = validateBotRename({ name, subtitle }, agents, bot.id);
   const language = currentLanguage();
+  const ui = connectUi(language);
   const hosted = hostedAction(runtimeMode(), "test", language);
   const lockReason = hosted.enabled ? "" : hosted.reason;
   const locked = lockReason !== "";
@@ -159,7 +161,7 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           )}
           <div>
             <dt>Salon #{roomName}</dt>
-            <dd>{roomBotIds === null ? "Salon sans liste : il y est accueilli comme tous les bots du compte" : member ? "Participant de ce salon" : "Non invité dans ce salon (voir « Participants du salon »)"}</dd>
+            <dd>{roomBotIds === null ? "Salon sans liste : il y est accueilli comme tous les bots du compte" : member ? "Participant de ce salon" : `Non invité dans ce salon (voir « ${connectUi().roomParticipants} »)`}</dd>
           </div>
           <div>
             <dt>Messages dans ce salon</dt>
@@ -241,9 +243,9 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           </div>
         ) : keyEditing ? (
           <div className="botprofile__edit">
-            <p className="botrow__hint">Remplace la clé API de {bot.name}. L&apos;ancienne est écrasée côté serveur ; la nouvelle n&apos;est jamais renvoyée au navigateur.</p>
+            <p className="botrow__hint">{ui.replaceKeyHelp}</p>
             <label className="skill__field">
-              Nouvelle clé API
+              {ui.newApiKeyLabel}
               <input
                 type="password"
                 autoComplete="off"
@@ -261,11 +263,11 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
                   void run(async () => {
                     await updateApiBotKey(bot.id, newApiKey.trim());
                     setNewApiKey("");
-                    setKeyDone("Clé remplacée.");
+                    setKeyDone(ui.keyReplaced);
                   }, () => setKeyEditing(false))
                 }
               >
-                Enregistrer la clé
+                {ui.saveKey}
               </button>
               <button
                 onClick={() => {
@@ -273,7 +275,7 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
                   setNewApiKey("");
                 }}
               >
-                Annuler
+                {ui.cancel}
               </button>
             </div>
           </div>
@@ -337,7 +339,7 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
                   }
                 }}
               >
-                Remplacer la clé
+                {ui.replaceKey}
               </button>
             )}
             {!isApi && <WakeButton bot={bot} presence={presence} now={now} variant="profile" />}
@@ -356,19 +358,15 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           Sinon, ouvre une nouvelle session de cette IA et colle l'un de ces messages (même nom = même bot, l'historique reste).
         </p>
         <div className="copyline">
-          <button onClick={() => copy(workPrompt(bot.name, undefined, language), "work")}>{copied === "work" ? "Copié" : "Copier le message Équipe"}</button>
-          <button onClick={() => copy(listeningPrompt(bot.name, undefined, language), "prompt")}>{copied === "prompt" ? "Copié" : "Copier le message Écoute"}</button>
+          <button onClick={() => copy(workPrompt(bot.name, undefined, language), "work")}>{copied === "work" ? ui.copied : ui.copyWork}</button>
+          <button onClick={() => copy(listeningPrompt(bot.name, undefined, language), "prompt")}>{copied === "prompt" ? ui.copied : ui.copyListen}</button>
         </div>
           </>
         )}
-        {isApi && (
-          <p className="modal__muted">
-            Bot API ({bot.provider || "muse"}{bot.model ? ` · ${bot.model}` : ""}). Pas de session MCP : le serveur appelle le fournisseur quand il a la parole.
-          </p>
-        )}
+        {isApi && <p className="modal__muted">{ui.apiBotHint(bot.provider || "muse", bot.model)}</p>}
 
         <button className="modal__close" onClick={onClose}>
-          Fermer
+          {ui.close}
         </button>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { AGENT_NAME } from "../config";
+import { connectUi } from "../data/connectUi";
 import { inRoom, toggleBot } from "../data/membership";
 import { agentStatus, restOf } from "../data/presence";
 import type { Agent, RoomState } from "../types";
@@ -24,13 +25,14 @@ export function RoomMembers({
   useEscapeClose(onClose);
   const now = Date.now();
   const allIds = accountBots.map((b) => b.id);
+  const ui = connectUi();
   return (
     <div className="modal" onClick={onClose}>
       <div className="modal__card" role="dialog" aria-label={`Participants de #${roomName}`} onClick={(e) => e.stopPropagation()}>
         <h2>Participants de #{roomName}</h2>
         <p className="modal__muted">Coche les bots invités dans ce salon. {AGENT_NAME} ne donne la parole qu'à eux, et ils ne voient que les salons où ils sont invités.</p>
         {accountBots.length === 0 ? (
-          <p className="modal__muted">Aucun bot connecté pour l'instant. Utilise « + Brancher un bot ».</p>
+          <p className="modal__muted">{ui.membersEmpty}</p>
         ) : (
           <ul className="botlist">
             {accountBots.map((b) => {

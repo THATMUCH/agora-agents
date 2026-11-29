@@ -1,12 +1,14 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { HUMAN } from "../data/agents";
+import { connectUi } from "../data/connectUi";
 import { currentLanguage, demoAccountLabel, runtimeMode } from "../data/runtimeMode";
 import { userErrorMessage } from "../data/userError";
 import { agentStatus, restOf } from "../data/presence";
 import type { Agent, RoomState } from "../types";
 import { prepareRoomCreation } from "../data/roomName";
-import type { RoomInfo } from "../data/rooms";
+import { partitionRooms, type RoomInfo } from "../data/rooms";
+import { roomLifecycleUi } from "../data/roomLifecycleUi";
 import { prepareRename } from "./renameRoomLogic";
 import { WakeButton } from "./WakeButton";
 import { wakeLabel } from "./wakeLogic";
@@ -32,6 +34,8 @@ function useNow(everyMs: number) {
 const DOT = { online: "dot dot--on", offline: "dot dot--off", error: "dot dot--err", resting: "dot dot--rest" } as const;
 const TITLE = { online: "En ligne", offline: "Hors ligne", error: "En erreur", resting: "En repos" } as const;
 
+type RoomAction = "archive" | "unarchive" | "delete";
+
 interface SidebarProps {
   account: string;
   rooms: RoomInfo[];
@@ -41,10 +45,13 @@ interface SidebarProps {
   onCreateRoom?: (name: string) => Promise<void>;
   /** Renommer un salon ; undefined = indisponible (mode local) */
   onRenameRoom?: (roomId: string, name: string) => Promise<void>;
+  /** Archiver / restaurer / supprimer ; undefined = indisponible (mode démo) */
+  onArchiveRoom?: (roomId: string) => Promise<void>;
+  onUnarchiveRoom?: (roomId: string) => Promise<void>;
+  onDeleteRoom?: (roomId: string) => Promise<void>;
   agents: Agent[];
   turn: RoomState["turn"];
   presence: RoomState["presence"];
-  onConnect: () => void;
   /** Choisir les bots de ce salon (indisponible hors Firestore) */
   onManageBots?: () => void;
   /** Ouvrir le plan du projet (nombre de tâches affiché) */
@@ -57,7 +64,26 @@ interface SidebarProps {
   onSignOut?: () => void;
 }
 
-export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateRoom, onRenameRoom, agents, turn, presence, onConnect, onManageBots, onOpenPlan, onOpenRoutines, taskCount, onSelectBot, onSignOut }: SidebarProps) {
+export function Sidebar({
+  account,
+  rooms,
+  currentRoomId,
+  onSelectRoom,
+  onCreateRoom,
+  onRenameRoom,
+  onArchiveRoom,
+  onUnarchiveRoom,
+  onDeleteRoom,
+  agents,
+  turn,
+  presence,
+  onManageBots,
+  onOpenPlan,
+  onOpenRoutines,
+  taskCount,
+  onSelectBot,
+  onSignOut,
+}: SidebarProps) {
   const now = useNow(5_000);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
@@ -65,8 +91,19 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
   const [renaming, setRenaming] = useState(false);
   const [editedName, setEditedName] = useState("");
   const [renameError, setRenameError] = useState("");
+  const [confirm, setConfirm] = useState<RoomAction | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { active, archived } = partitionRooms(rooms);
   const currentRoom = rooms.find((r) => r.id === currentRoomId);
+  const currentArchived = !!currentRoom?.archivedAt;
   const demoLabel = demoAccountLabel(runtimeMode(), currentLanguage());
+  const copy = roomLifecycleUi(currentLanguage());
+  const ui = connectUi();
+  const canManage = !!(onArchiveRoom || onUnarchiveRoom || onDeleteRoom);
+  /** Last *active* room: archive/delete refused when no other non-archived room remains. */
+  const onlyActive = active.length <= 1;
+  const noOtherActive = active.length === 0;
 
   const create = async () => {
     if (!onCreateRoom) return;
@@ -89,6 +126,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
     setEditedName(currentRoom?.name ?? "");
     setRenameError("");
     setRenaming(true);
+    setConfirm(null);
   };
 
   const rename = async () => {
@@ -107,6 +145,43 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
     }
   };
 
+  const runAction = async (action: RoomAction) => {
+    if (!currentRoom) return;
+    const run =
+      action === "archive"
+        ? onArchiveRoom
+        : action === "unarchive"
+          ? onUnarchiveRoom
+          : onDeleteRoom;
+    if (!run) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await run(currentRoom.id);
+      setConfirm(null);
+    } catch (e) {
+      setActionError(userErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const roomLink = (r: RoomInfo, archivedList: boolean) => (
+    <a
+      key={r.id}
+      className={r.id === currentRoomId ? "channel channel--active" : "channel"}
+      role="button"
+      tabIndex={0}
+      aria-current={r.id === currentRoomId ? "true" : undefined}
+      onClick={() => onSelectRoom(r.id)}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelectRoom(r.id))}
+    >
+      # {r.name}
+      {r.tag && <span className="channel__tag">{r.tag}</span>}
+      {archivedList && <span className="channel__tag">{copy.archivedTag}</span>}
+    </a>
+  );
+
   return (
     <aside className="sidebar">
       <div className="sidebar__brand">
@@ -116,20 +191,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
 
       <h2 className="eyebrow eyebrow--dark">SALONS</h2>
       <nav className="channels">
-        {rooms.map((r) => (
-          <a
-            key={r.id}
-            className={r.id === currentRoomId ? "channel channel--active" : "channel"}
-            role="button"
-            tabIndex={0}
-            aria-current={r.id === currentRoomId ? "true" : undefined}
-            onClick={() => onSelectRoom(r.id)}
-            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelectRoom(r.id))}
-          >
-            # {r.name}
-            {r.tag && <span className="channel__tag">{r.tag}</span>}
-          </a>
-        ))}
+        {active.map((r) => roomLink(r, false))}
         {onCreateRoom &&
           (adding ? (
             <form
@@ -149,7 +211,14 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
           ))}
       </nav>
 
-      {onRenameRoom && currentRoom &&
+      {archived.length > 0 && (
+        <>
+          <h2 className="eyebrow eyebrow--dark">{copy.archivesHeading}</h2>
+          <nav className="channels">{archived.map((r) => roomLink(r, true))}</nav>
+        </>
+      )}
+
+      {onRenameRoom && currentRoom && !currentArchived &&
         (renaming ? (
           <form
             className="room-new room-rename"
@@ -164,7 +233,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
             <span className="room-rename__actions">
               <button type="submit">Renommer</button>
               <button type="button" onClick={() => setRenaming(false)}>
-                Annuler
+                {copy.cancel}
               </button>
             </span>
           </form>
@@ -173,6 +242,70 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
             Renommer ce salon
           </button>
         ))}
+
+      {canManage && currentRoom && (
+        <div className="room-lifecycle">
+          {confirm === "archive" && onArchiveRoom ? (
+            <>
+              <p className="room-lifecycle__hint">{copy.archiveConfirm(currentRoom.name)}</p>
+              <span className="room-rename__actions">
+                <button type="button" className="fact__danger" disabled={busy || onlyActive} onClick={() => void runAction("archive")}>
+                  {copy.archiveAction}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirm(null)}>
+                  {copy.cancel}
+                </button>
+              </span>
+              {onlyActive && <span className="room-new__error" role="alert">{copy.keepOneActive}</span>}
+            </>
+          ) : confirm === "unarchive" && onUnarchiveRoom ? (
+            <>
+              <p className="room-lifecycle__hint">{copy.restoreConfirm(currentRoom.name)}</p>
+              <span className="room-rename__actions">
+                <button type="button" disabled={busy} onClick={() => void runAction("unarchive")}>
+                  {copy.restoreAction}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirm(null)}>
+                  {copy.cancel}
+                </button>
+              </span>
+            </>
+          ) : confirm === "delete" && onDeleteRoom ? (
+            <>
+              <p className="room-lifecycle__hint">{copy.deleteConfirm(currentRoom.name)}</p>
+              <span className="room-rename__actions">
+                <button type="button" className="fact__danger" disabled={busy || noOtherActive} onClick={() => void runAction("delete")}>
+                  {copy.deleteAction}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirm(null)}>
+                  {copy.cancel}
+                </button>
+              </span>
+              {noOtherActive && <span className="room-new__error" role="alert">{copy.keepOneActive}</span>}
+            </>
+          ) : currentArchived ? (
+            <span className="room-rename__actions room-lifecycle__actions">
+              {onUnarchiveRoom && (
+                <button type="button" className="room-rename__open" onClick={() => { setConfirm("unarchive"); setActionError(""); }}>
+                  {copy.restoreOpen}
+                </button>
+              )}
+              {onDeleteRoom && (
+                <button type="button" className="room-rename__open" onClick={() => { setConfirm("delete"); setActionError(""); }}>
+                  {copy.deleteOpen}
+                </button>
+              )}
+            </span>
+          ) : (
+            onArchiveRoom && (
+              <button type="button" className="room-rename__open" onClick={() => { setRenaming(false); setConfirm("archive"); setActionError(""); }}>
+                {copy.archiveOpen}
+              </button>
+            )
+          )}
+          {actionError && <span className="room-new__error" role="alert">{actionError}</span>}
+        </div>
+      )}
 
       <h2 className="eyebrow eyebrow--dark">AGENTS DE CE SALON</h2>
       <ul className="agents">
@@ -227,12 +360,9 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
       )}
       {onManageBots && (
         <button className="connect-btn" onClick={onManageBots}>
-          Participants du salon
+          {ui.roomParticipants}
         </button>
       )}
-      <button className="connect-btn" onClick={onConnect}>
-        + Brancher un bot
-      </button>
 
       {onSignOut && (
         <button className="connect-btn" onClick={onSignOut}>

@@ -1,11 +1,12 @@
 import { useRef } from "react";
+import { connectUi } from "../data/connectUi";
 import { roomSubtitle } from "../data/roomMeta";
 import type { RoomInfo } from "../data/rooms";
 import { ROOM_TABS, tabForKey, type RoomTab } from "./roomTabsLogic";
 
 /**
- * En-tête commun du salon (design v2) : « # nom », sous-titre réel (`description` + nombre de bots),
- * onglets des 4 écrans et bouton « Brancher un bot ». Navigation au clavier : flèches, Début, Fin.
+ * Shared room header (design v2): "# name", real subtitle (`description` + bot count),
+ * tabs for the 4 screens, and the single "Connect a bot" button. Keyboard: arrows, Home, End.
  */
 export function RoomHeader({ room, botCount, tab, onTab, onConnect }: {
   room: RoomInfo;
@@ -16,6 +17,7 @@ export function RoomHeader({ room, botCount, tab, onTab, onConnect }: {
 }) {
   const refs = useRef(new Map<RoomTab, HTMLButtonElement>());
   const subtitle = roomSubtitle(room.description, botCount);
+  const ui = connectUi();
 
   const move = (key: string) => {
     const next = tabForKey(tab, key);
@@ -32,7 +34,7 @@ export function RoomHeader({ room, botCount, tab, onTab, onConnect }: {
           {subtitle && <span className="room-header__subtitle">{subtitle}</span>}
         </h2>
         <button type="button" className="room-header__connect" onClick={onConnect}>
-          Brancher un bot
+          {ui.button}
         </button>
       </div>
       <nav className="room-tabs" role="tablist" aria-label="Écrans du salon" onKeyDown={(e) => move(e.key)}>

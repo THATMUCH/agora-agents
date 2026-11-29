@@ -295,7 +295,20 @@ export async function startServer(options: ServerOptions) {
     handle(req, res).catch((e: Error & { status?: number; code?: string }) => {
       if (res.headersSent) return res.end();
       if (e instanceof HttpsError) {
-        const status = e.code === "unauthenticated" ? 401 : e.code === "invalid-argument" ? 400 : e.code === "already-exists" ? 409 : e.code === "resource-exhausted" ? 429 : 500;
+        const status =
+          e.code === "unauthenticated"
+            ? 401
+            : e.code === "permission-denied"
+              ? 403
+              : e.code === "not-found"
+                ? 404
+                : e.code === "invalid-argument" || e.code === "failed-precondition"
+                  ? 400
+                  : e.code === "already-exists"
+                    ? 409
+                    : e.code === "resource-exhausted"
+                      ? 429
+                      : 500;
         return json(res, status, { error: { code: e.code, message: e.message } });
       }
       if (e instanceof Forbidden) return json(res, 403, { error: { code: "permission-denied", message: e.message } });

@@ -10,6 +10,8 @@ import { ApprovalCard, ApprovalTrace } from "./ApprovalCard";
 import { Composer } from "./Composer";
 import { MentionText } from "./MentionText";
 import { Avatar } from "./Sidebar";
+import { currentLanguage } from "../data/runtimeMode";
+import { roomLifecycleUi } from "../data/roomLifecycleUi";
 import { badgeFor, orchestratorTour, latestFact, parseBlocks, pendingProposals, railStatus } from "./chatLogic";
 
 const fmt = (ts: number) => new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -242,6 +244,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve }: {
 export function Chat({
   room,
   roomName,
+  archived = false,
   onSend,
   onInterrupt,
   onResolveProposal,
@@ -251,6 +254,8 @@ export function Chat({
 }: {
   room: RoomState;
   roomName: string;
+  /** Archived rooms: composer is hidden; Maestro and bots stay silent server-side. */
+  archived?: boolean;
   onSend: (text: string) => void;
   onInterrupt: () => void;
   onResolveProposal: Resolve;
@@ -302,7 +307,14 @@ export function Chat({
           ))}
           <div ref={endRef} />
         </div>
-        <Composer agents={room.agents} presence={room.presence} roomName={roomName} onSend={onSend} />
+        <Composer
+          agents={room.agents}
+          presence={room.presence}
+          roomName={roomName}
+          onSend={onSend}
+          disabled={archived}
+          disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
+        />
       </main>
       <Rail room={room} now={now} busy={busy} onResolve={onResolveProposal} onOpenMemory={onOpenMemory} onSelectBot={onSelectBot} />
     </div>

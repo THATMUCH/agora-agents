@@ -9,6 +9,7 @@ import { botCryptoKey, botSecretAad, deleteBotSecret, putBotSecret, readBotApiKe
 import { getBotProvider, museTurnMessages, ProviderError, type ModelProvider } from "./providers/index.js";
 import type { Msg } from "./engine.js";
 import { adminDb } from "./admin.js";
+import { isRoomArchived } from "./roomsLifecycle.js";
 
 export type ApiBotProviderId = "muse";
 
@@ -184,14 +185,28 @@ export async function removeApiBotArtifacts(botId: string): Promise<void> {
   await deleteBotSecret(botId);
 }
 
+/**
+ * Whether an API bot may post into this room right now.
+ * Archived rooms are never open for posts (same rule as MCP `postIfTurn`).
+ */
+export function apiReplyAllowed(
+  data: { archivedAt?: unknown; turn?: { state?: string; speakerId?: string | null; instruction?: string | null } } | null | undefined,
+  botId: string,
+): boolean {
+  if (!data || isRoomArchived(data)) return false;
+  const turn = data.turn;
+  return !!turn && turn.state === "waiting_bot" && turn.speakerId === botId;
+}
+
 /** Post a bot message and release the floor, same atomic rule as MCP `postIfTurn`. */
 export async function postApiBotReply(roomId: string, botId: string, text: string, instruction: string | null): Promise<boolean> {
   const db = adminDb();
   const ref = db.doc(`rooms/${roomId}`);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const turn = snap.data()?.turn as { state?: string; speakerId?: string | null; instruction?: string | null } | undefined;
-    if (!turn || turn.state !== "waiting_bot" || turn.speakerId !== botId) return false;
+    const data = snap.data() as { archivedAt?: unknown; turn?: { state?: string; speakerId?: string | null; instruction?: string | null } } | undefined;
+    if (!apiReplyAllowed(data, botId)) return false;
+    const turn = data!.turn!;
     tx.set(ref.collection("messages").doc(), {
       authorId: botId,
       kind: "text",

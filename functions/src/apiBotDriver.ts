@@ -1,3 +1,4 @@
+import { adminDb } from "./admin.js";
 import { runApiBotTurn } from "./apiBot.js";
 import { botCryptoKey } from "./botSecrets.js";
 import type { ApiBotDriver } from "./engine.js";
@@ -5,6 +6,7 @@ import { roomPort } from "./enginePort.js";
 import { contextToText } from "./roomContext.js";
 import { withSharedNote } from "./engine.js";
 import { oauthStore } from "./oauthFirestore.js";
+import { isRoomArchived } from "./roomsLifecycle.js";
 
 /** Build the driver that calls a model provider when an API bot gets the floor. */
 export function apiBotDriver(roomId: string, uid: string, cryptoKey = botCryptoKey()): ApiBotDriver {
@@ -12,6 +14,10 @@ export function apiBotDriver(roomId: string, uid: string, cryptoKey = botCryptoK
   const store = oauthStore();
   return {
     async run({ botId, instruction, epoch }) {
+      const roomData = (await adminDb().doc(`rooms/${roomId}`).get()).data();
+      if (!roomData || roomData.ownerUid !== uid || isRoomArchived(roomData)) {
+        return { ok: false, error: "Salon archivé ou introuvable." };
+      }
       const turn = await port.turn();
       if (turn.epoch !== epoch || turn.speakerId !== botId) return { ok: false, error: "Tour déjà terminé." };
       const bot = await store.getBot(botId);
