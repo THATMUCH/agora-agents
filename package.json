@@ -11,17 +11,20 @@
     "test:all": "npm test && npm --prefix functions test"
   },
   "dependencies": {
-    "firebase": "^11.0.0",
+    "firebase": "^13.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^5.6.3",
-    "vite": "^5.4.11",
-    "vitest": "^2.1.9"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7"
+  }
 }
