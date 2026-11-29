@@ -97,6 +97,7 @@ The room's wake and sleep buttons do not drive the sessions started from *Branch
 | Location (macOS) | `~/Library/Application Support/Agora Agents/` (menu *Salon → Ouvrir le dossier des données*) |
 | Messages, memory, bots | `salon.db` (and its `-wal`, `-shm` files) |
 | AI settings | `settings.json` (keys encrypted) |
+| Update check | `update-check.json` (on or off; not a secret) |
 | Back up | quit the app, copy the folder |
 | Start over | quit the app, move `salon.db*` elsewhere |
 
@@ -131,20 +132,54 @@ The asset names are stable, and the website matches them:
 | Windows (x64) | `Agora-Agents-win32-x64.zip` |
 | Linux (x64) | `Agora-Agents-linux-x64.tar.gz` |
 
-A tag that contains a hyphen, such as `v0.1.0-rc.1`, is published as a prerelease. GitHub does not call it the latest release, so the website does not offer it.
+A tag that contains a hyphen, such as `v0.1.0-rc.1`, is published as a prerelease. GitHub does not call it the latest release, so the website does not offer it and the app does not install it over a stable version.
+
+The same job writes `latest-mac.yml`, `latest.yml`, and `latest-linux.yml` next to those archives. Each file records the archive name, its size, and a SHA-512 digest. The website ignores `.yml` files, so the download button still uses the archives in the table. The tag must match `version` in `package.json` (`v0.1.0` for `0.1.0`); the metadata step fails the build when it does not.
 
 To build without publishing, open **Actions → Desktop release → Run workflow**. That run uploads the three archives as workflow artifacts only. It does not create a release and does not need a tag.
 
-`node local/package.mjs` accepts `--platform darwin|win32|linux`, `--arch`, and `--unsigned`. The same values can be set with `AGORA_PLATFORM`, `AGORA_ARCH`, and `AGORA_UNSIGNED=1`. Arguments win. `node local/archive-release.mjs` then writes the archive next to the packaged app (`AGORA_PLATFORM` and `AGORA_ARCH` required).
+`node local/package.mjs` accepts `--platform darwin|win32|linux`, `--arch`, and `--unsigned`. The same values can be set with `AGORA_PLATFORM`, `AGORA_ARCH`, and `AGORA_UNSIGNED=1`. Arguments win. `node local/archive-release.mjs` then writes the archive next to the packaged app (`AGORA_PLATFORM` and `AGORA_ARCH` required). `node local/update-metadata.mjs` writes the channel file for that archive.
 
-## Planned auto-update
+## Updates
 
-Not built. The intended path is [`electron-updater`](https://www.electron.build/docs/features/auto-update/) in the desktop app, using its GitHub provider for `THATMUCH/agora-agents` and reading these releases. The workflow would also upload the metadata files `latest-mac.yml`, `latest.yml`, and `latest-linux.yml`. That waits on signed builds: macOS needs a Developer ID and notarization, and Windows needs a certificate, before an update can install. Until then, people download a new archive from the release.
+A packaged app looks for a newer GitHub Release when it starts, then again every four hours. `npm run desktop` and `npm run local` are not packaged: they do not contact GitHub and they do not install anything. Menu **Vérifier les mises à jour…** says so if you use it from source.
+
+In **Réglages de l'IA…**, *Vérifier les mises à jour automatiquement* turns the scheduled check off. The menu can still check once. Nothing is downloaded until you confirm, and the app does not restart unless you choose **Redémarrer**. The default button is **Plus tard**.
+
+The channel files use the names [`electron-updater`](https://www.electron.build/auto-update) expects for `THATMUCH/agora-agents` (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`). The app does not use that library to install, because the archives from `local/package.mjs` are not the installers it knows:
+
+| System | What electron-updater installs | What this release contains |
+| --- | --- | --- |
+| macOS | A zip with `Agora Agents.app` at the root, applied by Squirrel.Mac. The running app must be signed. | A zip of the folder `Agora Agents-darwin-arm64`. Unsigned. |
+| Windows | An NSIS `.exe` | A zip of the unpacked app |
+| Linux | An AppImage, and only while the app is that AppImage | A `.tar.gz` of the unpacked app |
+
+Publishing a second installer next to these archives would also put two files of the same system on the release. The website picks the archive that matches the visitor, so a second file could take the download button. The `.yml` files are not archives, and the site skips them.
+
+On Windows and Linux the app downloads the archive for that system, checks the SHA-512 (and the size) against the channel file, and only then asks to restart. The download URL is built from the release tag and the expected file name. A channel file cannot point the download at another host. The digest is compared in constant time. A mismatch deletes the file. The previous copy is renamed to a sibling folder ending in `.agora-previous` and left there until the next update, in case the new one does not start. The folder has to be writable. If it is not, the app opens the release page instead.
+
+On macOS it does not try to replace the app.
+
+### What signing would change
+
+**macOS.** Unsigned builds cannot auto-update, and an ad-hoc signature (`codesign -`, which `npm run desktop:package` uses on your own Mac) is not enough. Squirrel.Mac, which is what Electron and electron-updater call on macOS, refuses an update whose code signature it cannot check. To install from the app you would need:
+
+- an Apple Developer Program membership
+- a Developer ID Application certificate (not a development or ad-hoc identity)
+- the app and its nested helpers signed with the hardened runtime
+- notarization with `notarytool`, and the ticket stapled to the app
+- an update zip whose root is `Agora Agents.app`, which is the layout Squirrel.Mac reads
+
+Until those exist, a newer macOS release is announced in the app and **Voir la version** opens the release page. The website download is unchanged.
+
+**Windows.** The portable swap does not need a certificate: the check is the SHA-512, and the app does not run a downloaded installer. An Authenticode certificate (standard or EV, from a public certificate authority) is what reduces SmartScreen warnings on the first download from the website. It is also required if a later release switches to an NSIS installer and electron-updater, which starts a downloaded `.exe`.
+
+**Linux.** Replacing the unpacked directory does not use a package signature. The SHA-512 is the check.
 
 ## Not done yet
 
 - Muse going online from the app, and Grok Bot ([#31](https://github.com/THATMUCH/agora-agents/issues/31)).
-- An icon, signed installers, and auto-update. Unsigned macOS, Windows, and Linux archives are produced when a version tag is pushed. Windows and Linux have not been tried as running apps ([#20](https://github.com/THATMUCH/agora-agents/issues/20)).
+- An icon, and signed installers. The packaged app checks for updates. Windows and Linux can apply the published archive after a SHA-512 check and a confirmation. Unsigned macOS builds only link to the release. Windows and Linux have not been tried as running apps ([#20](https://github.com/THATMUCH/agora-agents/issues/20)).
 - Running the same behaviour tests against both back ends, and export between them ([#18](https://github.com/THATMUCH/agora-agents/issues/18)).
 - Several providers per room, and automatic fallback ([#21](https://github.com/THATMUCH/agora-agents/issues/21)).
 - Prompts copied from a cloud bot's profile still name the local server instead of that bot's connector.

@@ -62,3 +62,22 @@ $("forget").addEventListener("click", async () => {
 });
 
 api.get().then(load, (e) => say(readable(e)));
+
+function showUpdates(state) {
+  $("updateCheck").checked = Boolean(state.enabled);
+  $("updateNote").textContent = state.packaged
+    ? "Au lancement, puis toutes les quatre heures. Rien ne s'installe sans toi. Sur macOS, tant que l'application n'est pas signée, un lien vers la page de la version est proposé à la place."
+    : "Depuis le code source, aucune mise à jour n'est recherchée.";
+}
+
+$("updateCheck").addEventListener("change", async () => {
+  try {
+    showUpdates(await api.setUpdates($("updateCheck").checked));
+  } catch (error) {
+    say(readable(error));
+  }
+});
+
+api.updates().then(showUpdates, () => {
+  $("updateNote").textContent = "Le réglage des mises à jour est indisponible.";
+});

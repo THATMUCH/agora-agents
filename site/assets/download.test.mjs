@@ -83,6 +83,25 @@ test("an unknown OS falls back to the release page and still lists platforms", (
   assert.equal(plan.platforms.length, 3);
 });
 
+test("update manifests are not offered as downloads, even when they are listed first", () => {
+  const withManifests = {
+    ...release,
+    assets: [
+      asset("latest-linux.yml"),
+      asset("latest.yml"),
+      asset("latest-mac.yml"),
+      asset("latest-linux-arm64.yml"),
+      ...release.assets,
+    ],
+  };
+  for (const os of ["darwin", "win32", "linux"]) {
+    const plan = planDownload({ status: 200, release: withManifests, os, arch: os === "darwin" ? "arm64" : "x64" });
+    assert.equal(plan.platforms.length, 3);
+    assert.equal(plan.platforms.some((item) => item.name.endsWith(".yml")), false);
+    assert.match(plan.primary.href, os === "linux" ? /\.tar\.gz$/ : /\.zip$/);
+  }
+});
+
 test("asset links stay on this repository's GitHub release downloads", () => {
   const poisoned = {
     tag_name: "v0.1.0",
