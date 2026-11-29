@@ -24,6 +24,7 @@ import {
   installDirectory,
   installFailedPrompt,
   isNewer,
+  isAllowedUpdateUrl,
   packagedExecutableName,
   parseLatestYml,
   parseUpdatePreference,
@@ -32,10 +33,12 @@ import {
   removeRealDirectory,
   removeUpdateWorkspace,
   writeExclusiveFile,
+  releasePageUrl,
   restartPrompt,
   serializeLatestYml,
   serializeUpdatePreference,
   sha512File,
+  stableUpdateFeedUrl,
   shouldAutoCheck,
   stageDirectoryName,
   tagMatchesVersion,
@@ -341,14 +344,26 @@ test("channel file for an archive records the name and the sha512", async () => 
   }
 });
 
+test("the updater follows the latest stable feed and ignores the nightly tag", () => {
+  assert.equal(stableUpdateFeedUrl("darwin", "arm64"), "https://github.com/THATMUCH/agora-agents/releases/latest/download/latest-mac.yml");
+  assert.equal(stableUpdateFeedUrl("win32", "x64"), "https://github.com/THATMUCH/agora-agents/releases/latest/download/latest.yml");
+  assert.equal(stableUpdateFeedUrl("linux", "x64"), "https://github.com/THATMUCH/agora-agents/releases/latest/download/latest-linux.yml");
+  assert.equal(isAllowedUpdateUrl(stableUpdateFeedUrl("linux", "x64")), true);
+  assert.equal(isAllowedUpdateUrl("https://github.com/THATMUCH/agora-agents/releases/download/nightly/latest-linux.yml"), false);
+  assert.equal(releasePageUrl("nightly"), null);
+});
+
 test("the release workflow publishes channel files and the same archives as before", () => {
   const text = readFileSync(new URL("../.github/workflows/desktop-release.yml", import.meta.url), "utf8");
+  const publish = readFileSync(new URL("./release-publish.mjs", import.meta.url), "utf8");
   assert.match(text, /node local\/update-metadata\.mjs/);
   assert.match(text, /latest\*\.yml/);
-  assert.match(text, /desktop-artifacts\/\*\.zip/);
-  assert.match(text, /desktop-artifacts\/\*\.tar\.gz/);
-  assert.match(text, /desktop-artifacts\/\*\.yml/);
   assert.match(text, /--unsigned/);
+  assert.match(publish, /Agora-Agents-darwin-arm64\.zip/);
+  assert.match(publish, /Agora-Agents-win32-x64\.zip/);
+  assert.match(publish, /Agora-Agents-linux-x64\.tar\.gz/);
+  assert.match(publish, /latest-mac\.yml/);
+  assert.match(publish, /SHA256SUMS/);
 });
 
 function assetUrl(tag, fileName) {

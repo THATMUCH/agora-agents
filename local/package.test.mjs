@@ -76,10 +76,11 @@ test("archiving a packaged folder writes the named archive", () => {
   }
 });
 
-test("the release workflow builds three unsigned archives and publishes only for a tag", () => {
+test("the release workflow builds three unsigned archives and publishes only for upstream", () => {
   const text = readFileSync(new URL("../.github/workflows/desktop-release.yml", import.meta.url), "utf8");
   assert.match(text, /tags:\s*\n\s*- ["']v\*/);
   assert.match(text, /workflow_dispatch:/);
+  assert.match(text, /workflow_run:/);
   assert.match(text, /macos-latest/);
   assert.match(text, /windows-latest/);
   assert.match(text, /ubuntu-latest/);
@@ -88,11 +89,18 @@ test("the release workflow builds three unsigned archives and publishes only for
   assert.match(text, /actions\/setup-node@v7/);
   assert.match(text, /actions\/upload-artifact@v7/);
   assert.match(text, /actions\/download-artifact@v8/);
-  assert.match(text, /softprops\/action-gh-release@v3/);
-  assert.match(text, /generate_release_notes:\s*true/);
+  assert.match(text, /concurrency:\n\s*group: desktop-release\n\s*cancel-in-progress: false/);
+  assert.match(text, /THATMUCH\/agora-agents/);
+  assert.match(text, /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.doesNotMatch(text, /pull_request_target/);
+  assert.doesNotMatch(text, /softprops\//);
+  const uses = [...text.matchAll(/^\s*uses:\s*(\S+)/gm)].map((match) => match[1]);
+  assert.ok(uses.length >= 4);
+  for (const use of uses) assert.match(use, /^actions\//);
   const releaseJob = text.slice(text.indexOf("Publish GitHub Release"));
   assert.match(releaseJob, /contents:\s*write/);
-  assert.match(releaseJob, /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(releaseJob, /node local\/release-publish\.mjs/);
   const beforeRelease = text.slice(0, text.indexOf("Publish GitHub Release"));
   assert.doesNotMatch(beforeRelease, /contents:\s*write/);
+  assert.match(beforeRelease, /node local\/release-plan\.mjs/);
 });

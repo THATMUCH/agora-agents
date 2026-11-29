@@ -120,6 +120,14 @@ export function feedFileName(platform, arch) {
   return null;
 }
 
+// GitHub's /releases/latest feed is the newest release that is not a prerelease.
+// The rolling nightly tag is a prerelease, so a packaged app does not follow it.
+export function stableUpdateFeedUrl(platform, arch) {
+  const file = feedFileName(platform, arch);
+  if (!file) return null;
+  return `https://github.com/${OWNER}/${REPO}/releases/latest/download/${file}`;
+}
+
 export function packagedExecutableName(platform) {
   if (platform === "win32") return "Agora Agents.exe";
   if (platform === "linux") return "Agora Agents";
@@ -378,9 +386,8 @@ async function readText(response) {
 }
 
 export async function inspectUpdate({ platform, arch, currentVersion, fetch }) {
-  const file = feedFileName(platform, arch);
-  if (!file) return { state: "unavailable" };
-  const url = `https://github.com/${OWNER}/${REPO}/releases/latest/download/${file}`;
+  const url = stableUpdateFeedUrl(platform, arch);
+  if (!url) return { state: "unavailable" };
   const { response, tag } = await fetchRelease(url, { fetch });
   if (response.status !== 200) return { state: "unavailable" };
   const meta = parseLatestYml(await readText(response));

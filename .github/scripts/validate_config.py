@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check repository YAML and the community-health files this pull request adds."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -149,9 +150,40 @@ def main():
         "issues/new/choose",
         "sort%3Areactions-%2B1-desc",
         "does not cover the LLM models",
+        "https://github.com/THATMUCH/agora-agents/releases/latest",
+        "https://github.com/THATMUCH/agora-agents/releases/tag/nightly",
+        "docs/RELEASING.md",
     ):
         if piece not in readme:
             fail(f"README missing {piece}")
+
+    releasing = (ROOT / "docs/RELEASING.md").read_text(encoding="utf-8")
+    for piece in ("Developer ID", "nightly", "SHA256SUMS", "package.json"):
+        if piece not in releasing:
+            fail(f"docs/RELEASING.md missing {piece}")
+
+    workflow_dir = ROOT / ".github" / "workflows"
+    for path in sorted(workflow_dir.glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        if re.search(r"(?m)^\s*pull_request_target\s*:", text):
+            fail(f"{path.name} must not use pull_request_target")
+        for match in re.finditer(r"(?m)^\s*uses:\s*([^\s#]+)", text):
+            use = match.group(1).strip().strip("'\"")
+            if use.startswith("actions/") or use.startswith("./"):
+                continue
+            if re.search(r"@[0-9a-f]{40}$", use):
+                continue
+            fail(f"{path.name} uses unpinned third-party action {use}")
+    desktop = (workflow_dir / "desktop-release.yml").read_text(encoding="utf-8")
+    for piece in (
+        "concurrency:",
+        "group: desktop-release",
+        "cancel-in-progress: false",
+        "THATMUCH/agora-agents",
+        "workflow_run:",
+    ):
+        if piece not in desktop:
+            fail(f"desktop-release.yml missing {piece}")
 
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     if "https://github.com/THATMUCH/agora-agents/security/advisories/new" not in security:

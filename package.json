@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:release": "node --test local/package.test.mjs local/updates.test.mjs site/assets/download.test.mjs",
+    "test:release": "node --test local/package.test.mjs local/updates.test.mjs local/release-desktop.test.mjs site/assets/download.test.mjs",
     "test:all": "npm test && npm --prefix functions test && npm run test:local && npm run test:release",
     "test:local": "npm run local:build && npm --prefix functions run build && node --test local/test/*.test.mjs && tsc -p local/tsconfig.json",
     "local:build": "node local/build.mjs",

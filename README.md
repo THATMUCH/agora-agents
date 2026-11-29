@@ -64,6 +64,15 @@ Everything stays on your machine, except what you send to the AI you choose. Tri
 
 ![Guided setup in a room](docs/screenshots/desktop-guided-setup.png)
 
+## Download
+
+Prebuilt apps are unsigned archives for macOS (Apple silicon), Windows (x64), and Linux (x64). The operating system may warn you before the app opens.
+
+- [Latest stable release](https://github.com/THATMUCH/agora-agents/releases/latest)
+- [Nightly build](https://github.com/THATMUCH/agora-agents/releases/tag/nightly) — a pre-release from `main`, replaced after CI passes
+
+The installed app checks the latest stable release for updates. It does not install nightlies. On macOS, an unsigned build cannot install an update by itself. Each release includes `SHA256SUMS`. Details: **[docs/RELEASING.md](docs/RELEASING.md)**.
+
 ## Host your own
 
 Follow **[docs/SETUP.md](docs/SETUP.md)**. In short:
