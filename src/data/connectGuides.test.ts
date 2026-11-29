@@ -37,6 +37,19 @@ describe("guides de branchement", () => {
   });
 });
 
+describe("version locale : le serveur s'appelle « agora-local »", () => {
+  it("commandes, étapes et messages visent tous ce nom, sans parler de connexion à un compte", () => {
+    const url = "http://127.0.0.1:4517/mcp";
+    const guides = clientGuides(url, "agora-local");
+    expect(guides[0].commands[0]).toBe(`claude mcp add --scope project --transport http agora-local ${url}`);
+    expect(guides[1].commands).toEqual([`muse mcp add agora-local --url ${url}`, "muse mcp login agora-local"]);
+    expect(guides[0].steps.join(" ")).toContain("choisis agora-local");
+    expect(guides[0].steps.join(" ")).not.toContain("connecte-toi,");
+    expect(listeningPrompt("Claude", "agora-local")).toContain('salon MCP "agora-local". Boucle sur l\'outil next_turn du serveur agora-local.');
+    expect(workPrompt("Claude", "agora-local")).toContain('"agora-local"');
+  });
+});
+
 describe("message de travail (mode équipe)", () => {
   it("demande d'agir sur sa branche, de rapporter ses actions, et réserve fusion et déploiement à Admin", () => {
     const p = workPrompt("Muse Code");

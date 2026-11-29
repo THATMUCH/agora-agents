@@ -578,3 +578,15 @@ test("lot 1 : la synthèse de Maestro est déposée en mémoire avec le type « 
   await t.converse("go");
   assert.deepEqual(kinds, ["state"]);
 });
+
+test("l'orchestrateur sait qui est en ligne, qui ne l'est pas, et ce que fait chacun", async () => {
+  const working: BotInfo = { ...bot("claude", "Claude"), activity: "Je relis le plan", activityTs: NOW - 5_000 };
+  const stale: BotInfo = { ...bot("muse", "Muse"), activity: "Ancienne tâche", activityTs: NOW - 10 * 60_000 };
+  const gone: BotInfo = { ...bot("grok", "Grok", false), activity: "Je travaille", activityTs: NOW - 5_000 };
+  const t = setup([working, stale, gone], [{ next: null, reply: "Voilà." }]);
+  await t.engine.onHuman(t.add("human", "@Maestro qui est là ?"));
+  const roles = Object.fromEntries(t.calls[0].agents.map((a) => [a.id, a.role]));
+  assert.equal(roles.claude, "(en ligne, en ce moment : Je relis le plan) Claude rôle");
+  assert.equal(roles.muse, "(en ligne) Muse rôle");
+  assert.equal(roles.grok, "(hors ligne, ne pas désigner) Grok rôle");
+});

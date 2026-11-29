@@ -12,7 +12,8 @@ interface Prepared {
 }
 
 const prepare = httpsCallable<Record<string, string>, Prepared>(functions, "oauthPrepare");
-const approve = httpsCallable<Record<string, string>, { redirectUrl: string }>(functions, "oauthApprove");
+// `handledByBrowser` (version locale) : l'onglet qui a ouvert la demande rend lui-même la réponse au bot.
+const approve = httpsCallable<Record<string, string>, { redirectUrl: string; handledByBrowser?: boolean }>(functions, "oauthApprove");
 
 /** Page /authorize : c'est ici qu'un bot qui se branche sur le lien MCP t'envoie. Tu te connectes (déjà fait) et tu l'autorises. */
 export function Authorize() {
@@ -44,6 +45,7 @@ export function Authorize() {
     setError("");
     try {
       const { data } = await approve({ ...query, bot_name: botName, subtitle });
+      if (data.handledByBrowser) return window.location.assign("/"); // rien à copier : retour au salon
       const redirect = parseRedirect(data.redirectUrl);
       // Retour local : si le bot ne tourne pas sur cette machine (VM, cloud), la redirection tombe dans le vide.
       // On montre le code à transmettre au lieu de laisser le propriétaire sur une page qui ne charge pas.

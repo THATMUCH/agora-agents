@@ -37,7 +37,7 @@ export function roomPort(roomId: string, uid: string): RoomPort {
       // Seulement les bots invités dans CE salon (liste `botIds` ; sans liste : tous les bots du compte).
       const [snap, room] = await Promise.all([db.collection("bots").where("ownerUid", "==", uid).get(), ref.get()]);
       const botIds = room.data()?.botIds;
-      return snap.docs.filter((d) => inRoom(botIds, d.id)).map((d) => ({ id: d.id, name: String(d.data().name ?? d.id), role: String(d.data().subtitle ?? ""), lastSeen: Number(d.data().lastSeen) || 0, activityTs: Number(d.data().activity?.ts) || 0, restUntil: Number(d.data().restUntil) || 0, restReason: String(d.data().restReason ?? "") }));
+      return snap.docs.filter((d) => inRoom(botIds, d.id)).map((d) => ({ id: d.id, name: String(d.data().name ?? d.id), role: String(d.data().subtitle ?? ""), lastSeen: Number(d.data().lastSeen) || 0, activityTs: Number(d.data().activity?.ts) || 0, activity: String(d.data().activity?.text ?? ""), restUntil: Number(d.data().restUntil) || 0, restReason: String(d.data().restReason ?? "") }));
     },
 
     async post(m) {

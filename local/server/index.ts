@@ -1,0 +1,9 @@
+// Ce que les tests (et d'autres programmes) peuvent utiliser du salon local.
+export { startServer, DEFAULT_PORT } from "./server.js";
+export { DocDb } from "./db.js";
+export { Settings } from "./settings.js";
+export { cleanSettings } from "./providers.js";
+export { complete } from "../../functions/src/ai.js";
+export { Sessions, claudeKind, readableError, SERVER as SESSION_SERVER } from "./sessions.js";
+export { startTunnel, findProgram } from "./tunnel.js";
+export { Guide, asksForAgent, parseAi } from "./guide.js";

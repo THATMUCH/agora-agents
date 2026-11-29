@@ -42,7 +42,8 @@ export const mcp = onRequest(
     }
 
     const server = buildMcpServer(bot, { gateway: firestoreGateway({ uid: bot.ownerUid, botId: bot.id }) });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    // `jsonOnly` (version locale, bots passant par un tunnel) : réponse JSON simple plutôt qu'un flux d'événements.
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: (req as { jsonOnly?: boolean }).jsonOnly === true });
     res.on("close", () => {
       void transport.close();
       void server.close();

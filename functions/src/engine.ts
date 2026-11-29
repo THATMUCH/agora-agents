@@ -27,6 +27,8 @@ export const ACTIVITY_GRACE_MS = 180_000;
 export const WORK_CAP_MS = 600_000;
 /** Un bot est en ligne s'il s'est manifesté depuis moins d'une minute. */
 export const PRESENCE_WINDOW_MS = 60_000;
+/** Au-delà, une activité annoncée n'est plus d'actualité (même durée que dans le salon). */
+const ACTIVITY_SHOWN_MS = 120_000;
 
 export interface Turn {
   state: "idle" | "waiting_bot" | "waiting_human" | "summarizing";
@@ -59,6 +61,8 @@ export interface BotInfo {
   lastSeen: number;
   /** Date de sa dernière activité annoncée (set_status) ; 0 = aucune */
   activityTs?: number;
+  /** Ce qu'il a annoncé faire (set_status), en une courte phrase */
+  activity?: string;
   /** Repos déclaré (voir rest.ts) : fin (ms epoch) et raison ; absents = pas de repos */
   restUntil?: number;
   restReason?: string;
@@ -381,10 +385,8 @@ export class Engine {
         plan,
         context: contextToText(await this.port.context(), (id) => names.get(id) ?? id),
         rules: await this.port.rules(),
-        agents: candidates.map((b) => {
-          const rest = this.rest(b);
-          return { id: b.id, name: b.name, role: rest ? `${b.role} (en repos ${formatRestLabel(rest.until, this.now())}, ne pas désigner)` : b.role };
-        }),
+        // L'état vient en tête du rôle : il reste lisible même si le rôle est long.
+        agents: candidates.map((b) => ({ id: b.id, name: b.name, role: `(${this.stateOf(b)}) ${b.role}`.trim() })),
       });
     } catch (e) {
       console.error(`Cerveau de ${AGENT_NAME} indisponible`, e);
@@ -408,6 +410,15 @@ export class Engine {
   /** Désignable par Maestro : en ligne ET pas en repos. */
   private isAvailable(b: BotInfo) {
     return this.isOnline(b) && !this.rest(b);
+  }
+
+  /** L'état réel d'un bot au moment de réfléchir : sans lui, l'IA le croirait là parce qu'il a parlé plus tôt. */
+  private stateOf(b: BotInfo): string {
+    const rest = this.rest(b);
+    if (rest) return `en repos ${formatRestLabel(rest.until, this.now())}, ne pas désigner`;
+    if (!this.isOnline(b)) return "hors ligne, ne pas désigner";
+    const doing = b.activity && this.now() - (b.activityTs ?? 0) < ACTIVITY_SHOWN_MS ? short(b.activity.replace(/\s+/g, " "), 60) : "";
+    return doing ? `en ligne, en ce moment : ${doing}` : "en ligne";
   }
 
   /** La session `epoch` est-elle toujours la session courante ? */

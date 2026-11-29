@@ -56,6 +56,8 @@ export interface Message {
   detail?: string;
   /** Carte à valider (kind "proposal") : l'humain tranche */
   status?: "pending" | "validated" | "rejected";
+  /** Carte de branchement posée par l'orchestrateur (version locale) : la valider déclenche une action, rien n'entre en mémoire */
+  setup?: boolean;
   ts: number;
 }
 

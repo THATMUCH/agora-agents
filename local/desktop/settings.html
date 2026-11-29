@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Réglages de l'IA</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 14px/1.45 -apple-system, system-ui, sans-serif; margin: 0; padding: 24px; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      p { margin: 4px 0 16px; opacity: 0.75; }
+      label { display: block; font-weight: 600; margin: 14px 0 4px; }
+      input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; border-radius: 8px; border: 1px solid #8886; background: Field; color: FieldText; }
+      .row { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+      button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #8886; cursor: pointer; }
+      button.primary { background: #1f5fd1; border-color: #1f5fd1; color: #fff; }
+      small { display: block; margin-top: 4px; opacity: 0.7; }
+      #status { margin-top: 14px; min-height: 1.45em; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <h1 id="title">L'IA de l'orchestrateur</h1>
+    <p>L'orchestrateur utilise ta clé. Les messages du salon sont envoyés au service choisi pour qu'il puisse l'animer ; tout le reste reste sur cet ordinateur.</p>
+    <form id="form">
+      <label for="provider">Fournisseur</label>
+      <select id="provider"></select>
+      <label for="model">Modèle</label>
+      <input id="model" autocomplete="off" spellcheck="false" />
+      <label for="baseUrl">Adresse du service</label>
+      <input id="baseUrl" autocomplete="off" spellcheck="false" />
+      <small>« OpenAI ou service compatible » couvre aussi un hébergeur de modèles ouverts ou un serveur sur cette machine.</small>
+      <label for="key">Clé d'API</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" />
+      <small id="keyNote"></small>
+      <div class="row">
+        <button class="primary" type="submit">Enregistrer</button>
+        <button type="button" id="test">Essayer</button>
+        <button type="button" id="forget">Oublier la clé</button>
+      </div>
+      <div id="status" role="status"></div>
+    </form>
+    <script src="settings.js"></script>
+  </body>
+</html>
