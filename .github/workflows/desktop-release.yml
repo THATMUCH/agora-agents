@@ -60,11 +60,19 @@ jobs:
           AGORA_PLATFORM: ${{ matrix.platform }}
           AGORA_ARCH: ${{ matrix.arch }}
 
+      - name: Write update metadata
+        run: node local/update-metadata.mjs
+        env:
+          AGORA_PLATFORM: ${{ matrix.platform }}
+          AGORA_ARCH: ${{ matrix.arch }}
+
       - name: Upload archive
         uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
-          path: local/dist/releases/Agora-Agents-${{ matrix.platform }}-${{ matrix.arch }}.*
+          path: |
+            local/dist/releases/Agora-Agents-${{ matrix.platform }}-${{ matrix.arch }}.*
+            local/dist/releases/latest*.yml
           if-no-files-found: error
           compression-level: 0
 
@@ -94,5 +102,8 @@ jobs:
           files: |
             desktop-artifacts/*.zip
             desktop-artifacts/*.tar.gz
+            desktop-artifacts/*.yml
           body: |
             Unsigned desktop builds for macOS (Apple silicon), Windows (x64), and Linux (x64). Your operating system may warn you before the app opens.
+
+            The `latest*.yml` files are the update manifests for those same archives. macOS builds are unsigned, so the app links here instead of installing.

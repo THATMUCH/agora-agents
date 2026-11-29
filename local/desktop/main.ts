@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_PORT, startServer, type LocalServer } from "../server/server.js";
 import type { SettingsInput } from "../server/settings.js";
+import { bindUpdaterIpc, startUpdater, updateMenuItem } from "./updater.js";
 import { Connect, type CopyTarget } from "./wizard.js";
 
 const NAME = "Agora Agents";
@@ -66,7 +67,7 @@ function showSettings() {
   if (settingsWindow) return settingsWindow.focus();
   settingsWindow = new BrowserWindow({
     width: 560,
-    height: 640,
+    height: 760,
     title: "Réglages de l'IA",
     ...(main ? { parent: main } : {}),
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
@@ -161,13 +162,14 @@ function buildMenu() {
   const mac = process.platform === "darwin";
   const settingsItem: MenuItemConstructorOptions = { label: "Réglages de l'IA…", accelerator: "CmdOrCtrl+,", click: showSettings };
   const connectItem: MenuItemConstructorOptions = { label: "Brancher une IA…", accelerator: "CmdOrCtrl+J", click: showConnect };
+  const updateItem = updateMenuItem();
   const template: MenuItemConstructorOptions[] = [
-    ...(mac ? [{ label: NAME, submenu: [{ role: "about" }, { type: "separator" }, connectItem, settingsItem, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { type: "separator" }, { role: "quit" }] } as MenuItemConstructorOptions] : []),
+    ...(mac ? [{ label: NAME, submenu: [{ role: "about" }, { type: "separator" }, connectItem, settingsItem, updateItem, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { type: "separator" }, { role: "quit" }] } as MenuItemConstructorOptions] : []),
     {
       label: "Salon",
       submenu: [
         { label: "Ouvrir le salon", accelerator: "CmdOrCtrl+0", click: () => showMain(server?.origin) },
-        ...(mac ? [{ ...connectItem, accelerator: undefined }] : [connectItem, settingsItem]),
+        ...(mac ? [{ ...connectItem, accelerator: undefined }] : [connectItem, settingsItem, updateItem]),
         { label: "Ouvrir le dossier des données", click: () => void shell.openPath(app.getPath("userData")) },
         { type: "separator" },
         mac ? { role: "close" } : { role: "quit" },
@@ -216,6 +218,7 @@ async function start() {
   ipcMain.handle("settings:get", fromSettings(() => server!.settings.view()));
   ipcMain.handle("settings:save", fromSettings((input) => server!.settings.save(input)));
   ipcMain.handle("settings:test", fromSettings((input) => server!.settings.test(input)));
+  bindUpdaterIpc(ipcMain, (event) => event.senderFrame?.url === pathToFileURL(SETTINGS_PAGE).href);
 
   connect = new Connect({
     server,
@@ -229,6 +232,7 @@ async function start() {
 
   buildMenu();
   showMain();
+  startUpdater(() => main);
   // Sans clé utilisable (aucune, ou accès refusé), on ouvre les réglages.
   void server.settings.unlock().then((ok) => ok || showSettings());
   await startLauncher().catch((e) => console.error("Lanceur :", e.message));

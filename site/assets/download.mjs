@@ -49,6 +49,8 @@ export function detectArch(userAgent, uaArch) {
 
 function classify(name) {
   const lower = String(name || "").toLowerCase();
+  // Channel files (latest-linux.yml and the rest) are for the app updater, not the download button.
+  if (/\.(yml|yaml|blockmap)$/.test(lower)) return { os: null, arch: null };
   let os = null;
   if (/(^|[^a-z])(darwin|macos|osx)([^a-z]|$)/.test(lower)) os = "darwin";
   else if (/(^|[^a-z])(win32|win64|windows)([^a-z]|$)/.test(lower)) os = "win32";

@@ -62,9 +62,9 @@ The desktop app is published by pushing a tag `v*`, for example `v0.1.0`. That r
 4. A tag that contains a hyphen (`v0.1.0-rc.1`) is a prerelease. It is not offered as the latest download on the website.
 5. To check the build without publishing, run **Desktop release** from the Actions tab. It uploads artifacts only.
 
-Asset names, the packaging flags, and the planned auto-update are in [docs/LOCAL.md](docs/LOCAL.md#cut-a-release).
+Asset names, the packaging flags, and update checks are in [docs/LOCAL.md](docs/LOCAL.md#cut-a-release).
 
-Auto-update is not built. When it is, `electron-updater` will read these GitHub Releases (the GitHub provider for `THATMUCH/agora-agents`, plus `latest-mac.yml`, `latest.yml`, and `latest-linux.yml`). It should wait until the builds are signed, because macOS and Windows will not install an unsigned update quietly.
+The release also uploads `latest-mac.yml`, `latest.yml`, and `latest-linux.yml` for those same archives. The packaged app reads them. An unsigned macOS build cannot install the update; it links to the release. See [Updates](docs/LOCAL.md#updates).
 
 ## Style
 
