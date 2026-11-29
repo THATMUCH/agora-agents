@@ -11,6 +11,7 @@ import { Denied, Login } from "./components/Login";
 import { HUMAN_SOURCE, SidePanel } from "./components/SidePanel";
 import { RoomContextView } from "./components/RoomContextView";
 import { RoomHeader } from "./components/RoomHeader";
+import { RoutinesPanel } from "./components/RoutinesPanel";
 import type { RoomTab } from "./components/roomTabsLogic";
 import { Sidebar } from "./components/Sidebar";
 import { auth } from "./firebase";
@@ -48,6 +49,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
+  const [routinesOpen, setRoutinesOpen] = useState(false);
   const [profileBotId, setProfileBotId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoomTab>(initialTab);
   const profileBot = state.agents.find((a) => a.id === profileBotId && a.mode === "mcp") ?? null;
@@ -67,6 +69,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         onConnect={() => setConnecting(true)}
         onManageBots={uid ? () => setManaging(true) : undefined}
         onOpenPlan={() => setPlanOpen(true)}
+        onOpenRoutines={uid ? () => setRoutinesOpen(true) : undefined}
         taskCount={state.tasks.length}
         onSelectBot={setProfileBotId}
         onSignOut={onSignOut}
@@ -92,6 +95,14 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
           )}
         </div>
       </div>
+      {routinesOpen && uid && (
+        <RoutinesPanel
+          roomId={room.id}
+          roomName={room.name}
+          bots={state.agents.filter((a) => a.mode === "mcp").map((a) => ({ id: a.id, name: a.name }))}
+          onClose={() => setRoutinesOpen(false)}
+        />
+      )}
       {planOpen && (
         <PlanBoard
           tasks={state.tasks}

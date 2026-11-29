@@ -634,3 +634,33 @@ test("l'orchestrateur sait qui est en ligne, qui ne l'est pas, et ce que fait ch
   assert.equal(roles.muse, "(en ligne) Muse rôle");
   assert.equal(roles.grok, "(hors ligne, ne pas désigner) Grok rôle");
 });
+
+test("une routine donne un seul tour au bot nommé, sans IA et sans carte à valider", async () => {
+  const t = setup(two(), [{ next: "ceo", reason: "ne doit pas servir", proposals: ["Déployer"] }]);
+  const grant = await t.engine.grantRoutine({ botId: "atlas", name: "standup", text: "Fais le point.", firedAt: NOW - 1000, ttlMs: 60_000, dedupeKey: "routine-1" });
+  assert.equal(grant.ok, true);
+  assert.equal(t.state.turn.speakerId, "atlas");
+  assert.equal(t.state.turn.routineHold, true);
+  assert.equal(t.state.turn.instruction, "Fais le point.");
+  const reply = t.add("atlas", "Rien à signaler.");
+  t.state.turn = { ...t.state.turn, speakerId: null };
+  await t.engine.onBotReply(reply);
+  assert.deepEqual(t.spoken(), ["atlas"]);
+  assert.equal(t.state.turn.state, "waiting_human");
+  assert.equal(t.state.turn.routineHold, false);
+  assert.equal(t.calls.length, 0);
+  assert.equal(t.state.msgs.some((m) => m.kind === "proposal"), false);
+  assert.ok(t.notes().some((n) => n.includes("routine terminée")));
+});
+
+test("une routine n'interrompt pas un tour déjà en cours", async () => {
+  const t = setup(two(), [{ next: "atlas" }]);
+  await t.engine.onHuman(t.add("human", "travaille"));
+  assert.equal(t.state.turn.speakerId, "atlas");
+  const epoch = t.state.turn.epoch;
+  const grant = await t.engine.grantRoutine({ botId: "ceo", name: "ping", text: "Ping.", firedAt: NOW, ttlMs: 60_000, dedupeKey: "routine-2" });
+  assert.equal(grant.ok, false);
+  if (!grant.ok) assert.equal(grant.reason, "busy");
+  assert.equal(t.state.turn.speakerId, "atlas");
+  assert.equal(t.state.turn.epoch, epoch);
+});

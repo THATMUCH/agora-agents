@@ -1,5 +1,6 @@
 import { resolveAgentTargetIds } from "./agentMentions.js";
 import { AGENT_NAME, HUMAN_NAME } from "./config.js";
+import { planRoutineTurn, type RoutineGrant } from "./routines/turn.js";
 import { contextToText, type RoomContext } from "./roomContext.js";
 import { formatPlan, isStatusRequest, mergeTasks, type PlanOps, type PlanTask, type TaskDraft } from "./plan.js";
 import { formatRestLabel, restFrom, type RestState } from "./rest.js";
@@ -41,6 +42,8 @@ export interface Turn {
   handled: string | null;
   lastSpeakerId: string | null;
   errEpoch: number;
+  /** Vrai quand une routine a donné ce tour : la réponse du bot rend la main, sans relais. */
+  routineHold?: boolean;
 }
 
 export const IDLE_TURN: Turn = {
@@ -178,7 +181,7 @@ export class Engine {
     const t = await this.port.update((t) =>
       t.handled === msg.id
         ? null
-        : { state: "waiting_bot", speakerId: "orchestrator", instruction: null, turnsSinceHuman: 0, epoch: t.epoch + 1, since: this.now(), handled: msg.id, lastSpeakerId: null },
+        : { state: "waiting_bot", speakerId: "orchestrator", instruction: null, routineHold: false, turnsSinceHuman: 0, epoch: t.epoch + 1, since: this.now(), handled: msg.id, lastSpeakerId: null },
     );
     if (!t) return; // déjà traité (livraison en double)
     const bots = await this.port.bots();
@@ -214,6 +217,12 @@ export class Engine {
         : null,
     );
     if (!t) return; // réponse tardive, périmée, ou déjà traitée
+    // Une routine n'ouvre pas une conversation entre bots et ne demande pas de cartes à l'IA.
+    if (t.routineHold) {
+      await this.note(`routine terminée, la main est à ${HUMAN_NAME}.`);
+      await this.release(t.epoch);
+      return;
+    }
     const bots = await this.port.bots();
     if (t.turnsSinceHuman >= MAX_TURNS_WITHOUT_HUMAN) return this.conclude(t.epoch, t.turnsSinceHuman, undefined);
     const next = await this.routeAfterReply(bots, msg.authorId, t, t.epoch);
@@ -251,6 +260,31 @@ export class Engine {
     if (next) await this.note(`${name} ne répond plus, ${next.name} ${RELAY_MARK} (même demande, reprends depuis le fil).`);
     else await this.note(orchestratorStuck ? `tour interrompu (un incident côté serveur). La main est à ${HUMAN_NAME}.` : `${name} n'a pas répondu (est-il connecté ?). La main est à ${HUMAN_NAME}.`);
     return true;
+  }
+
+  /**
+   * Une routine demande la parole pour un bot. Elle n'écrit jamais à sa place :
+   * le bot poste ensuite avec `postIfTurn`, une seule fois, puis la main revient à l'humain.
+   */
+  async grantRoutine(input: { botId: string; name: string; text: string; firedAt: number; ttlMs?: number; dedupeKey: string }): Promise<RoutineGrant> {
+    const found = (await this.port.bots()).find((b) => b.id === input.botId);
+    const bot = found ? { id: found.id, name: found.name, online: this.isOnline(found), resting: this.rest(found) !== null } : undefined;
+    const decide = (turn: Turn) => planRoutineTurn({ ...input, turn, bot, now: this.now() });
+    const preview = decide(await this.port.turn());
+    if (!preview.ok) {
+      if (preview.note) await this.note(preview.note);
+      return preview;
+    }
+    const applied = await this.port.update((turn) => {
+      const again = decide(turn);
+      return again.ok ? again.patch : null;
+    });
+    if (!applied) {
+      const lost = decide(await this.port.turn());
+      return lost.ok ? { ok: false, reason: "busy" } : lost;
+    }
+    if (preview.note) await this.note(preview.note);
+    return preview;
   }
 
   // ---------- étapes ----------
@@ -452,7 +486,7 @@ export class Engine {
   }
 
   private async release(epoch: number): Promise<void> {
-    await this.port.update((t) => (t.epoch === epoch ? { state: "waiting_human", speakerId: null, instruction: null, since: this.now() } : null));
+    await this.port.update((t) => (t.epoch === epoch ? { state: "waiting_human", speakerId: null, instruction: null, routineHold: false, since: this.now() } : null));
   }
 
   private note(text: string) {

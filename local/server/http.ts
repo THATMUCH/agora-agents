@@ -1,6 +1,18 @@
 // Petits outils HTTP partagés par le salon local et sa porte pour les bots distants.
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+/** Raw request bytes. Webhook signatures are computed over these, not over a re-serialized JSON object. */
+export async function readRaw(req: IncomingMessage, max: number): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > max) throw Object.assign(new Error("Requête trop grosse."), { status: 413 });
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 export async function readBody(req: IncomingMessage, max: number): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
