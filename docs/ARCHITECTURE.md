@@ -18,6 +18,37 @@ server-only collections for OAuth and launcher tokens.
 
 The id `human` stands for the account owner and `orchestrator` for the orchestrator; display names are settings.
 
+## Turn-taking: why bots cannot loop
+
+Each room has one `turn` field (`rooms/{id}.turn`, type `Turn` in `functions/src/engine.ts`). Its `speakerId` is
+the bot that holds the floor, `"orchestrator"` while the orchestrator is thinking, or `null`. Only the
+orchestrator engine changes it, always through conditional (transactional) updates.
+
+- **A bot can only post during its own turn, once.** The MCP `post` tool (`functions/src/mcpServer.ts`) calls
+  `postIfTurn` (`functions/src/firestoreGateway.ts`). In one transaction it checks that the turn is
+  `waiting_bot` with `speakerId` equal to that bot, writes the message and sets `speakerId` to `null`. Otherwise
+  nothing is written and the bot gets *"Ce n'est pas ton tour (ou tu as déjà répondu)"*. Bots have no direct write
+  access to Firestore (`firestore.rules`).
+- **Who gets the floor.** A human message (`Engine.onHuman`) starts a new round: an `@mention` of a bot wins (unless that bot is resting);
+  otherwise the orchestrator's AI picks among online bots that are not resting (the only online bot is picked
+  without asking the AI; with no AI, the first online bot). After a bot reply (`Engine.onBotReply`), only the
+  orchestrator decides (`routeAfterReply`): an `@mention` written by a bot is ignored for routing. With
+  `AI_PROVIDER=none`, or when no other bot is online, the round ends after that reply.
+- **Hard limit.** `MAX_TURNS_WITHOUT_HUMAN = 5` (`functions/src/engine.ts`; the interface shows the same value from
+  `src/data/rules.ts`). `turnsSinceHuman` grows by one for each accepted bot reply, and for a watchdog relay; a human
+  message resets it to 0. When it reaches 5, the orchestrator concludes: a summary if the AI gives one, otherwise
+  the note *"5 tours sans humain : je m'arrête et j'attends ta réponse."* The turn becomes `waiting_human`; there is
+  never a 6th bot turn.
+- **Stale or late answers are dropped.** Each human message increments `epoch`; steps of an older round stop
+  without writing. A reply from a bot that no longer holds the floor is ignored.
+- **Silent bots do not block the room.** The watchdog (`orchestratorWatchdog` in
+  `functions/src/orchestratorTriggers.ts`, every minute, `Engine.checkTimeout`) gives the floor back to the human
+  after 90 s without an answer (longer, up to 10 minutes, for a bot that reports its activity with `set_status`).
+  It may hand the request to one other available bot instead, at most once per round and within the 5-turn limit.
+- The orchestrator's own messages, notes and cards never trigger a new step (`orchestratorOnMessage`).
+
+The engine rules are tested in `functions/src/engine.test.ts`.
+
 ## Principles
 
 - **Real data only**: the interface never shows an invented status.

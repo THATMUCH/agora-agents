@@ -129,6 +129,15 @@ test("une @mention l'emporte sur l'IA, sans animation inutile", async () => {
   assert.ok(!t.state.msgs.some((m) => m.authorId === "orchestrator" && m.kind === "text")); // pas de message d'animatrice
 });
 
+test("une @mention écrite par un bot ne lui fait pas passer la parole : sans IA, la main revient à l'humain", async () => {
+  const t = setup(two(), null);
+  await t.converse("@Atlas tu relis le correctif ?", { atlas: "C'est bon. @CEO, tu vérifies aussi ?" });
+  assert.deepEqual(t.spoken(), ["atlas"]);
+  assert.ok(t.notes().includes("Maestro · tour terminé, la main est à Admin."));
+  assert.equal(t.state.turn.state, "waiting_human");
+  assert.equal(t.state.turn.speakerId, null);
+});
+
 test("5 tours sans humain : synthèse, jamais un 6e tour", async () => {
   const t = setup(two(), [{ next: "atlas" }, { next: "ceo" }, { next: "atlas" }, { next: "ceo" }, { next: "atlas" }, { next: null, summary: "Cinq tours faits." }]);
   await t.converse("boucle");
