@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoutine, deleteRoutine, listRoutines, setRoutineEnabled, type RoutineView } from "../data/routinesApi";
+import { messageForError, userErrorMessage } from "../data/userError";
+import { useEscapeClose } from "./modalHooks";
 
 interface BotChoice {
   id: string;
@@ -41,8 +43,10 @@ export function RoutinesPanel({ roomId, roomName, bots, onClose }: { roomId: str
     setError("");
     return listRoutines(roomId)
       .then(setRoutines)
-      .catch((e: Error) => setError(e.message || "Lecture impossible."));
+      .catch((e: unknown) => setError(userErrorMessage(e)));
   };
+
+  useEscapeClose(onClose);
 
   useEffect(() => {
     void reload();
@@ -66,7 +70,7 @@ export function RoutinesPanel({ roomId, roomName, bots, onClose }: { roomId: str
       if (saved.webhookUrl) setCreatedUrl(saved.webhookUrl);
       await reload();
     } catch (e) {
-      setError((e as Error).message || "Création impossible.");
+      setError(userErrorMessage(e));
     }
   };
 
@@ -84,15 +88,15 @@ export function RoutinesPanel({ roomId, roomName, bots, onClose }: { roomId: str
               <span className="modal__muted">
                 {routine.triggerType === "schedule" ? `${routine.cron} (${routine.timezone || "UTC"})` : `webhook ${routine.provider}`}
                 {routine.enabled ? "" : " · en pause"}
-                {routine.lastError ? ` · ${ERRORS[routine.lastError] ?? routine.lastError}` : ""}
+                {routine.lastError ? ` · ${ERRORS[routine.lastError] ?? messageForError({ code: routine.lastError })}` : ""}
               </span>
               <span className="modal__muted">{routine.prompt}</span>
               {routine.webhookUrl && <code className="routine__url">{routine.webhookUrl}</code>}
               <div className="routine__actions">
-                <button type="button" onClick={() => void setRoutineEnabled(routine.id, !routine.enabled).then(reload).catch((e: Error) => setError(e.message))}>
+                <button type="button" onClick={() => void setRoutineEnabled(routine.id, !routine.enabled).then(reload).catch((e: unknown) => setError(userErrorMessage(e)))}>
                   {routine.enabled ? "Pause" : "Reprendre"}
                 </button>
-                <button type="button" className="modal__close" onClick={() => void deleteRoutine(routine.id).then(reload).catch((e: Error) => setError(e.message))}>
+                <button type="button" className="modal__close" onClick={() => void deleteRoutine(routine.id).then(reload).catch((e: unknown) => setError(userErrorMessage(e)))}>
                   Supprimer
                 </button>
               </div>

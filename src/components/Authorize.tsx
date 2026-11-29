@@ -1,4 +1,5 @@
 import { httpsCallable } from "firebase/functions";
+import { userErrorMessage } from "../data/userError";
 import { useEffect, useState } from "react";
 import { functions } from "../firebase";
 import { AUTO_REDIRECT_DELAY_MS, parseRedirect, shouldShowManualCode, type RedirectInfo } from "./authorizeLogic";
@@ -36,7 +37,7 @@ export function Authorize() {
         setInfo(data);
         setBotName(data.suggestedName);
       })
-      .catch((e) => setError((e as Error).message || "Demande invalide."));
+      .catch((e) => setError(userErrorMessage(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -56,7 +57,7 @@ export function Authorize() {
         window.location.assign(data.redirectUrl);
       }
     } catch (e) {
-      setError((e as Error).message || "Autorisation impossible.");
+      setError(userErrorMessage(e));
       setBusy(false);
     }
   };

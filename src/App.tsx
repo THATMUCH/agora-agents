@@ -1,5 +1,5 @@
 import { signOut, type User } from "firebase/auth";
-import { ComponentProps, lazy, Suspense, useMemo, useState } from "react";
+import { ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSession } from "./auth";
 import { Authorize } from "./components/Authorize";
 const BotProfileLazy = lazy(() => import("./components/BotProfile").then((m) => ({ default: m.BotProfile }))); function BotProfile(props: ComponentProps<typeof BotProfileLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><BotProfileLazy {...props} /></Suspense>); }
@@ -19,7 +19,9 @@ import { interruptRoom, resolveProposal, sendHumanMessage } from "./data/actions
 import { removeBot, renameBot, setBotRest } from "./data/botsApi";
 import { FirestoreRoomStore } from "./data/firestoreStore";
 import { createRoom, renameRoom, useRooms, type RoomInfo } from "./data/rooms";
+import { isRoomId, rememberRoom, restoreSelectedRoom, ROOM_STORAGE_KEY } from "./data/selectedRoom";
 import { demoRooms, demoStore } from "./data/demo";
+import { currentLanguage, demoBanner, runtimeMode } from "./data/runtimeMode";
 import { useRoom, type RoomStore } from "./data/store";
 
 const USE_FIRESTORE = import.meta.env.VITE_USE_FIRESTORE === "true";
@@ -33,7 +35,7 @@ const initialTab = (): RoomTab => {
 };
 
 /** Un salon : store propre (on repart de zéro à chaque changement de salon). */
-function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut }: {
+function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut, banner = null }: {
   uid: string | null;
   rooms: RoomInfo[];
   room: RoomInfo;
@@ -42,6 +44,8 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   onRenameRoom?: (roomId: string, name: string) => Promise<void>;
   account: string;
   onSignOut?: () => void;
+  /** Demo sentence, or null. No control dismisses it. */
+  banner?: string | null;
 }) {
   // Un store par salon. L'orchestrateur ne tourne pas ici : il est côté serveur et réagit aux messages du salon.
   const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore()), [uid, room.id]);
@@ -55,7 +59,12 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   const profileBot = state.agents.find((a) => a.id === profileBotId && a.mode === "mcp") ?? null;
 
   return (
-    <div className="app">
+    <div className={banner ? "app app--demo" : "app"}>
+      {banner && (
+        <p className="demo-banner" role="status">
+          {banner}
+        </p>
+      )}
       <Sidebar
         account={account}
         rooms={rooms}
@@ -137,11 +146,42 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   );
 }
 
+/** Writes the open room into the URL and local storage. An id that fails the check is removed. */
+function applyRoomLocation(next: { search: string; stored: string | null }) {
+  const url = `${window.location.pathname}${next.search}${window.location.hash}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== url) {
+    window.history.replaceState(null, "", url);
+  }
+  if (next.stored) window.localStorage.setItem(ROOM_STORAGE_KEY, next.stored);
+  else window.localStorage.removeItem(ROOM_STORAGE_KEY);
+}
+
 /** Les salons du compte connecté : choix du salon courant et création. */
 function Workspace({ user }: { user: User }) {
   const rooms = useRooms(user.uid);
   const [roomId, setRoomId] = useState<string | null>(null);
-  if (!rooms) return <main className="gate"><p>Chargement de tes salons…</p></main>;
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    if (!rooms || restored) return;
+    const stored = window.localStorage.getItem(ROOM_STORAGE_KEY);
+    const decision = restoreSelectedRoom(
+      window.location.search,
+      stored,
+      rooms.map((room) => ({ id: room.id, member: true })),
+    );
+    setRoomId(decision.id);
+    applyRoomLocation(rememberRoom({ search: window.location.search }, decision.id));
+    setRestored(true);
+  }, [rooms, restored]);
+
+  const openRoom = (id: string) => {
+    if (!isRoomId(id)) return;
+    setRoomId(id);
+    applyRoomLocation(rememberRoom({ search: window.location.search }, id));
+  };
+
+  if (!rooms || !restored) return <main className="gate"><p>Chargement de tes salons…</p></main>;
   const current = rooms.find((r) => r.id === roomId) ?? rooms[0];
   if (!current) return <main className="gate"><p>Préparation de ton premier salon…</p></main>;
   return (
@@ -150,8 +190,8 @@ function Workspace({ user }: { user: User }) {
       uid={user.uid}
       rooms={rooms}
       room={current}
-      onSelectRoom={setRoomId}
-      onCreateRoom={async (name, botIds) => setRoomId(await createRoom(user.uid, name, botIds))}
+      onSelectRoom={openRoom}
+      onCreateRoom={async (name, botIds) => openRoom(await createRoom(user.uid, name, botIds, rooms.map((room) => room.name)))}
       onRenameRoom={async (roomId, name) => void (await renameRoom(roomId, name, rooms.filter((r) => r.id !== roomId).map((r) => r.name)))}
       account={user.email ?? "Mon espace"}
       // Sur ta machine il n'y a pas de compte : rien à déconnecter.
@@ -161,7 +201,10 @@ function Workspace({ user }: { user: User }) {
 }
 
 export default function App() {
-  if (!USE_FIRESTORE) return <Salon uid={null} rooms={LOCAL_ROOMS} room={LOCAL_ROOMS[0]} onSelectRoom={() => {}} account="Mode démo (rien n'est enregistré)" />;
+  if (!USE_FIRESTORE) {
+    const banner = demoBanner(runtimeMode(), currentLanguage());
+    return <Salon uid={null} rooms={LOCAL_ROOMS} room={LOCAL_ROOMS[0]} onSelectRoom={() => {}} account={banner ?? "Mode démo"} banner={banner} />;
+  }
   return <Gate />;
 }
 

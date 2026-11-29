@@ -1,8 +1,11 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { HUMAN } from "../data/agents";
+import { currentLanguage, demoAccountLabel, runtimeMode } from "../data/runtimeMode";
+import { userErrorMessage } from "../data/userError";
 import { agentStatus, restOf } from "../data/presence";
 import type { Agent, RoomState } from "../types";
+import { prepareRoomCreation } from "../data/roomName";
 import type { RoomInfo } from "../data/rooms";
 import { prepareRename } from "./renameRoomLogic";
 import { WakeButton } from "./WakeButton";
@@ -63,16 +66,22 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
   const [editedName, setEditedName] = useState("");
   const [renameError, setRenameError] = useState("");
   const currentRoom = rooms.find((r) => r.id === currentRoomId);
+  const demoLabel = demoAccountLabel(runtimeMode(), currentLanguage());
 
   const create = async () => {
     if (!onCreateRoom) return;
+    const prepared = prepareRoomCreation(newName, rooms.map((r) => r.name));
+    if (!prepared.ok) {
+      setError(prepared.error);
+      return;
+    }
     setError("");
     try {
-      await onCreateRoom(newName);
+      await onCreateRoom(prepared.name);
       setNewName("");
       setAdding(false);
     } catch (e) {
-      setError((e as Error).message || "Création impossible.");
+      setError(userErrorMessage(e));
     }
   };
 
@@ -94,7 +103,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
       await onRenameRoom(currentRoom.id, prepared.name);
       setRenaming(false);
     } catch (e) {
-      setRenameError((e as Error).message || "Renommage impossible.");
+      setRenameError(userErrorMessage(e));
     }
   };
 
@@ -131,7 +140,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
               }}
             >
               <input autoFocus placeholder="Nom du salon" value={newName} maxLength={60} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
-              {error && <span className="room-new__error">{error}</span>}
+              {error && <span className="room-new__error" role="alert">{error}</span>}
             </form>
           ) : (
             <a className="channel channel--add" role="button" tabIndex={0} onClick={() => setAdding(true)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setAdding(true))}>
@@ -239,7 +248,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
         <Avatar initials={HUMAN.initials} color={HUMAN.color} size={30} />
         <span className="sidebar__account-text">
           <strong>{HUMAN.name}</strong>
-          <span>{account.includes("@") ? account : account === "Mode local" ? "Mode local" : "Propriétaire"}</span>
+          <span>{account.includes("@") ? account : demoLabel ?? (account === "Mode local" ? "Mode local" : "Propriétaire")}</span>
         </span>
       </div>
     </aside>

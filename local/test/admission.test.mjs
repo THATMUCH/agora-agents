@@ -39,9 +39,19 @@ test("new rooms and new bots stop at the budget; a repeat and the prepared room 
   assert.equal((await ui("/api/call/createRoom", { name: "Nope", botIds: ["bad id"] })).status, 400);
   assert.equal((await ui("/api/db/query", { path: "admission_counters" })).status, 403);
 
+  const general = await ui("/api/call/createRoom", { name: "  # général " });
+  assert.equal(general.status, 409);
+  assert.equal(general.body.error.message, "Un autre salon porte déjà ce nom.");
+
   const alpha = await ui("/api/call/createRoom", { name: "  Alpha  ", botIds: ["atlas"] });
   assert.equal(alpha.status, 200);
   assert.equal(typeof alpha.body.data.id, "string");
+  const duplicate = await ui("/api/call/createRoom", { name: "  # alpha " });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.body.error.message, "Un autre salon porte déjà ce nom.");
+  const duplicateWrite = await ui("/api/db/write", { op: "set", path: "rooms/copy", data: { ownerUid: "local", name: "ALPHA" } });
+  assert.equal(duplicateWrite.status, 409);
+  assert.equal(duplicateWrite.body.error.message, "Un autre salon porte déjà ce nom.");
   const beta = await ui("/api/call/createRoom", { name: "# Beta" });
   assert.equal(beta.status, 200);
   const gamma = await ui("/api/call/createRoom", { name: "Gamma" });

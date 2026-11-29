@@ -1,6 +1,7 @@
 import { httpsCallable } from "firebase/functions";
 import { functions } from "../firebase";
 import { CONTEXT_FILE } from "./sharedBoard";
+import { userErrorMessage } from "./userError";
 
 const call = httpsCallable<{ roomId: string; text: string; version: number; path: string }, { version: number; note: string }>(functions, "saveSharedNote");
 
@@ -10,7 +11,6 @@ export async function saveSharedNoteRemote(roomId: string, text: string, version
     const res = await call({ roomId, text, version, path: CONTEXT_FILE });
     return { ok: true, version: res.data.version, note: res.data.note };
   } catch (e) {
-    const message = e instanceof Error && e.message ? e.message : "Enregistrement impossible.";
-    return { ok: false, error: message };
+    return { ok: false, error: userErrorMessage(e) };
   }
 }

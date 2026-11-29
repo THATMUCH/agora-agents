@@ -1,6 +1,7 @@
 import { httpsCallable } from "firebase/functions";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useEffect, useState } from "react";
+import { userErrorMessage } from "./data/userError";
 import { auth, functions } from "./firebase";
 
 export type Session =
@@ -39,14 +40,7 @@ export function useSession(): Session {
   return session;
 }
 
-/** Messages d'erreur Firebase Auth en français. */
+/** Sign-in failure: the same sentences as the rest of the app, never the raw code. */
 export function authErrorMessage(e: unknown): string {
-  const code = (e as { code?: string })?.code ?? "";
-  if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found")) return "Mail ou mot de passe incorrect.";
-  if (code.includes("email-already-in-use")) return "Un compte existe déjà avec ce mail : connecte-toi.";
-  if (code.includes("weak-password")) return "Mot de passe trop court (6 caractères minimum).";
-  if (code.includes("invalid-email")) return "Ce mail n'est pas valide.";
-  if (code.includes("too-many-requests")) return "Trop d'essais. Attends un peu puis réessaie.";
-  if (code.includes("operation-not-allowed")) return "La connexion par mail n'est pas activée dans Firebase.";
-  return "Connexion impossible. Réessaie.";
+  return userErrorMessage(e);
 }

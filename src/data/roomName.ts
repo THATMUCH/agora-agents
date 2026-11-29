@@ -11,3 +11,12 @@ export function roomNameError(raw: string, otherNames: string[] = []): string | 
   if (otherNames.some((n) => cleanRoomName(n).toLowerCase() === name.toLowerCase())) return "Un autre salon porte déjà ce nom.";
   return null;
 }
+
+export type PreparedRoomName = { ok: true; name: string } | { ok: false; error: string };
+
+/** Creation uses the same cleaning and duplicate rule as rename. */
+export function prepareRoomCreation(raw: string, otherNames: string[] = []): PreparedRoomName {
+  const error = roomNameError(raw, otherNames);
+  if (error) return { ok: false, error };
+  return { ok: true, name: cleanRoomName(raw) };
+}

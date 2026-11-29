@@ -1,6 +1,6 @@
 import { httpsCallable } from "firebase/functions";
 import { functions } from "../firebase";
-import { approvalErrorMessage } from "./approvals";
+import { userErrorMessage } from "./userError";
 
 type Decision = { decision: "allow"; optionId: "approve" } | { decision: "deny" };
 
@@ -11,7 +11,6 @@ export async function resolveApproval(roomId: string, id: string, allow: boolean
   try {
     await resolve({ kind: "approval", roomId, id, decision: allow ? { decision: "allow", optionId: "approve" } : { decision: "deny" } });
   } catch (e) {
-    console.error(e);
-    throw new Error(approvalErrorMessage(e));
+    throw new Error(userErrorMessage(e));
   }
 }
