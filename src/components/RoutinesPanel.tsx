@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoutine, deleteRoutine, listRoutines, setRoutineEnabled, type RoutineView } from "../data/routinesApi";
+import { useEscapeClose } from "./modalHooks";
 
 interface BotChoice {
   id: string;
@@ -43,6 +44,8 @@ export function RoutinesPanel({ roomId, roomName, bots, onClose }: { roomId: str
       .then(setRoutines)
       .catch((e: Error) => setError(e.message || "Lecture impossible."));
   };
+
+  useEscapeClose(onClose);
 
   useEffect(() => {
     void reload();

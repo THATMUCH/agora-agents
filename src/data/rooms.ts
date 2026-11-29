@@ -2,7 +2,7 @@ import { collection, doc, onSnapshot, query, updateDoc, where } from "firebase/f
 import { httpsCallable } from "firebase/functions";
 import { useEffect, useState } from "react";
 import { db, functions } from "../firebase";
-import { cleanRoomName, roomNameError } from "./roomName";
+import { cleanRoomName, prepareRoomCreation, roomNameError } from "./roomName";
 import { cleanRoomMeta, metaFromData } from "./roomMeta";
 
 export { cleanRoomName };
@@ -41,12 +41,13 @@ export function useRooms(uid: string): RoomInfo[] | null {
  * Creates the room on the server so the admission limit applies in hosted and local mode.
  * `uid` is the signed-in member; the server reads the session and does not trust this argument.
  * `botIds`, when set, are the bots invited at creation (the list can change later). With no list, the room admits every bot of the account.
+ * `otherNames` are the account's current room names. A duplicate is refused here, and again on the server.
  */
-export async function createRoom(_uid: string, rawName: string, botIds?: string[]): Promise<string> {
-  const name = cleanRoomName(rawName);
-  if (!name) throw new Error("Donne un nom au salon.");
+export async function createRoom(_uid: string, rawName: string, botIds?: string[], otherNames: string[] = []): Promise<string> {
+  const prepared = prepareRoomCreation(rawName, otherNames);
+  if (!prepared.ok) throw new Error(prepared.error);
   const call = httpsCallable<{ name: string; botIds?: string[] }, { id: string }>(functions, "createRoom");
-  const { data } = await call({ name, ...(botIds ? { botIds } : {}) });
+  const { data } = await call({ name: prepared.name, ...(botIds ? { botIds } : {}) });
   return data.id;
 }
 

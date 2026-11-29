@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { HUMAN } from "../data/agents";
 import { agentStatus, restOf } from "../data/presence";
 import type { Agent, RoomState } from "../types";
+import { prepareRoomCreation } from "../data/roomName";
 import type { RoomInfo } from "../data/rooms";
 import { prepareRename } from "./renameRoomLogic";
 import { WakeButton } from "./WakeButton";
@@ -66,9 +67,14 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
 
   const create = async () => {
     if (!onCreateRoom) return;
+    const prepared = prepareRoomCreation(newName, rooms.map((r) => r.name));
+    if (!prepared.ok) {
+      setError(prepared.error);
+      return;
+    }
     setError("");
     try {
-      await onCreateRoom(newName);
+      await onCreateRoom(prepared.name);
       setNewName("");
       setAdding(false);
     } catch (e) {
@@ -131,7 +137,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
               }}
             >
               <input autoFocus placeholder="Nom du salon" value={newName} maxLength={60} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
-              {error && <span className="room-new__error">{error}</span>}
+              {error && <span className="room-new__error" role="alert">{error}</span>}
             </form>
           ) : (
             <a className="channel channel--add" role="button" tabIndex={0} onClick={() => setAdding(true)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setAdding(true))}>
