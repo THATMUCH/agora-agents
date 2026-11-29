@@ -281,7 +281,7 @@ export async function startServer(options: ServerOptions) {
   const server = createServer((req, res) => {
     handle(req, res).catch((e: Error & { status?: number; code?: string }) => {
       if (res.headersSent) return res.end();
-      if (e instanceof HttpsError) return json(res, e.code === "unauthenticated" ? 401 : e.code === "invalid-argument" ? 400 : 500, { error: { code: e.code, message: e.message } });
+      if (e instanceof HttpsError) return json(res, e.code === "unauthenticated" ? 401 : e.code === "invalid-argument" ? 400 : e.code === "resource-exhausted" ? 429 : 500, { error: { code: e.code, message: e.message } });
       if (e instanceof Forbidden) return json(res, 403, { error: { code: "permission-denied", message: e.message } });
       if (e.status) return json(res, e.status, { error: { code: "invalid-argument", message: e.message } });
       console.error("Erreur du salon", e);
