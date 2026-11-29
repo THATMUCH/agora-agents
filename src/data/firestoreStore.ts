@@ -7,6 +7,7 @@ import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
 import { cleanSkill, type SkillInput } from "./skills";
+import { messagesForCommit } from "./messageReconciliation";
 import type { RoomStore } from "./store";
 
 
@@ -161,7 +162,8 @@ export class FirestoreRoomStore implements RoomStore {
   getSnapshot = () => this.state;
 
   private commit(patch: Partial<RoomState>) {
-    this.state = { ...this.state, ...patch };
+    const messages = patch.messages ? messagesForCommit(this.state.messages, patch.messages) : undefined;
+    this.state = messages ? { ...this.state, ...patch, messages } : { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
   }
 

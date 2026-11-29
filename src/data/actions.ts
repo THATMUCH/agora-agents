@@ -1,11 +1,14 @@
 import { AGENT_NAME } from "../config";
 import { HUMAN } from "./agents";
+import { takeAddressedBotIds } from "./agentMentions";
 import type { RoomStore } from "./store";
 
 /** Admin écrit dans le salon. Maestro (côté serveur) réagit à ce message : le navigateur ne pilote plus rien. */
 export function sendHumanMessage(store: RoomStore, text: string) {
+  const targets = takeAddressedBotIds();
   const clean = text.trim();
-  if (clean) store.postMessage({ authorId: "human", kind: "text", text: clean });
+  if (!clean) return;
+  store.postMessage({ authorId: "human", kind: "text", text: clean, ...(targets ? { targets } : {}) });
 }
 
 /**
