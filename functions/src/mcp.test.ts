@@ -112,7 +112,7 @@ test("les outils sont exposés", async () => {
   const { gateway } = fakeRoom(null);
   const c = await connect("atlas", gateway);
   const names = (await c.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["next_turn", "post", "read_room", "set_rest", "set_status", "write_memory"]);
+  assert.deepEqual(names, ["ask_human", "cancel_my_requests", "next_turn", "pending_items", "post", "read_room", "request_approval", "set_rest", "set_status", "write_memory"]);
 });
 
 test("next_turn : rend la main au bon bot avec le fil", async () => {

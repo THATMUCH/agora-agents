@@ -5,6 +5,7 @@ import { cleanBotFactKind } from "./memoryKinds.js";
 import { isContextEmpty, roleOf, type RoomContext } from "./roomContext.js";
 import { CHIP_KINDS, checkOutgoing, cleanChips, cleanDetail, containsSecret, type Chip } from "./guards.js";
 import { cleanRestRequest, formatRestLabel, type RestState } from "./rest.js";
+import { registerPendingTools, type PendingToolContext } from "./pending/tools.js";
 
 export interface TurnInfo {
   state: string;
@@ -54,6 +55,8 @@ export interface McpDeps {
   gateway: RoomGateway;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Shared pending queue. Omitted only in tests that never ask the human. */
+  pending?: PendingToolContext["pending"];
 }
 
 const POLL_MS = 1500;
@@ -73,7 +76,7 @@ const reply = (obj: unknown, isError = false) => ({
 });
 
 /** Un serveur MCP par requête (mode sans état) ; l'identité du bot vient du jeton, jamais des arguments. */
-export function buildMcpServer(bot: { id: string; name: string }, deps: McpDeps): McpServer {
+export function buildMcpServer(bot: { id: string; name: string; ownerUid?: string }, deps: McpDeps): McpServer {
   const agentId = bot.id;
   const { gateway } = deps;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -127,6 +130,7 @@ export function buildMcpServer(bot: { id: string; name: string }, deps: McpDeps)
             your_turn: true,
             you: me,
             room: turn.roomName ?? null,
+            room_id: turn.roomId ?? null,
             // Fiche du salon : objectif, règles, rôle de chaque bot DANS CE salon ; plus les règles durables de la mémoire.
             context: ctx && !isContextEmpty(ctx) ? contextForBots(ctx, await gateway.botNames()) : null,
             role: roleOf(ctx, agentId),
@@ -249,6 +253,8 @@ export function buildMcpServer(bot: { id: string; name: string }, deps: McpDeps)
       return reply({ ok: true });
     },
   );
+
+  registerPendingTools(server, { bot, pending: deps.pending, now, sleep });
 
   return server;
 }

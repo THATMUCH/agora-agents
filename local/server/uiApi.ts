@@ -6,10 +6,11 @@ export const LOCAL_UID = "local";
 
 export class Forbidden extends Error {}
 
-const SUB = "(messages|memory|skills|tasks)";
+const READ_SUB = "(messages|memory|skills|tasks|approvals|questions)";
+const WRITE_SUB = "(messages|memory|skills|tasks)";
 const ROOM = /^rooms\/[^/]+$/;
-const ROOM_SUB_COL = new RegExp(`^rooms/[^/]+/${SUB}$`);
-const ROOM_SUB_DOC = new RegExp(`^rooms/[^/]+/${SUB}/[^/]+$`);
+const ROOM_SUB_COL = new RegExp(`^rooms/[^/]+/${READ_SUB}$`);
+const ROOM_SUB_DOC = new RegExp(`^rooms/[^/]+/${WRITE_SUB}/[^/]+$`);
 
 const deny = (path: string): never => {
   throw new Forbidden(`Accès refusé : ${path}`);
@@ -44,6 +45,15 @@ export async function writeForUi(db: DocDb, raw: { op?: unknown; path?: unknown;
   if (op !== "set" && op !== "update" && op !== "delete") deny(path);
   const data = (raw.data ?? {}) as Data;
   if (op !== "delete" && (typeof data !== "object" || Array.isArray(data))) deny(path);
+  if (path === `users/${LOCAL_UID}`) {
+    if (op !== "set" && op !== "update") deny(path);
+    const keys = Object.keys(data);
+    const rawIds: unknown = data.inboxReadIds;
+    const readIds = Array.isArray(rawIds) ? rawIds.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200) : [];
+    if (keys.some((key) => key !== "inboxReadIds") || !Array.isArray(rawIds) || readIds.length !== rawIds.length || readIds.length > 500) deny(path);
+    await db.write([{ type: "set", path, data: { inboxReadIds: readIds }, merge: true }]);
+    return;
+  }
   if (ROOM.test(path)) {
     if (op === "delete") deny(path);
     if (op === "set" && (data.ownerUid !== LOCAL_UID || db.read(path))) deny(path);

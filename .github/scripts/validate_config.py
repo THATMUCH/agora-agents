@@ -27,8 +27,20 @@ def triggers(data):
 
 def main():
     notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
-    if notice != "agora-agents, copyright 2026 Thomas Millet\n":
-        fail("NOTICE must be the single required copyright line plus a newline")
+    copyright_line = "agora-agents, copyright 2026 Thomas Millet\n"
+    zooid = "Portions derived from Zooid (https://github.com/zooid-ai/zooid), Copyright (c) 2026 Zooid contributors, MIT License"
+    if not notice.startswith(copyright_line):
+        fail("NOTICE must start with the required copyright line")
+    if notice.count(zooid) != 1:
+        fail("NOTICE must contain the Zooid attribution exactly once")
+    for bit in (
+        "Permission is hereby granted, free of charge",
+        "The above copyright notice and this permission notice shall be included",
+        'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND',
+    ):
+        if bit not in notice:
+            fail("NOTICE must include the full MIT license text for the Zooid attribution")
+            break
 
     for gone in (".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/idea.md"):
         if (ROOT / gone).exists():

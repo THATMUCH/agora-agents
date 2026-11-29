@@ -5,6 +5,9 @@ import { buildMcpServer } from "./mcpServer.js";
 import { authenticate, extractToken } from "./oauthCore.js";
 import { oauthStore } from "./oauthFirestore.js";
 import { publicOrigin } from "./oauthHttp.js";
+import { adminDb } from "./admin.js";
+import { PendingBoard } from "./pending/board.js";
+import { docStore, type DbLike } from "./pending/store.js";
 
 const jsonRpcError = (code: number, message: string) => ({ jsonrpc: "2.0", error: { code, message }, id: null });
 
@@ -41,7 +44,8 @@ export const mcp = onRequest(
       return;
     }
 
-    const server = buildMcpServer(bot, { gateway: firestoreGateway({ uid: bot.ownerUid, botId: bot.id }) });
+    const pending = new PendingBoard(docStore(adminDb() as unknown as DbLike));
+    const server = buildMcpServer(bot, { gateway: firestoreGateway({ uid: bot.ownerUid, botId: bot.id }), pending });
     // `jsonOnly` (version locale, bots passant par un tunnel) : réponse JSON simple plutôt qu'un flux d'événements.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: (req as { jsonOnly?: boolean }).jsonOnly === true });
     res.on("close", () => {
