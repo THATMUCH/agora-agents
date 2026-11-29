@@ -77,7 +77,6 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         agents={state.agents}
         turn={state.turn}
         presence={state.presence}
-        onConnect={() => setConnecting(true)}
         onManageBots={uid ? () => setManaging(true) : undefined}
         onOpenPlan={() => setPlanOpen(true)}
         onOpenRoutines={uid ? () => setRoutinesOpen(true) : undefined}

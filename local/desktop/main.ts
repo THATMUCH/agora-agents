@@ -89,11 +89,11 @@ function localWindow(page: string, preload: string, title: string, size: { width
 
 function showConnect() {
   if (connectWindow) return connectWindow.focus();
-  connectWindow = localWindow(CONNECT_PAGE, "preload-connect.cjs", "Brancher une IA", { width: 620, height: 760 });
+  connectWindow = localWindow(CONNECT_PAGE, "preload-connect.cjs", "Connecter une IA", { width: 620, height: 760 });
   connectWindow.on("closed", () => (connectWindow = null));
 }
 
-/** Les actions de la fenêtre « Brancher une IA », et elles seules. */
+/** Les actions de la fenêtre « Connecter une IA », et elles seules. */
 function connectAction(event: IpcMainInvokeEvent, action: string, ...args: unknown[]) {
   if (event.senderFrame?.url !== pathToFileURL(CONNECT_PAGE).href || !connect) throw new Error("Accès refusé.");
   const text = (i: number) => String(args[i] ?? "");
@@ -161,7 +161,7 @@ async function startLauncher() {
 function buildMenu() {
   const mac = process.platform === "darwin";
   const settingsItem: MenuItemConstructorOptions = { label: "Réglages de l'IA…", accelerator: "CmdOrCtrl+,", click: showSettings };
-  const connectItem: MenuItemConstructorOptions = { label: "Brancher une IA…", accelerator: "CmdOrCtrl+J", click: showConnect };
+  const connectItem: MenuItemConstructorOptions = { label: "Connecter une IA…", accelerator: "CmdOrCtrl+J", click: showConnect };
   const updateItem = updateMenuItem();
   const template: MenuItemConstructorOptions[] = [
     ...(mac ? [{ label: NAME, submenu: [{ role: "about" }, { type: "separator" }, connectItem, settingsItem, updateItem, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { type: "separator" }, { role: "quit" }] } as MenuItemConstructorOptions] : []),
@@ -194,7 +194,7 @@ async function start() {
   const port = Number(process.env.AGORA_PORT) || DEFAULT_PORT;
   try {
     server = await startServer({ dataDir: app.getPath("userData"), uiDir: join(__dirname, "ui"), port, secretBox: box, onAuthorizeRequest: showAuthorization,
-      // « @orchestrateur ajoute un agent » : les actions passent par le même chemin que la fenêtre « Brancher une IA ».
+      // « @orchestrateur ajoute un agent » : les actions passent par le même chemin que la fenêtre « Connecter une IA ».
       guide: {
         installed: (ai) => connect!.installed(ai),
         startClaude: (name) => connect!.startFromGuide(name),

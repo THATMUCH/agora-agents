@@ -10,7 +10,7 @@ local file. The server never sends commands.
    node salon-launcher.mjs --init
    ```
 
-2. In the app, **Brancher un bot** → *Lanceur* → generate the launcher token (shown once).
+2. In the app, **Connect a bot** → *Wake helper* → generate the launcher token (shown once).
 3. Edit `~/.salon-launcher.json`: your instance address, the token, and for each bot id a working folder and the
    command that starts its session.
 4. Keep it running:

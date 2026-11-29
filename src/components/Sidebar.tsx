@@ -1,6 +1,7 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { HUMAN } from "../data/agents";
+import { connectUi } from "../data/connectUi";
 import { currentLanguage, demoAccountLabel, runtimeMode } from "../data/runtimeMode";
 import { userErrorMessage } from "../data/userError";
 import { agentStatus, restOf } from "../data/presence";
@@ -44,7 +45,6 @@ interface SidebarProps {
   agents: Agent[];
   turn: RoomState["turn"];
   presence: RoomState["presence"];
-  onConnect: () => void;
   /** Choisir les bots de ce salon (indisponible hors Firestore) */
   onManageBots?: () => void;
   /** Ouvrir le plan du projet (nombre de tâches affiché) */
@@ -57,7 +57,7 @@ interface SidebarProps {
   onSignOut?: () => void;
 }
 
-export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateRoom, onRenameRoom, agents, turn, presence, onConnect, onManageBots, onOpenPlan, onOpenRoutines, taskCount, onSelectBot, onSignOut }: SidebarProps) {
+export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateRoom, onRenameRoom, agents, turn, presence, onManageBots, onOpenPlan, onOpenRoutines, taskCount, onSelectBot, onSignOut }: SidebarProps) {
   const now = useNow(5_000);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
@@ -67,6 +67,7 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
   const [renameError, setRenameError] = useState("");
   const currentRoom = rooms.find((r) => r.id === currentRoomId);
   const demoLabel = demoAccountLabel(runtimeMode(), currentLanguage());
+  const ui = connectUi();
 
   const create = async () => {
     if (!onCreateRoom) return;
@@ -227,12 +228,9 @@ export function Sidebar({ account, rooms, currentRoomId, onSelectRoom, onCreateR
       )}
       {onManageBots && (
         <button className="connect-btn" onClick={onManageBots}>
-          Participants du salon
+          {ui.roomParticipants}
         </button>
       )}
-      <button className="connect-btn" onClick={onConnect}>
-        + Brancher un bot
-      </button>
 
       {onSignOut && (
         <button className="connect-btn" onClick={onSignOut}>

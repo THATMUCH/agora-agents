@@ -2,6 +2,7 @@ import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { evaluateTest, testMessage } from "../data/botTest";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
+import { connectUi } from "../data/connectUi";
 import { inRoom } from "../data/membership";
 import { activityOf, agentStatus, restLabel, restOf } from "../data/presence";
 import type { Agent, MemoryFact, Message, RoomState, Skill } from "../types";
@@ -153,7 +154,7 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           )}
           <div>
             <dt>Salon #{roomName}</dt>
-            <dd>{roomBotIds === null ? "Salon sans liste : il y est accueilli comme tous les bots du compte" : member ? "Participant de ce salon" : "Non invité dans ce salon (voir « Participants du salon »)"}</dd>
+            <dd>{roomBotIds === null ? "Salon sans liste : il y est accueilli comme tous les bots du compte" : member ? "Participant de ce salon" : `Non invité dans ce salon (voir « ${connectUi().roomParticipants} »)`}</dd>
           </div>
           <div>
             <dt>Messages dans ce salon</dt>
