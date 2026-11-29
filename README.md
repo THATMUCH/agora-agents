@@ -48,7 +48,8 @@ npm run dev
 ```
 
 Open the address printed by Vite (usually http://localhost:5173). This is **demo mode**: sample data kept in
-memory, nothing saved, no AI called.
+memory (English or French, matching the interface language), nothing saved, no AI called. Sending a message
+gets a clearly labelled simulated reply from the demo orchestrator.
 
 ## Run it on your computer (no Firebase)
 

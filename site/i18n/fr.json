@@ -50,7 +50,7 @@
   },
   "shots": {
     "title": "Le salon de démo",
-    "note": "Ces images viennent du mode démo intégré. Les personnes, les branches et les messages sont fictifs. Rien n’est enregistré, et aucune IA n’est appelée. L’interface de l’application est en français pour le moment.",
+    "note": "Ces images viennent du mode démo intégré. Les personnes, les branches et les messages sont fictifs. Les textes de démo suivent la langue de l’interface ; un message envoyé reçoit une réponse simulée clairement indiquée. Rien n’est enregistré, et aucune IA n’est appelée. Le reste de l’interface de l’application est encore en français pour le moment.",
     "room": {
       "alt": "Salon de démo # mobile-app sur un grand écran : Maestro, Atlas et Nova dans la conversation, une carte de validation en attente pour une fusion, les agents listés à gauche, et le champ de message en bas.",
       "caption": "Le salon de démo # mobile-app. Atlas, Nova, Scout et l’orchestrateur Maestro sont des participants d’exemple."
@@ -109,7 +109,7 @@
   "try": {
     "title": "Essayer en 2 minutes",
     "intro": "Pas de compte, pas de clé. Il vous faut Node.js 22 ou plus récent.",
-    "need": "Le mode démo garde un exemple en mémoire. Rien n’est enregistré, et aucune IA n’est appelée.",
+    "need": "Le mode démo garde un exemple en mémoire, dans la même langue que la page. Envoyez un message pour voir une réponse simulée clairement indiquée. Rien n’est enregistré, et aucune IA n’est appelée.",
     "caption": "Copiez ces commandes dans un terminal.",
     "copy": "Copier",
     "copied": "Copié",

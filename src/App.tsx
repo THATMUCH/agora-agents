@@ -17,16 +17,14 @@ import { Sidebar } from "./components/Sidebar";
 import { auth } from "./firebase";
 import { interruptRoom, resolveProposal, sendHumanMessage } from "./data/actions";
 import { removeBot, renameBot, setBotRest } from "./data/botsApi";
+import { demoRooms, demoStore, sendDemoHumanMessage } from "./data/demo";
 import { FirestoreRoomStore } from "./data/firestoreStore";
 import { createRoom, renameRoom, useRooms, type RoomInfo } from "./data/rooms";
 import { isRoomId, rememberRoom, restoreSelectedRoom, ROOM_STORAGE_KEY } from "./data/selectedRoom";
-import { demoRooms, demoStore } from "./data/demo";
 import { currentLanguage, demoBanner, runtimeMode } from "./data/runtimeMode";
 import { useRoom, type RoomStore } from "./data/store";
 
 const USE_FIRESTORE = import.meta.env.VITE_USE_FIRESTORE === "true";
-
-const LOCAL_ROOMS: RoomInfo[] = demoRooms;
 
 /** Onglet ouvert au chargement : `?tab=contexte|skills|memoire` (pratique pour partager un lien vers un écran). */
 const initialTab = (): RoomTab => {
@@ -35,7 +33,7 @@ const initialTab = (): RoomTab => {
 };
 
 /** Un salon : store propre (on repart de zéro à chaque changement de salon). */
-function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut, banner = null }: {
+function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut, banner = null, language }: {
   uid: string | null;
   rooms: RoomInfo[];
   room: RoomInfo;
@@ -46,10 +44,14 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   onSignOut?: () => void;
   /** Demo sentence, or null. No control dismisses it. */
   banner?: string | null;
+  /** Interface language for the in-memory demo seed and simulated reply. */
+  language?: string;
 }) {
   // Un store par salon. L'orchestrateur ne tourne pas ici : il est côté serveur et réagit aux messages du salon.
-  const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore()), [uid, room.id]);
+  // En mode démo (pas d'uid), le navigateur simule une réponse de Maestro — pas d'appel réseau.
+  const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore(Date.now(), language)), [uid, room.id, language]);
   const state = useRoom(store);
+  const postHuman = (text: string) => (uid ? sendHumanMessage(store, text) : sendDemoHumanMessage(store, text, language));
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
@@ -86,7 +88,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
       <div className="room-main">
         <RoomHeader room={room} botCount={state.agents.filter((a) => a.id !== "orchestrator").length} tab={tab} onTab={setTab} onConnect={() => setConnecting(true)} />
         <div className="room-tabpanel" role="tabpanel" id={`room-panel-${tab}`} aria-labelledby={`room-tab-${tab}`}>
-          {tab === "conversation" && <Chat room={state} roomName={room.name} onSend={(t) => sendHumanMessage(store, t)} onInterrupt={() => interruptRoom(store)} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
+          {tab === "conversation" && <Chat room={state} roomName={room.name} onSend={postHuman} onInterrupt={() => interruptRoom(store)} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
           {tab === "contexte" && <RoomContextView room={state} onSave={(input) => store.setRoomContext(input)} onSaveNote={(text, version) => store.saveSharedNote(text, version)} />}
           {(tab === "skills" || tab === "memoire") && (
             <SidePanel
@@ -124,7 +126,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         />
       )}
       {managing && <RoomMembers roomName={room.name} accountBots={state.accountBots} roomBotIds={state.roomBotIds} presence={state.presence} onChange={(ids) => store.setRoomBots(ids)} onClose={() => setManaging(false)} />}
-      {connecting && <ConnectBot agents={state.agents} presence={state.presence} messages={state.messages} roomName={room.name} onTest={(text) => sendHumanMessage(store, text)} onClose={() => setConnecting(false)} />}
+      {connecting && <ConnectBot agents={state.agents} presence={state.presence} messages={state.messages} roomName={room.name} onTest={postHuman} onClose={() => setConnecting(false)} />}
       {profileBot && (
         <BotProfile
           bot={profileBot}
@@ -135,7 +137,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
           skills={state.skills}
           roomName={room.name}
           roomBotIds={state.roomBotIds}
-          onTest={(text) => sendHumanMessage(store, text)}
+          onTest={postHuman}
           onRename={(botId, name, subtitle) => renameBot(botId, name, subtitle)}
           onRemove={(botId) => removeBot(botId)}
           onRest={(botId, until, reason) => setBotRest(botId, until, reason)}
@@ -202,8 +204,10 @@ function Workspace({ user }: { user: User }) {
 
 export default function App() {
   if (!USE_FIRESTORE) {
-    const banner = demoBanner(runtimeMode(), currentLanguage());
-    return <Salon uid={null} rooms={LOCAL_ROOMS} room={LOCAL_ROOMS[0]} onSelectRoom={() => {}} account={banner ?? "Mode démo"} banner={banner} />;
+    const language = currentLanguage();
+    const rooms = demoRooms(language);
+    const banner = demoBanner(runtimeMode(), language);
+    return <Salon uid={null} rooms={rooms} room={rooms[0]} onSelectRoom={() => {}} account={banner ?? "Mode démo"} banner={banner} language={language} />;
   }
   return <Gate />;
 }
