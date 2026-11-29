@@ -211,6 +211,7 @@ button, input { font: inherit; }
 .context-role-edit input { flex: 1; min-width: 0; }
 .context-form__errors { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: #b42318; }
 .context-form__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.context-card > .context-head { justify-content: space-between; }
 .shared-note { font-size: 14.5px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .shared-log { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .shared-log li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; line-height: 20px; }
