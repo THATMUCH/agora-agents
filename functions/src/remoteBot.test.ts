@@ -66,6 +66,8 @@ const gateway: RoomGateway = {
   async touch() {},
   async getRest() { return null; },
   async setRest() {},
+  async readShared() { return null; },
+  async mutateShared(_room, change) { return change({ note: "", noteVersion: 0, noteUpdatedAt: 0, noteUpdatedBy: "", active: [], log: [], logVersion: 0 }); },
 };
 
 test("bot distant : code copié + vérificateur PKCE → jeton longue durée → initialize + tools/list", async () => {
@@ -128,7 +130,7 @@ test("bot distant : code copié + vérificateur PKCE → jeton longue durée →
   assert.ok(client.getServerVersion()?.name, "initialize doit renvoyer l'identité du serveur MCP");
 
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["ask_human", "cancel_my_requests", "next_turn", "pending_items", "post", "read_room", "request_approval", "set_rest", "set_status", "write_memory"]);
+  assert.deepEqual(names, ["ask_human", "cancel_my_requests", "next_turn", "pending_items", "post", "read_room", "read_shared", "request_approval", "set_rest", "set_status", "work_done", "work_note", "work_start", "write_memory", "write_shared"]);
 
   const room = (await client.callTool({ name: "read_room", arguments: {} })) as { content: { text: string }[]; isError?: boolean };
   assert.equal(room.isError ?? false, false);

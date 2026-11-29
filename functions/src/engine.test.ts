@@ -8,7 +8,7 @@ const NOW = 10_000_000;
 
 /** Salon en mémoire : mêmes garanties que la transaction Firestore (mise à jour conditionnelle du tour). */
 function fakePort(bots: BotInfo[]) {
-  const state = { context: null as RoomContext | null, rules: [] as string[], turn: { ...IDLE_TURN } as Turn, tasks: [] as PlanTask[], msgs: [] as Msg[], facts: [] as { text: string; source: string }[], bots, seq: 0 };
+  const state = { context: null as RoomContext | null, sharedNote: "", rules: [] as string[], turn: { ...IDLE_TURN } as Turn, tasks: [] as PlanTask[], msgs: [] as Msg[], facts: [] as { text: string; source: string }[], bots, seq: 0 };
   const add = (authorId: string, text: string, kind = "text"): Msg => {
     const m: Msg = { id: `m${++state.seq}`, authorId, kind, text, ts: NOW + state.seq };
     state.msgs.push(m);
@@ -39,6 +39,9 @@ function fakePort(bots: BotInfo[]) {
     },
     async context() {
       return state.context;
+    },
+    async sharedNote() {
+      return state.sharedNote;
     },
     async rules() {
       return state.rules;
@@ -568,6 +571,19 @@ test("lot 1 : Maestro reçoit le contexte du salon (rôles par nom de bot) et le
     assert.match(c.context, /- Atlas : Patron du salon/);
     assert.deepEqual(c.rules, ["ACME s'écrit toujours en capitales"]);
   }
+});
+
+test("la note partagée est jointe à la fiche, et une note vide ne la change pas", async () => {
+  const t = setup(two(), [{ next: "atlas" }, { next: null }]);
+  t.state.context = { objective: "Livrer", rules: [], roles: {}, updatedAt: 1, updatedBy: "human" };
+  t.state.sharedNote = "Ne pas fusionner sans accord.";
+  await t.converse("avance");
+  assert.match(t.calls[0].context, /Objectif : Livrer/);
+  assert.match(t.calls[0].context, /Note partagée :\nNe pas fusionner sans accord\./);
+  const plain = setup(two(), [{ next: "atlas" }, { next: null }]);
+  plain.state.context = { objective: "Livrer", rules: [], roles: {}, updatedAt: 1, updatedBy: "human" };
+  await plain.converse("avance");
+  assert.doesNotMatch(plain.calls[0].context, /Note partagée/);
 });
 
 test("lot 1 : la synthèse de Maestro est déposée en mémoire avec le type « état »", async () => {

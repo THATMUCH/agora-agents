@@ -21,7 +21,9 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 60
         // Description et étiquette du salon : facultatives, bornées (comme dans src/data/roomMeta.ts).
         && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 120))
-        && (!('tag' in request.resource.data) || (request.resource.data.tag is string && request.resource.data.tag.size() <= 20));
+        && (!('tag' in request.resource.data) || (request.resource.data.tag is string && request.resource.data.tag.size() <= 20))
+        // La note partagée ne s'écrit que par le serveur (transaction avec version).
+        && resource.data.get('shared', null) == request.resource.data.get('shared', null);
 
       // messages, mémoire… : réservés au propriétaire du salon.
       // approvals et questions sont lisibles, mais seul le serveur les écrit :

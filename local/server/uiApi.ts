@@ -58,8 +58,8 @@ export async function writeForUi(db: DocDb, raw: { op?: unknown; path?: unknown;
   }
   if (ROOM.test(path)) {
     if (op === "delete") deny(path);
-    if (op === "set" && (data.ownerUid !== LOCAL_UID || db.read(path))) deny(path);
-    if (op === "update" && Object.keys(data).some((k) => k.split(".")[0] === "ownerUid")) deny(path);
+    if (op === "set" && (data.ownerUid !== LOCAL_UID || "shared" in data || db.read(path))) deny(path);
+    if (op === "update" && Object.keys(data).some((k) => { const head = k.split(".")[0]; return head === "ownerUid" || head === "shared"; })) deny(path);
   } else if (!ROOM_SUB_DOC.test(path) || !db.read(path.split("/").slice(0, 2).join("/"))) deny(path);
   // A new room is an admission. Updates of a room that already exists are not.
   if (ROOM.test(path) && op === "set" && !db.read(path)) await assertCanAdmit("room", LOCAL_UID, Date.now(), db as unknown as CounterDb);

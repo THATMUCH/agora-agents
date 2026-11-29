@@ -27,6 +27,15 @@ export function demoStore(now = Date.now()): MemoryRoomStore {
       updatedAt: now - 50 * min,
       updatedBy: "human",
     },
+    shared: {
+      note: "Ship sign-in first. Do not merge without a human approval.",
+      noteVersion: 1,
+      noteUpdatedAt: now - 40 * min,
+      noteUpdatedBy: "human",
+      logVersion: 1,
+      active: [{ id: "w1", title: "Sign-in screen", by: "nova", at: now - 3 * min }],
+      log: [{ id: "l1", op: "start", by: "nova", text: "Sign-in screen", at: now - 3 * min, workId: "w1" }],
+    },
     messages: [
       { id: "m1", authorId: "human", kind: "text", text: "Let's add sign-in with email. Who does what?", ts: now - 14 * min },
       { id: "m2", authorId: "orchestrator", kind: "text", text: "Atlas, create the branch for the sign-in API and add its tests. Nova will build the screen next, then Scout checks both.", ts: now - 13 * min },

@@ -1,6 +1,7 @@
 import { adminDb } from "./admin.js";
 import { inRoom } from "./membership.js";
 import { contextFromData } from "./roomContext.js";
+import { boardFromData } from "./sharedBoard.js";
 import { TASK_STATUSES, type PlanOps, type PlanTask, type TaskStatus } from "./plan.js";
 import { IDLE_TURN, type BotInfo, type Msg, type RoomPort, type Turn } from "./engine.js";
 
@@ -70,6 +71,10 @@ export function roomPort(roomId: string, uid: string): RoomPort {
     async context() {
       const raw = (await ref.get()).data()?.context;
       return raw ? contextFromData(raw) : null;
+    },
+
+    async sharedNote() {
+      return boardFromData((await ref.get()).data()?.shared).note;
     },
 
     async rules() {

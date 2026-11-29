@@ -157,4 +157,16 @@ describe("lot 1 : types de faits et contexte du salon", () => {
     expect([c.objective, c.rules, c.roles, c.updatedBy]).toEqual(["Livrer le design v2.", ["Tests verts"], { atlas: "Patron du salon" }, "human"]);
     expect(c.updatedAt).toBeGreaterThan(0);
   });
+
+  it("note partagée : version périmée ou secret, rien n'est écrit", async () => {
+    const store = fresh();
+    const saved = await store.saveSharedNote("But du salon", 0);
+    expect(saved).toEqual({ ok: true, version: 1, note: "But du salon" });
+    const stale = await store.saveSharedNote("Autre", 0);
+    expect(stale.ok).toBe(false);
+    expect(store.getSnapshot().shared.note).toBe("But du salon");
+    const secret = await store.saveSharedNote("AIzaSyFAKEfakeFAKEfakeFAKEfakeFAKE12345", 1);
+    expect(secret.ok).toBe(false);
+    expect(store.getSnapshot().shared.noteVersion).toBe(1);
+  });
 });
