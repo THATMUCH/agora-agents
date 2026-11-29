@@ -84,7 +84,7 @@ function Rail({ room, now, busy, onResolve, onOpenMemory, onSelectBot }: {
   busy: boolean;
   onResolve: Resolve;
   onOpenMemory?: () => void;
-  onSelectBot?: (id: string) => void; hasOlderMessages?: boolean; onLoadOlder?: () => Promise<void>;
+  onSelectBot?: (id: string) => void;
 }) {
   const pending = pendingProposals(room.messages);
   const fact = latestFact(room.memory);
