@@ -9,3 +9,5 @@ export { Sessions, claudeKind, readableError, SERVER as SESSION_SERVER } from ".
 export { startTunnel, findProgram } from "./tunnel.js";
 export { Guide, asksForAgent, parseAi } from "./guide.js";
 export { applySharedChange, emptyBoard, writeNote } from "../../functions/src/sharedBoard.js";
+export { Terminal, TERMINAL_LIMITS } from "./terminal.js";
+export { checkCommand, commandEnv, folderWithin, outputForBot } from "./terminalRules.js";
