@@ -1,14 +1,14 @@
 import { signOut, type User } from "firebase/auth";
-import { useMemo, useState } from "react";
+import { ComponentProps, lazy, Suspense, useMemo, useState } from "react";
 import { useSession } from "./auth";
 import { Authorize } from "./components/Authorize";
-import { BotProfile } from "./components/BotProfile";
+const BotProfileLazy = lazy(() => import("./components/BotProfile").then((m) => ({ default: m.BotProfile }))); function BotProfile(props: ComponentProps<typeof BotProfileLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><BotProfileLazy {...props} /></Suspense>); }
 import { Chat } from "./components/Chat";
 import { ConnectBot } from "./components/ConnectBot";
-import { PlanBoard } from "./components/PlanBoard";
+const PlanBoardLazy = lazy(() => import("./components/PlanBoard").then((m) => ({ default: m.PlanBoard }))); function PlanBoard(props: ComponentProps<typeof PlanBoardLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><PlanBoardLazy {...props} /></Suspense>); }
 import { RoomMembers } from "./components/RoomMembers";
 import { Denied, Login } from "./components/Login";
-import { HUMAN_SOURCE, SidePanel } from "./components/SidePanel";
+import { HUMAN } from "./data/agents"; const SidePanelLazy = lazy(() => import("./components/SidePanel").then((m) => ({ default: m.SidePanel }))); function SidePanel(props: ComponentProps<typeof SidePanelLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><SidePanelLazy {...props} /></Suspense>); }
 import { RoomContextView } from "./components/RoomContextView";
 import { RoomHeader } from "./components/RoomHeader";
 import type { RoomTab } from "./components/roomTabsLogic";
@@ -81,7 +81,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
               room={state}
               roomName={room.name}
               view={tab === "skills" ? "skills" : "memory"}
-              onAdd={(text) => store.addFact({ text, source: HUMAN_SOURCE })}
+              onAdd={(text) => store.addFact({ text, source: HUMAN.name })}
               onUpdate={(id, text) => store.updateFact(id, text)}
               onRemove={(id) => store.removeFact(id)}
               onAddSkill={(input) => store.addSkill(input)}
