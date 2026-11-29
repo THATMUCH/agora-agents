@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Commandes des bots</title>
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; }
+      body { font: 14px/1.45 -apple-system, system-ui, sans-serif; margin: 0; padding: 16px; border-left: 1px solid #8886; min-height: 100vh; background: Canvas; color: CanvasText; }
+      header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      h1 { font-size: 17px; margin: 0; }
+      h2 { font-size: 13px; margin: 20px 0 8px; opacity: 0.7; }
+      p { margin: 4px 0 10px; }
+      .soft { opacity: 0.72; font-size: 13px; }
+      .warn { border-left: 3px solid #c77700; padding-left: 10px; font-size: 13px; }
+      button { font: inherit; padding: 7px 13px; border-radius: 8px; border: 1px solid #8886; cursor: pointer; }
+      button.primary { background: #1f5fd1; border-color: #1f5fd1; color: #fff; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+      article, .bot { border: 1px solid #8884; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+      article.pending { border: 2px solid #1f5fd1; }
+      .bot { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+      .bot div { min-width: 0; }
+      .bot .folder, .cwd { font-size: 12px; opacity: 0.72; overflow-wrap: anywhere; }
+      /* Texte exact, de gauche à droite et en entier : rien ne se réordonne ni ne sort du cadre. */
+      code, pre { display: block; direction: ltr; unicode-bidi: bidi-override; text-align: left; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: break-spaces; word-break: break-all; background: #8881; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+      pre { max-height: 260px; overflow: auto; }
+      .mark { font-weight: 700; color: #7054c7; }
+      ul { margin: 6px 0; padding-left: 18px; color: #b42318; font-size: 13px; font-weight: 600; }
+      .state { font-weight: 600; margin: 0; }
+      #message { min-height: 1.45em; font-weight: 600; color: #b42318; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Commandes des bots</h1>
+      <button type="button" id="hide">Fermer</button>
+    </header>
+    <p class="warn">Une commande exécutée a tous tes droits sur cet ordinateur. Lis-la en entier avant de cliquer.</p>
+    <div id="message" role="alert"></div>
+    <section id="commands" aria-label="Commandes proposées"></section>
+    <p id="empty" class="soft">Aucune commande pour le moment.</p>
+    <h2>Quels bots peuvent proposer des commandes ?</h2>
+    <section id="bots"></section>
+    <p class="soft">Tout est oublié quand tu quittes l'application : il faudra réautoriser tes bots.</p>
+    <script src="terminal.js"></script>
+  </body>
+</html>

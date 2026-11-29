@@ -62,6 +62,11 @@ export class Agents {
     return (await this.store.listBots(LOCAL_UID)).filter(isRemote).map((b) => ({ botId: b.id, name: b.name, role: b.subtitle }));
   }
 
+  /** Les bots de cet ordinateur : les seuls qui peuvent proposer des commandes. */
+  async localBots(): Promise<{ id: string; name: string }[]> {
+    return (await this.store.listBots(LOCAL_UID)).filter((b) => !isRemote(b)).map((b) => ({ id: b.id, name: b.name }));
+  }
+
   async isRemote(botId: string): Promise<boolean> {
     const bot = await this.store.getBot(botId);
     return !!bot && isRemote(bot);

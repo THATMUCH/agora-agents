@@ -11,3 +11,4 @@ export { Guide, asksForAgent, parseAi } from "./guide.js";
 export { applySharedChange, emptyBoard, writeNote } from "../../functions/src/sharedBoard.js";
 export { Terminal, TERMINAL_LIMITS } from "./terminal.js";
 export { checkCommand, commandEnv, folderWithin, outputForBot } from "./terminalRules.js";
+export { ARM_MS, isFromPanel, PanelController } from "./panelLogic.js";
