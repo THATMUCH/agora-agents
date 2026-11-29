@@ -176,9 +176,20 @@
   "download": {
     "title": "Application de bureau",
     "kicker": "Bientôt",
-    "body": "Une application de bureau installable, construite avec Electron, est sur la feuille de route. Elle n’est pas prête à télécharger. L’idée : une icône qui lance l’application sur votre ordinateur, une fois qu’un mode local existera sans Firebase. Il n’y a pas d’installateur, pas de fichier à récupérer, et pas de liste de diffusion.\n\nSuivez l’issue si vous voulez en entendre parler sur GitHub. Suivre le dépôt revient au même, sans donner votre e-mail à ce site.",
+    "kickerReady": "Dernière version",
+    "body": "Une application de bureau installable, construite avec Electron, tourne sur votre ordinateur et n’a pas besoin de Firebase. Un fichier à télécharger apparaîtra ici quand une version sera publiée. Il n’y a pas de liste de diffusion.\n\nEn attendant, la page des versions est l’endroit où regarder. Suivez l’issue si vous voulez en entendre parler sur GitHub. Suivre le dépôt revient au même, sans donner votre e-mail à ce site.",
+    "bodyReady": "L’application de bureau tourne sur votre ordinateur et n’a pas besoin de Firebase. Ce bouton est le fichier pour votre système, celui de la dernière version publiée sur GitHub.",
     "watch": "Suivre le dépôt / suivre l’issue 20",
+    "releases": "Versions sur GitHub",
+    "forMac": "Télécharger pour macOS",
+    "forWindows": "Télécharger pour Windows",
+    "forLinux": "Télécharger pour Linux",
+    "mac": "macOS",
+    "windows": "Windows",
+    "linux": "Linux",
+    "all": "Téléchargements pour chaque système",
     "contribute": "Contribuer",
+    "unsigned": "L’application n’est pas encore signée. Votre système peut vous avertir avant de l’ouvrir.",
     "noemail": "Cette page ne demande pas votre adresse e-mail. Elle n’utilise ni traqueur ni cookie."
   },
   "footer": {

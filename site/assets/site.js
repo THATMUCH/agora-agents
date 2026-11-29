@@ -22,6 +22,8 @@
     return value;
   }
 
+  window.agoraI18n = { text: text, generation: 0 };
+
   function known(code) {
     for (var i = 0; i < languages.length; i++) {
       if (languages[i].code === code) return languages[i];
@@ -102,6 +104,8 @@
     var description = text("meta.description");
     var meta = document.querySelector('meta[name="description"]');
     if (meta && description) meta.setAttribute("content", description);
+    window.agoraI18n.generation += 1;
+    document.dispatchEvent(new Event("agora-i18n"));
   }
 
   function markCurrent(code) {

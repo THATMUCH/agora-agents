@@ -270,14 +270,17 @@ npm run dev</code></pre>
 
     <section id="download" class="section" aria-labelledby="download-title">
       <div class="wrap">
-        <div class="download">
-          <p class="pill" data-i18n="download.kicker">Coming soon</p>
+        <div class="download" data-download>
+          <p class="pill"><span data-i18n="download.kicker" data-download-kicker>Coming soon</span><span data-download-version></span></p>
           <h2 id="download-title" data-i18n="download.title">Desktop app</h2>
-          <p class="answer" data-i18n="download.body">An installable desktop app, built with Electron, is on the roadmap.</p>
+          <p class="answer" data-i18n="download.body" data-download-body>An installable desktop app, built with Electron, runs on your computer without Firebase. It is not published here yet.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/THATMUCH/agora-agents/issues/20" data-i18n="download.watch">Watch the repo / follow issue #20</a>
+            <a class="btn btn-primary" data-download-primary href="https://github.com/THATMUCH/agora-agents/releases" data-i18n="download.releases">GitHub Releases</a>
+            <a class="btn btn-ghost" href="https://github.com/THATMUCH/agora-agents/issues/20" data-i18n="download.watch">Watch the repo / follow issue #20</a>
             <a class="btn btn-ghost" href="https://github.com/THATMUCH/agora-agents/blob/main/CONTRIBUTING.md" data-i18n="download.contribute">Contribute</a>
           </div>
+          <ul class="download-platforms" data-download-platforms hidden></ul>
+          <p class="fine" data-download-unsigned hidden data-i18n="download.unsigned">The app is not signed yet. Your operating system may warn you before it opens.</p>
           <p class="fine" data-i18n="download.noemail">This page does not ask for your email. It does not use tracking or cookies.</p>
         </div>
       </div>
@@ -299,5 +302,6 @@ npm run dev</code></pre>
     </div>
   </footer>
   <script src="assets/site.js"></script>
+  <script type="module" src="assets/download-ui.js"></script>
 </body>
 </html>

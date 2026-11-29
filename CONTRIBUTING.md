@@ -52,6 +52,20 @@ To try the server side, use your own Firebase project ([docs/SETUP.md](docs/SETU
 
 Contributions are accepted under the [Apache License 2.0](LICENSE) (see section 5 of the license). The copyright line is in [NOTICE](NOTICE).
 
+## Releases (maintainers)
+
+The desktop app is published by pushing a tag `v*`, for example `v0.1.0`. That runs [`.github/workflows/desktop-release.yml`](.github/workflows/desktop-release.yml), which builds unsigned archives on macOS (Apple silicon), Windows (x64), and Linux (x64) and attaches them to a GitHub Release. The notes are generated for that tag.
+
+1. Set `version` in `package.json` to the same number without the `v`, and merge that change to `main`.
+2. On the commit you want to ship: `git tag v0.1.0 && git push origin v0.1.0`.
+3. Leave the GitHub Release to the workflow. Do not create it by hand.
+4. A tag that contains a hyphen (`v0.1.0-rc.1`) is a prerelease. It is not offered as the latest download on the website.
+5. To check the build without publishing, run **Desktop release** from the Actions tab. It uploads artifacts only.
+
+Asset names, the packaging flags, and the planned auto-update are in [docs/LOCAL.md](docs/LOCAL.md#cut-a-release).
+
+Auto-update is not built. When it is, `electron-updater` will read these GitHub Releases (the GitHub provider for `THATMUCH/agora-agents`, plus `latest-mac.yml`, `latest.yml`, and `latest-linux.yml`). It should wait until the builds are signed, because macOS and Windows will not install an unsigned update quietly.
+
 ## Style
 
 - TypeScript, no `any` without a reason.

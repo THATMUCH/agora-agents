@@ -301,6 +301,17 @@ code { font-family: inherit; }
   text-transform: uppercase;
 }
 .fine { color: var(--muted); font-size: 0.92rem; }
+.pill [data-download-version] { text-transform: none; letter-spacing: 0; }
+.download-platforms[hidden] { display: none; }
+.download-platforms:not([hidden]) {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 16px 0 0;
+  padding: 0;
+}
+.download-platforms a { font-weight: 650; }
 
 .site-footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
 .footer-grid { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; }

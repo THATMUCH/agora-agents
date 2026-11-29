@@ -1,0 +1,98 @@
+name: Desktop release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin
+            arch: arm64
+          - os: windows-latest
+            platform: win32
+            arch: x64
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Install function dependencies
+        run: npm --prefix functions ci
+
+      - name: Build the local app
+        run: npm run local:build
+
+      - name: Package
+        run: node local/package.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }} --unsigned
+
+      - name: Archive
+        run: node local/archive-release.mjs
+        env:
+          AGORA_PLATFORM: ${{ matrix.platform }}
+          AGORA_ARCH: ${{ matrix.arch }}
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: local/dist/releases/Agora-Agents-${{ matrix.platform }}-${{ matrix.arch }}.*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Publishing a release needs contents: write. Downloading artifacts needs actions: read.
+      contents: write
+      actions: read
+    steps:
+      - name: Download archives
+        uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: desktop-artifacts
+          merge-multiple: true
+
+      - name: Publish
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          prerelease: ${{ contains(github.ref_name, '-') && 'true' || 'false' }}
+          files: |
+            desktop-artifacts/*.zip
+            desktop-artifacts/*.tar.gz
+          body: |
+            Unsigned desktop builds for macOS (Apple silicon), Windows (x64), and Linux (x64). Your operating system may warn you before the app opens.
