@@ -241,7 +241,7 @@ button, input { font: inherit; }
 .mention__name { font-weight: 500; }
 .mention__sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 
-/* ---- Connexion, autorisation d'un bot, panneau « Brancher un bot » ---- */
+/* ---- Connexion, autorisation d'un bot, panneau « Connecter un bot » ---- */
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #f4f4f7; }
 .gate__card { width: min(420px, 100%); background: #fff; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.08); }
 .gate__card h1 { margin: 0; font-size: 22px; }
@@ -335,7 +335,7 @@ button, input { font: inherit; }
 .facts li .fact__actions { opacity: 0.6; }
 .facts li:hover .fact__actions { opacity: 1; }
 
-/* ---- Brancher un bot : onglets, état des bots, reconnexion ---- */
+/* ---- Connecter un bot : onglets, état des bots, reconnexion ---- */
 .tabs { display: flex; gap: 6px; }
 .modal__card .tab { background: #e9e9ef; color: #1d1d24; }
 .modal__card .tab--active { background: #5c6bf2; color: #fff; }

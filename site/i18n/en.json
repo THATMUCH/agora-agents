@@ -50,7 +50,7 @@
   },
   "shots": {
     "title": "The demo room",
-    "note": "These pictures are the built-in demo. The people, branches, and messages are fictional. Nothing is saved, and no AI is called. The app’s own interface is in French for now.",
+    "note": "These pictures are the built-in demo. The people, branches, and messages are fictional. Demo texts follow the interface language; a sent message gets a labelled simulated reply. Nothing is saved, and no AI is called. The app’s own chrome is still French for now.",
     "room": {
       "alt": "Demo room # mobile-app on a wide screen: Maestro, Atlas, and Nova in the conversation, a pending approval card about merging a branch, agents listed on the left, and the message box at the bottom.",
       "caption": "The demo room # mobile-app. Atlas, Nova, Scout, and the orchestrator Maestro are sample participants."
@@ -109,7 +109,7 @@
   "try": {
     "title": "Try it in 2 minutes",
     "intro": "No account and no key. You need Node.js 22 or later.",
-    "need": "Demo mode keeps sample data in memory. Nothing is saved, and no AI is called.",
+    "need": "Demo mode keeps sample data in memory, in the same language as the page. Send a message to see a labelled simulated reply. Nothing is saved, and no AI is called.",
     "caption": "Copy these commands into a terminal.",
     "copy": "Copy",
     "copied": "Copied",

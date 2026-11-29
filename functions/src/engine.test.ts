@@ -554,7 +554,7 @@ test("@Maestro sans l'IA : elle le dit au lieu de rester muette ; sans réponse 
 });
 
 test("@Maestro dans un salon sans aucun bot : elle répond quand même (l'IA reçoit une liste d'agents vide)", async () => {
-  const t = setup([], [{ next: null, reply: "Aucun bot n'est branché : ouvre « Brancher un bot »." }]);
+  const t = setup([], [{ next: null, reply: "Aucun bot n'est connecté : ouvre « Connecter un bot »." }]);
   await t.converse("@Maestro qui est là ?");
   assert.equal(t.calls[0].agents.length, 0);
   assert.match(t.state.msgs.find((m) => m.authorId === "orchestrator" && m.kind === "text")!.text, /Aucun bot/);

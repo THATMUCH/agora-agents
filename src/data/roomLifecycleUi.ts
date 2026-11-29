@@ -1,4 +1,4 @@
-import { currentLanguage, type UiLanguage } from "./runtimeMode";
+import { languageOf, type UiLanguage } from "./uiLanguage";
 
 /** Sidebar copy for archive / restore / delete (EN next to FR, like other bilingual helpers). */
 export interface RoomLifecycleCopy {
@@ -54,12 +54,6 @@ const COPY: Record<UiLanguage, RoomLifecycleCopy> = {
     composerDisabled: "Ce salon est archivé. Restaure-le pour écrire à nouveau.",
   },
 };
-
-function languageOf(language?: string): UiLanguage {
-  if (language === undefined) return currentLanguage();
-  const base = language.trim().toLowerCase().split("-")[0];
-  return base === "en" || base === "fr" ? base : currentLanguage();
-}
 
 export function roomLifecycleUi(language?: string): RoomLifecycleCopy {
   return COPY[languageOf(language)];

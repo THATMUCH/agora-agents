@@ -1,6 +1,7 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { HUMAN } from "../data/agents";
+import { connectUi } from "../data/connectUi";
 import { currentLanguage, demoAccountLabel, runtimeMode } from "../data/runtimeMode";
 import { userErrorMessage } from "../data/userError";
 import { agentStatus, restOf } from "../data/presence";
@@ -51,7 +52,6 @@ interface SidebarProps {
   agents: Agent[];
   turn: RoomState["turn"];
   presence: RoomState["presence"];
-  onConnect: () => void;
   /** Choisir les bots de ce salon (indisponible hors Firestore) */
   onManageBots?: () => void;
   /** Ouvrir le plan du projet (nombre de tâches affiché) */
@@ -77,7 +77,6 @@ export function Sidebar({
   agents,
   turn,
   presence,
-  onConnect,
   onManageBots,
   onOpenPlan,
   onOpenRoutines,
@@ -100,6 +99,7 @@ export function Sidebar({
   const currentArchived = !!currentRoom?.archivedAt;
   const demoLabel = demoAccountLabel(runtimeMode(), currentLanguage());
   const copy = roomLifecycleUi(currentLanguage());
+  const ui = connectUi();
   const canManage = !!(onArchiveRoom || onUnarchiveRoom || onDeleteRoom);
   /** Last *active* room: archive/delete refused when no other non-archived room remains. */
   const onlyActive = active.length <= 1;
@@ -360,12 +360,9 @@ export function Sidebar({
       )}
       {onManageBots && (
         <button className="connect-btn" onClick={onManageBots}>
-          Participants du salon
+          {ui.roomParticipants}
         </button>
       )}
-      <button className="connect-btn" onClick={onConnect}>
-        + Brancher un bot
-      </button>
 
       {onSignOut && (
         <button className="connect-btn" onClick={onSignOut}>

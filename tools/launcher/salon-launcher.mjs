@@ -9,7 +9,7 @@
 // ~/.salon-launcher.json :
 // {
 //   "url": "https://<your-project>.web.app",
-//   "token": "sal_…",                       // généré dans le salon (« Brancher un bot » > Lanceur)
+//   "token": "sal_…",                       // generated in the room (« Connect a bot » > Wake helper)
 //   "bots": {
 //     "claude-code-salon": { "cwd": "/chemin/du/projet", "command": ["claude", "-p", "<message d'écoute>"] },
 //     "muse-code-salon":   { "cwd": "/chemin/du/projet", "command": ["muse", "-p", "<message d'écoute>"] }
