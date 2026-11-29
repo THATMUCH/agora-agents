@@ -1,6 +1,6 @@
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { assertCanAdmit } from "./admission/guard.js";
-import { cleanCreatedRoomName, cleanInvitedBots } from "./admission/roomDraft.js";
+import { cleanCreatedRoomName, cleanInvitedBots, DUPLICATE_ROOM_MESSAGE, roomNameTaken } from "./admission/roomDraft.js";
 import { adminDb } from "./admin.js";
 import { requireUser } from "./oauthHttp.js";
 
@@ -18,6 +18,12 @@ export const createRoomCall = onCall(callableOpts, async (request) => {
   if (!name) throw new HttpsError("invalid-argument", "Donne un nom au salon.");
   const bots = cleanInvitedBots(data.botIds);
   if (!bots.ok) throw new HttpsError("invalid-argument", "Liste de bots invalide.");
+  const existing = await adminDb().collection("rooms").where("ownerUid", "==", uid).get();
+  const names = existing.docs.map((doc) => {
+    const fields = doc.data() as { name?: unknown } | undefined;
+    return fields?.name;
+  });
+  if (roomNameTaken(name, names)) throw new HttpsError("already-exists", DUPLICATE_ROOM_MESSAGE);
   await assertCanAdmit("room", uid, Date.now());
   const ref = await adminDb().collection("rooms").add({
     ownerUid: uid,
