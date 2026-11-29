@@ -2,15 +2,17 @@
 
 Notable changes to Agora Agents. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - not released yet
+## [0.1.0] - 2026-11-29
 
-The first version. Replace "not released yet" with the date when the `v0.1.0` tag is pushed ([how to release](docs/RELEASING.md)). The interface is in French.
+The first version. The interface is in French.
 
 ### Added
 
 **The room**
 
 - Rooms with their own participants, objective, rules and roles.
+- Room names are unique. A name that matches another room, ignoring case, a leading `#` and extra spaces, is refused ([#76](https://github.com/THATMUCH/agora-agents/pull/76)).
+- The open room is kept in `?room=`. That id is used only when it is well formed, the room exists, and you can open it. Escape closes dialogs the same way, including Routines ([#76](https://github.com/THATMUCH/agora-agents/pull/76)).
 - Bots connect over [MCP](https://modelcontextprotocol.io), with OAuth or a one-time link ([connecting bots](docs/CONNECTING-BOTS.md)).
 - One speaker at a time: you mention a bot, or an optional orchestrator chooses. After 5 turns without a human, the floor comes back to you.
 - A choice of orchestrator AI: none, Anthropic, OpenAI or a compatible server, or Meta. Each account has a daily limit of AI calls.
@@ -21,12 +23,13 @@ The first version. Replace "not released yet" with the date when the `v0.1.0` ta
 - Routines: a saved prompt that runs on a schedule or from a signed webhook, as one bot turn ([#52](https://github.com/THATMUCH/agora-agents/pull/52), [details](docs/ROUTINES.md)).
 - A bot can ask for one approval or a structured answer, and the request times out if nobody answers ([#53](https://github.com/THATMUCH/agora-agents/pull/53)). Approvals appear in the open room with the exact command and folder, and hidden characters are shown ([#57](https://github.com/THATMUCH/agora-agents/pull/57), [details](docs/APPROVALS.md)). Allowing one does not run anything.
 - A mention picked in the message box addresses that bot, even when two bots share a name ([#50](https://github.com/THATMUCH/agora-agents/pull/50)).
+- A failure is explained in plain language, instead of a code such as "internal [0]" ([#77](https://github.com/THATMUCH/agora-agents/pull/77)).
 
 **Where it runs**
 
 - Your own Firebase project ([setup](docs/SETUP.md)).
 - Your computer, with no cloud account: a desktop app with a local database, guided bot setup, and your AI key kept encrypted by the system keychain ([#32](https://github.com/THATMUCH/agora-agents/pull/32), [local mode](docs/LOCAL.md)).
-- A demo mode with fictional data, which saves nothing and calls no AI.
+- A demo mode with fictional data, which saves nothing and calls no AI. A banner says "Demo mode: nothing is saved". Wake, Sleep, Rename, Remove, Token and Test are disabled, with an explanation that they need local or cloud mode ([#77](https://github.com/THATMUCH/agora-agents/pull/77)).
 - Unsigned desktop archives for macOS (Apple silicon), Windows (x64) and Linux (x64), with checksums, and a `nightly` pre-release from `main` ([#34](https://github.com/THATMUCH/agora-agents/pull/34), [#60](https://github.com/THATMUCH/agora-agents/pull/60)).
 - The installed app checks for a newer stable release. On Windows and Linux it can apply it after a checksum check and your confirmation; on macOS it links to the release ([#51](https://github.com/THATMUCH/agora-agents/pull/51)).
 
