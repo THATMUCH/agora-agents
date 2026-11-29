@@ -87,4 +87,15 @@ describe("connect UI copy", () => {
     expect(blob).not.toMatch(/Crée|Génère|Liste chaque|Lance le|Copier l'|Note ce jeton|Vérification/);
     expect(ui.authorizeChecking).toBe("Checking the request…");
   });
+
+  it("exposes EN/FR API provider picker copy without hard-coding Muse-only wording", () => {
+    expect(connectUi("en").apiTab).toBe("API");
+    expect(connectUi("fr").apiTab).toBe("API");
+    expect(connectUi("en").apiProviderLabel).toMatch(/Provider/i);
+    expect(connectUi("fr").apiProviderLabel).toMatch(/Fournisseur/i);
+    expect(connectUi("en").apiProviderHelp("openai")).toMatch(/OpenAI/);
+    expect(connectUi("fr").apiProviderHelp("anthropic")).toMatch(/Anthropic/);
+    expect(connectUi("en").apiBaseUrlHelp).toMatch(/https/i);
+    expect(connectUi("en").apiIntro).not.toMatch(/^The room calls Muse Spark/);
+  });
 });

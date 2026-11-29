@@ -56,10 +56,15 @@ export interface BotRecord {
   wake?: WakeRequest | null;
   /** mcp (default) = the bot polls MCP; api = the server calls a model provider. */
   mode?: BotConnectionMode;
-  /** Provider id when mode is api (e.g. muse). */
+  /** Provider id when mode is api (e.g. muse, openai, anthropic, gemini). */
   provider?: string;
   /** Model id when mode is api. */
   model?: string;
+  /**
+   * Optional custom base URL for OpenAI-compatible providers (validated against SSRF rules).
+   * Never contains credentials. Empty / absent = provider default.
+   */
+  baseUrl?: string;
   /** True when a sealed API key is stored. Never the key itself. */
   hasApiKey?: boolean;
   /** Last presence touch (MCP tools or a successful API turn). */

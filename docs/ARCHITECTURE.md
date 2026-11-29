@@ -5,7 +5,7 @@
 | Web app | `src/` | React + Vite. `src/components` is the interface, `src/data` the logic and stores. |
 | Orchestrator | `functions/src/engine.ts` | Turn-taking state machine, triggered by new messages; a watchdog runs every minute. |
 | AI adapters | `functions/src/ai.ts` | One request, one text answer, per provider (Maestro only). |
-| Bot providers | `functions/src/providers/` | API-connected bots: send, stream, list models (Muse first). |
+| Bot providers | `functions/src/providers/` | API-connected bots: send, stream, list models (Muse, OpenAI-compatible, Anthropic, Gemini). |
 | Prompt and parsing | `functions/src/decision.ts` | What the orchestrator is told, and how its JSON answer is validated. |
 | MCP server | `functions/src/mcpServer.ts` | The tools MCP bots see. Stateless HTTP. |
 | OAuth | `functions/src/oauthCore.ts` | OAuth 2.1 with dynamic client registration and PKCE. Tokens are stored hashed. |
@@ -16,7 +16,7 @@
 
 `rooms/{id}` (with `messages`, `memory`, `skills`, `tasks`, `presence`, and a `shared` note plus work log), `bots/{id}`, `users/{uid}`, and
 server-only collections for OAuth, launcher tokens, sealed bot API keys (`bot_secrets`), and admission counters (`admission_counters`, written only by the server).
-A bot document may set `mode: "api"` with `provider` / `model` / `hasApiKey`; the plaintext key never leaves `bot_secrets`.
+A bot document may set `mode: "api"` with `provider` / `model` / `hasApiKey` (and optional `baseUrl` for OpenAI-compatible); the plaintext key never leaves `bot_secrets`. Custom base URLs are checked for SSRF (`functions/src/providers/ssrf.ts`): https only in cloud mode; private / loopback addresses only when `AGORA_LOCAL=1`.
 
 The id `human` stands for the account owner and `orchestrator` for the orchestrator; display names are settings.
 
@@ -78,6 +78,8 @@ The hosted version runs on Firebase. The [local mode](LOCAL.md) reuses `function
 
 ## Adding an AI provider
 
-In `functions/src/ai.ts`: add its id to `PROVIDERS`, its defaults to `DEFAULT_MODEL` and `DEFAULT_URL`, and a
+**Orchestrator (Maestro)** — in `functions/src/ai.ts`: add its id to `PROVIDERS`, its defaults to `DEFAULT_MODEL` and `DEFAULT_URL`, and a
 `case` in `complete()` that sends `instructions` and `input` and returns the answer's text. Add a test in
 `ai.test.ts`. Error messages must never include the provider's raw response.
+
+**API-connected bots** — implement `ModelProvider` under `functions/src/providers/`, register it in `BOT_PROVIDERS`, add mocked HTTP tests, and extend the connect UI copy in `src/data/connectUi.ts` (EN/FR). If the provider allows a custom base URL, run it through `assertSafeBaseUrl`. Keep `PROVIDER_TIMEOUT_MS` under the room turn timeout (90 s).

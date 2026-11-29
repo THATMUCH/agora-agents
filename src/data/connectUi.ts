@@ -66,12 +66,17 @@ export interface ConnectUiCopy {
   apiStep1: string;
   apiStep2: string;
   apiStep3: string;
+  apiProviderLabel: string;
   apiNamePlaceholder: string;
   apiKeyPlaceholder: string;
+  apiBaseUrlPlaceholder: string;
+  apiBaseUrlHelp: string;
   apiListModels: string;
   apiModelPlaceholder: string;
   apiSave: string;
   apiSaved: (name: string, model: string) => string;
+  /** Per-provider short help (key source / dashboard). */
+  apiProviderHelp: (providerId: string) => string;
   /** Bot profile: replace sealed key. */
   replaceKey: string;
   replaceKeyHelp: string;
@@ -131,18 +136,36 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       authorizeChecking: "Checking the request…",
       demoExplanation: "Connecting a bot needs local or cloud mode. Demo mode has no server.",
       mcpTab: "MCP",
-      apiTab: "API (Muse)",
+      apiTab: "API",
       apiIntro:
-        "The room calls Muse Spark (Meta Model API) for this bot: no MCP client to run. You paste your own key; it is stored on the server, never sent back to the browser or written in the room.",
-      apiStep1: "Create a key in the Model API dashboard (LLM_ prefix).",
-      apiStep2: "Name the bot, paste the key, pick a model (e.g. muse-spark-1.3), then save.",
+        "The room calls a model provider for this bot: no MCP client to run. You choose the provider and paste your own key; it is stored on the server, never sent back to the browser or written in the room.",
+      apiStep1: "Choose a provider and create an API key in that provider's dashboard.",
+      apiStep2: "Name the bot, paste the key, pick a model (and a base URL for OpenAI-compatible), then save.",
       apiStep3: "Mention the bot in the room: the server calls the API and posts the reply like any other agent.",
+      apiProviderLabel: "Provider",
       apiNamePlaceholder: "Bot name (e.g. Muse Spark)",
-      apiKeyPlaceholder: "API key (LLM_…)",
+      apiKeyPlaceholder: "API key",
+      apiBaseUrlPlaceholder: "Base URL (https://…/v1)",
+      apiBaseUrlHelp:
+        "OpenAI, OpenRouter, or a local server (Ollama / LM Studio) with an OpenAI-shaped /v1. In cloud mode the URL must be https and must not target a private address.",
       apiListModels: "List models",
-      apiModelPlaceholder: "Model (muse-spark-1.3)",
+      apiModelPlaceholder: "Model id",
       apiSave: "Save",
       apiSaved: (name, model) => `${name} is connected via the API (${model}). The key stays on the server.`,
+      apiProviderHelp: (providerId) => {
+        switch (providerId) {
+          case "muse":
+            return "Muse Spark on the Meta Model API. Keys start with LLM_ (dev.meta.ai).";
+          case "openai":
+            return "OpenAI or any compatible server (OpenRouter, Ollama, LM Studio…). Paste a Bearer key; set the base URL if it is not api.openai.com.";
+          case "anthropic":
+            return "Anthropic Messages API. Create a key in the Anthropic console.";
+          case "gemini":
+            return "Google Gemini (Generative Language API). Create an API key in Google AI Studio.";
+          default:
+            return "Paste the API key for this provider.";
+        }
+      },
       replaceKey: "Replace key",
       replaceKeyHelp: "Replace this bot's API key. The old one is overwritten on the server; the new key is never sent back to the browser.",
       newApiKeyLabel: "New API key",
@@ -199,18 +222,36 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     authorizeChecking: "Vérification de la demande…",
     demoExplanation: "Connecter un bot demande le mode local ou le mode cloud. Le mode démo n'a pas de serveur.",
     mcpTab: "MCP",
-    apiTab: "API (Muse)",
+    apiTab: "API",
     apiIntro:
-      "Le salon appelle Muse Spark (Meta Model API) pour ce bot : pas de client MCP à lancer. Tu colles ta propre clé ; elle est enregistrée côté serveur, jamais renvoyée au navigateur ni écrite dans le salon.",
-    apiStep1: "Crée une clé sur le tableau de bord Model API (préfixe LLM_).",
-    apiStep2: "Donne un nom au bot, colle la clé, choisis un modèle (ex. muse-spark-1.3), puis enregistre.",
+      "Le salon appelle un fournisseur de modèles pour ce bot : pas de client MCP à lancer. Tu choisis le fournisseur et colles ta propre clé ; elle est enregistrée côté serveur, jamais renvoyée au navigateur ni écrite dans le salon.",
+    apiStep1: "Choisis un fournisseur et crée une clé API dans son tableau de bord.",
+    apiStep2: "Donne un nom au bot, colle la clé, choisis un modèle (et une adresse de base pour OpenAI-compatible), puis enregistre.",
     apiStep3: "Mentionne le bot dans le salon : le serveur appelle l'API et poste la réponse comme n'importe quel agent.",
+    apiProviderLabel: "Fournisseur",
     apiNamePlaceholder: "Nom du bot (ex. Muse Spark)",
-    apiKeyPlaceholder: "Clé API (LLM_…)",
+    apiKeyPlaceholder: "Clé API",
+    apiBaseUrlPlaceholder: "Adresse de base (https://…/v1)",
+    apiBaseUrlHelp:
+      "OpenAI, OpenRouter, ou un serveur local (Ollama / LM Studio) avec une API OpenAI (/v1). En mode cloud, l'URL doit être en https et ne pas cibler une adresse privée.",
     apiListModels: "Lister les modèles",
-    apiModelPlaceholder: "Modèle (muse-spark-1.3)",
+    apiModelPlaceholder: "Identifiant du modèle",
     apiSave: "Enregistrer",
     apiSaved: (name, model) => `${name} est branché via l'API (${model}). La clé reste sur le serveur.`,
+    apiProviderHelp: (providerId) => {
+      switch (providerId) {
+        case "muse":
+          return "Muse Spark via Meta Model API. Les clés commencent par LLM_ (dev.meta.ai).";
+        case "openai":
+          return "OpenAI ou tout serveur compatible (OpenRouter, Ollama, LM Studio…). Colle une clé Bearer ; indique l'adresse de base si ce n'est pas api.openai.com.";
+        case "anthropic":
+          return "API Messages d'Anthropic. Crée une clé dans la console Anthropic.";
+        case "gemini":
+          return "Google Gemini (Generative Language API). Crée une clé dans Google AI Studio.";
+        default:
+          return "Colle la clé API de ce fournisseur.";
+      }
+    },
     replaceKey: "Remplacer la clé",
     replaceKeyHelp: "Remplace la clé API de ce bot. L'ancienne est écrasée côté serveur ; la nouvelle n'est jamais renvoyée au navigateur.",
     newApiKeyLabel: "Nouvelle clé API",

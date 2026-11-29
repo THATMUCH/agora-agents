@@ -84,6 +84,8 @@ export async function startServer(options: ServerOptions) {
   useDatabase(db);
   // Une instance locale n'a qu'une personne : la liste d'accès de la version hébergée ne s'applique pas.
   process.env.ALLOWED_EMAILS = "*";
+  // Lets API-bot SSRF rules allow private / loopback base URLs (Ollama, LM Studio).
+  process.env.AGORA_LOCAL = "1";
   // Key that seals per-bot provider API keys. Prefer env; otherwise a private file in the data dir.
   const botCryptoFile = join(options.dataDir, "bot-api-crypto.key");
   const botCryptoKey =
