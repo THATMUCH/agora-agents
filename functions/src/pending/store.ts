@@ -96,7 +96,8 @@ export function memoryStore(): PendingStore & { paths(): string[] } {
         const buffer = new Map<string, Record<string, unknown>>();
         const tx: DocReader = {
           async getDoc(path) {
-            if (buffer.has(path)) return clone(buffer.get(path)!);
+            // Firestore refuses this, so the store used by the tests refuses it too.
+            if (buffer.size > 0) throw new Error("Firestore transactions require all reads to be executed before all writes.");
             return api.getDoc(path);
           },
           async setDoc(path, data) {

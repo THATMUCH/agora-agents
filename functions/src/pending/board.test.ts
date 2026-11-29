@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PendingBoard } from "./board.js";
-import { commandMayRun, type ApprovalRecord } from "./model.js";
+import { commandMayRun, MAX_PENDING_PER_BOT, type ApprovalRecord } from "./model.js";
 import { memoryStore } from "./store.js";
 
 const bot = { id: "atlas", name: "Atlas", ownerUid: "owner" };
@@ -99,7 +99,7 @@ test("a bot only lists and cancels its own requests, and another room is hidden"
   assert.equal((await board.readApprovalForBot(bot.id, "room1", theirs.record.id, NOW + 1)).ok, false);
 });
 
-test("a structured answer is stored only when it matches, and the session cap holds", async () => {
+test("a structured answer is stored only when it matches, and the cap holds", async () => {
   const { store, board } = world();
   const opened = await board.requestQuestion(
     bot,
@@ -135,4 +135,40 @@ test("cancelling the session does not approve a waiting command", async () => {
   if (!seen.ok) return;
   assert.equal(seen.record.status, "cancelled");
   assert.notEqual(seen.record.status, "allowed");
+});
+
+const ask = (board: PendingBoard, who: typeof bot, sessionId: string, now = NOW) => board.requestApproval(who, { ...command, sessionId }, now);
+
+test("the limit is per bot, whatever session name it picks", async () => {
+  const { board } = world();
+  const opened: string[] = [];
+  for (let i = 0; i < MAX_PENDING_PER_BOT; i += 1) {
+    const result = await ask(board, bot, `s${i}`);
+    assert.equal(result.ok, true);
+    if (result.ok) opened.push(result.record.id);
+  }
+  const extra = await ask(board, bot, "one-more");
+  assert.equal(extra.ok, false);
+  if (!extra.ok) assert.equal(extra.code, "failed-precondition");
+  const question = await board.requestQuestion(bot, { roomId: "room1", message: "Which day?", fields: [{ name: "day", label: "Day", type: "string" }], sessionId: "q" }, NOW);
+  assert.equal(question.ok, false, "questions count toward the same limit");
+  assert.equal((await board.listForHuman("owner", NOW)).approvals.length, MAX_PENDING_PER_BOT);
+  assert.equal((await ask(board, otherBot, "s0")).ok, true, "another bot is not affected");
+  assert.equal((await board.resolveApproval("owner", "room1", opened[0], { decision: "deny" }, NOW + 1)).ok, true);
+  assert.equal((await ask(board, bot, "after-answer", NOW + 1)).ok, true, "an answer frees a place");
+  assert.equal((await ask(board, bot, "full-again", NOW + 1)).ok, false);
+});
+
+test("requests that timed out stop counting, even if nobody read them", async () => {
+  const { board } = world();
+  for (let i = 0; i < MAX_PENDING_PER_BOT; i += 1) assert.equal((await ask(board, bot, "same")).ok, true);
+  assert.equal((await ask(board, bot, "same", NOW + command.timeoutMs - 1)).ok, false);
+  assert.equal((await ask(board, bot, "same", NOW + command.timeoutMs)).ok, true);
+});
+
+test("cancelling a session frees its places", async () => {
+  const { board } = world();
+  for (let i = 0; i < MAX_PENDING_PER_BOT; i += 1) await ask(board, bot, "job");
+  assert.equal(await board.cancelSession("atlas:job", NOW + 1), MAX_PENDING_PER_BOT);
+  assert.equal((await ask(board, bot, "job", NOW + 1)).ok, true);
 });
