@@ -1,0 +1,46 @@
+{
+  "note": "Dry-run fixture for planActions. node .github/scripts/proposal-votes.mjs --fixture .github/scripts/fixtures/sample.json",
+  "now": "2026-11-29T06:15:00.000Z",
+  "votingIssues": [
+    {
+      "number": 1,
+      "title": "Room templates",
+      "createdAt": "2026-11-20T06:15:00.000Z",
+      "labels": ["proposal", "status:voting"],
+      "events": [
+        {
+          "event": "labeled",
+          "created_at": "2026-11-20T06:15:00.000Z",
+          "label": { "name": "status:voting" }
+        }
+      ],
+      "reactions": [
+        { "user": { "login": "a" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "b" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "c" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "d" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "e" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "f" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "g" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "h" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "i" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "j" }, "content": "+1", "created_at": "2026-11-21T00:00:00Z" },
+        { "user": { "login": "k" }, "content": "laugh", "created_at": "2026-11-21T00:00:00Z" }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Old idea",
+      "createdAt": "2026-10-01T06:15:00.000Z",
+      "labels": ["proposal", "status:voting"],
+      "events": [],
+      "reactions": [
+        { "user": { "login": "a" }, "content": "+1", "created_at": "2026-10-02T00:00:00Z" },
+        { "user": { "login": "b" }, "content": "+1", "created_at": "2026-10-02T00:00:00Z" },
+        { "user": { "login": "c" }, "content": "-1", "created_at": "2026-10-03T00:00:00Z" }
+      ]
+    }
+  ],
+  "topVotedIssues": [{ "number": 2 }],
+  "closedVotingIssues": []
+}

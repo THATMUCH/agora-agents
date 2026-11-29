@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work
+title: "Bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste keys, tokens, personal data, or private room content.
+
+        For a security vulnerability, use [private vulnerability reporting](https://github.com/THATMUCH/agora-agents/security/advisories/new) instead of this form.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use demo mode if you can.
+      placeholder: |
+        1. npm run dev
+        2. Open the room
+        3. See the error
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser, Node version, and the AI provider if the bug is outside demo mode.
+    validations:
+      required: true

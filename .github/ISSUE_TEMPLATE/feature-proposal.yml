@@ -1,0 +1,65 @@
+name: Feature proposal
+description: Propose a change for the community to vote on with reactions
+title: "Proposal: "
+labels:
+  - proposal
+  - status:voting
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Votes on this proposal are reactions. Add 👍 if it should be built, or 👎 if it should not.
+
+        Please do not comment "+1". Comments are for questions and for changes to the proposal. Only 👍 and 👎 are counted. One vote per GitHub account. The rules are in [GOVERNANCE.md](https://github.com/THATMUCH/agora-agents/blob/main/GOVERNANCE.md).
+
+        Do not include keys, tokens, personal data, or private room content.
+  - type: input
+    id: discussion
+    attributes:
+      label: Related discussion
+      description: Link to the Ideas discussion this proposal came from, if there is one.
+      placeholder: https://github.com/THATMUCH/agora-agents/discussions/1
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who is blocked, and what happens today?
+      placeholder: Hosts cannot tell which bot wrote a shared memory entry.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What should change? Mention what you would leave out.
+      placeholder: Show the author and the source message on each memory entry.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Maintainers apply the matching label. Choose other if none of these fit.
+      options:
+        - approvals
+        - orchestrator
+        - memory
+        - MCP/bots
+        - frontend
+        - i18n
+        - deployment
+        - other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before opening
+      description: A proposal that duplicates an open one will be closed.
+      options:
+        - label: I searched existing proposals
+          required: true
+        - label: I'd help implement it
+          required: false

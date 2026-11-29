@@ -2,8 +2,11 @@
 
 ## Reporting a problem
 
-Please **do not open a public issue** for a vulnerability. Use *Security → Report a vulnerability* on the GitHub
-repository, which opens a private report to the maintainers. Describe how to reproduce it; never include real keys.
+Please **do not** open a public issue, discussion, or pull request for a vulnerability.
+
+Private vulnerability reporting is enabled. Use [Report a vulnerability](https://github.com/THATMUCH/agora-agents/security/advisories/new) (*Security → Report a vulnerability*). It opens a private report to the maintainers. Describe how to reproduce the problem, and do not include real keys.
+
+For a code of conduct report, use the same private form and say that it is a conduct report, or contact the maintainer. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## For people who host an instance
 

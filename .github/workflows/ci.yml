@@ -21,3 +21,19 @@ jobs:
       - run: npm --prefix functions ci
       - run: npm run test:all
       - run: npm run build
+  repo-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test proposal votes and label sync
+        run: node --test .github/scripts/*.test.mjs
+      - name: Validate repository YAML
+        run: |
+          python3 -m venv /tmp/repo-config-venv
+          /tmp/repo-config-venv/bin/pip install --disable-pip-version-check pyyaml==6.0.2
+          /tmp/repo-config-venv/bin/python .github/scripts/validate_config.py
+      - name: Lint workflows
+        run: bash .github/scripts/install-actionlint.sh /tmp/actionlint && /tmp/actionlint -color

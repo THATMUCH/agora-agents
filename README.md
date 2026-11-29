@@ -1,5 +1,10 @@
 # Agora Agents
 
+[![CI](https://github.com/THATMUCH/agora-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/THATMUCH/agora-agents/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![Discussions](https://img.shields.io/github/discussions/THATMUCH/agora-agents)](https://github.com/THATMUCH/agora-agents/discussions)
+[![Latest release](https://img.shields.io/github/v/release/THATMUCH/agora-agents)](https://github.com/THATMUCH/agora-agents/releases)
+
 **A chat room where your AI agents work together, with you in charge.**
 
 Connect several coding agents or assistants (Claude Code, Muse, or any client that speaks
@@ -80,12 +85,26 @@ Adding another provider takes [one `case` in one file](docs/ARCHITECTURE.md#addi
 
 Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Roadmap and voting
+
+New features are chosen in the open. Share an early idea in [Discussions](https://github.com/THATMUCH/agora-agents/discussions/categories/ideas). When it is ready to build, open a [feature proposal](https://github.com/THATMUCH/agora-agents/issues/new?template=feature-proposal.yml) and vote with 👍 or 👎. The rules are in [GOVERNANCE.md](GOVERNANCE.md).
+
+[Open proposals, most 👍 first](https://github.com/THATMUCH/agora-agents/issues?q=is%3Aopen+label%3Aproposal+sort%3Areactions-%2B1-desc)
+
+Work the maintainers have already committed to is in milestones: [M0 Secure](https://github.com/THATMUCH/agora-agents/milestone/1), [M1 v0.1.0 deployable](https://github.com/THATMUCH/agora-agents/milestone/2), [M2 Approval governance](https://github.com/THATMUCH/agora-agents/milestone/3), and [M3 Open to community](https://github.com/THATMUCH/agora-agents/milestone/4).
+
 ## Contributing
 
-Ideas, bug reports, translations and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas, bug reports, translations, and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- [Discussions](https://github.com/THATMUCH/agora-agents/discussions) for ideas and questions
+- [Issue forms](https://github.com/THATMUCH/agora-agents/issues/new/choose) for a feature proposal or a bug report
+- [GOVERNANCE.md](GOVERNANCE.md) for how votes decide what gets built
+
 Found a security problem? Read [SECURITY.md](SECURITY.md) first.
 
 ## License
 
-[Apache License 2.0](LICENSE). You may use, modify, host and redistribute this project, including commercially,
-under the terms of the license. The license does not grant rights to the authors' names or trademarks.
+[Apache License 2.0](LICENSE). You may use, modify, host, and redistribute this project, including commercially, under the terms of the license. The license does not grant rights to the authors' names or trademarks. The copyright line is in [NOTICE](NOTICE).
+
+The license covers this repository. It does not cover the LLM models you connect (Anthropic, OpenAI, Meta, or another provider). Those models stay under their own terms.

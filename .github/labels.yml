@@ -1,0 +1,117 @@
+# Source of truth for repository labels. See GOVERNANCE.md.
+# Sync creates missing labels and updates color and description.
+# It does not delete a label that is absent from this file.
+#
+# Actions: Sync labels, or locally:
+#   GITHUB_REPOSITORY=THATMUCH/agora-agents GITHUB_TOKEN="$(gh auth token)" \
+#     node .github/scripts/sync-labels.mjs --dry-run
+
+# Proposal vote
+- name: proposal
+  color: "1d76db"
+  description: "Community feature proposal open for a vote."
+- name: "status:voting"
+  color: "fbca04"
+  description: "Vote is open. Only thumbs-up and thumbs-down count."
+- name: "status:vote-passed"
+  color: "c2e0c6"
+  description: "Vote passed. Maintainers decide within 7 days."
+- name: "status:accepted"
+  color: "0e8a16"
+  description: "Maintainers accepted this proposal."
+- name: "status:planned"
+  color: "54aeff"
+  description: "Accepted proposal scheduled on a milestone."
+- name: "status:in-progress"
+  color: "0052cc"
+  description: "Implementation is in progress."
+- name: "status:released"
+  color: "006b75"
+  description: "Shipped in a release."
+- name: "status:declined"
+  color: "b60205"
+  description: "Declined by maintainers, with a reason."
+- name: "status:needs-info"
+  color: "d93f0b"
+  description: "Needs a clearer problem or proposal."
+- name: top-voted
+  color: "e6b800"
+  description: "One of the five open proposals with the most upvotes."
+
+# Areas on the feature proposal form
+- name: approvals
+  color: "0e8a16"
+  description: "Approval cards and agent autonomy"
+- name: orchestrator
+  color: "6f42c1"
+  description: "Turn-taking and the orchestrator."
+- name: memory
+  color: "0366d6"
+  description: "Shared memory."
+- name: "MCP/bots"
+  color: "1b7c4e"
+  description: "MCP server and connected bots."
+- name: frontend
+  color: "bfdadc"
+  description: "React web app (src/)"
+- name: i18n
+  color: "5319e7"
+  description: "Translations and language selection"
+- name: deployment
+  color: "1d76db"
+  description: "Hosting, Firebase, releases"
+
+# Kinds and triage already used on the repository
+- name: bug
+  color: "d73a4a"
+  description: "Something isn't working"
+- name: enhancement
+  color: "a2eeef"
+  description: "New feature or request"
+- name: documentation
+  color: "0075ca"
+  description: "Improvements or additions to documentation"
+- name: security
+  color: "d93f0b"
+  description: "Security, dependencies, secrets"
+- name: question
+  color: "d876e3"
+  description: "Further information is requested"
+- name: duplicate
+  color: "cfd3d7"
+  description: "This issue or pull request already exists"
+- name: invalid
+  color: "e4e669"
+  description: "This doesn't seem right"
+- name: wontfix
+  color: "ffffff"
+  description: "This will not be worked on"
+- name: "good first issue"
+  color: "7057ff"
+  description: "Good for newcomers"
+- name: "help wanted"
+  color: "008672"
+  description: "Extra attention is needed"
+- name: "priority:high"
+  color: "b60205"
+  description: "Must be done first"
+- name: "priority:medium"
+  color: "fbca04"
+  description: "Important, after high priority items"
+- name: "priority:low"
+  color: "c2e0c6"
+  description: "Nice to have"
+
+# Maintainer milestones. Names match the GitHub milestones.
+- name: "milestone:M0 Secure"
+  color: "000000"
+  description: "M0: secure the repository and dependencies"
+- name: "milestone:M1 v0.1.0 deployable"
+  color: "333333"
+  description: "M1: a real, documented, deployable v0.1.0"
+- name: "milestone:M2 Approval governance"
+  color: "555555"
+  description: "M2: gate actions, provenance, measured autonomy"
+- name: "milestone:M3 Open to community"
+  color: "777777"
+  description: "M3: i18n, UX polish, contributor experience"

@@ -1,10 +1,23 @@
-## What and why
+## What changed
 
-## How I checked it
-- [ ] `npm run test:all`
-- [ ] `npm run build`
-- [ ] Screenshot from demo mode (visible changes)
+Describe the change and why it is needed.
 
-## Not tested
+## Related issues
 
-No key, token, project id or personal data in this change: [ ]
+Link the issues this pull request addresses. Put each closing keyword on its own line:
+
+```
+Closes #N
+```
+
+An accepted proposal moves to in progress when the pull request contains `Closes #N`.
+
+## How it was tested
+
+Say what you ran and what you did not try. For a change someone can see, add a screenshot taken in demo mode.
+
+## Checklist
+
+- [ ] Tests pass (`npm run test:all` and `npm run build`)
+- [ ] Docs updated
+- [ ] No secrets committed (no key, token, project id, or personal data)

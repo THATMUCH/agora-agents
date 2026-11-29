@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ideas
+    url: https://github.com/THATMUCH/agora-agents/discussions/categories/ideas
+    about: Share an early idea. Mature ideas become feature proposals that people vote on.
+  - name: Questions and answers
+    url: https://github.com/THATMUCH/agora-agents/discussions/categories/q-a
+    about: Ask about hosting, connecting a bot, or using Agora Agents.
+  - name: Report a vulnerability
+    url: https://github.com/THATMUCH/agora-agents/security/advisories/new
+    about: Private report to the maintainers. Please do not open a public issue.
