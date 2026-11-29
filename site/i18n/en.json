@@ -176,9 +176,20 @@
   "download": {
     "title": "Desktop app",
     "kicker": "Coming soon",
-    "body": "An installable desktop app, built with Electron, is on the roadmap. It is not ready to download. The idea is one icon that starts the app on your computer, once a local mode exists that does not need Firebase. There is no installer, no file to fetch, and no mailing list.\n\nFollow the issue if you want to hear about it on GitHub. Watching the repository does the same, without giving this website your email.",
+    "kickerReady": "Latest release",
+    "body": "An installable desktop app, built with Electron, runs on your computer and does not need Firebase. A file to download will show up here when a release is published. There is no mailing list.\n\nUntil then, the Releases page is the place to look. Follow the issue if you want to hear about it on GitHub. Watching the repository does the same, without giving this website your email.",
+    "bodyReady": "The desktop app runs on your computer and does not need Firebase. This button is the build for your system, from the latest GitHub release.",
     "watch": "Watch the repo / follow issue #20",
+    "releases": "GitHub Releases",
+    "forMac": "Download for macOS",
+    "forWindows": "Download for Windows",
+    "forLinux": "Download for Linux",
+    "mac": "macOS",
+    "windows": "Windows",
+    "linux": "Linux",
+    "all": "Downloads for every system",
     "contribute": "Contribute",
+    "unsigned": "The app is not signed yet. Your operating system may warn you before it opens.",
     "noemail": "This page does not ask for your email. It does not use tracking or cookies."
   },
   "footer": {

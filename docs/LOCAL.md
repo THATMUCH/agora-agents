@@ -9,7 +9,7 @@ Run Agora Agents entirely on your computer: one Electron app holds the interface
 ## Requirements
 
 - Node.js **22.13 or later** (the local database uses `node:sqlite`).
-- Built and tried on **macOS (Apple silicon)**. Windows and Linux have not been built or tried as desktop apps; the tests run on Linux in CI.
+- Built and tried on **macOS (Apple silicon)**. The release workflow also builds Windows (x64) and Linux (x64). Those archives have not been tried as running apps; the tests run on Linux in CI.
 
 ## Start it
 
@@ -25,7 +25,7 @@ Build a double-clickable app (signed locally on macOS):
 npm run desktop:package
 ```
 
-It appears in `local/dist/releases/`. Sharing it with other Macs needs a paid Apple certificate and notarization.
+It appears in `local/dist/releases/`. That command packages the machine you are on and, on macOS, signs the app for you only (`codesign -`). Sharing a build uses a GitHub Release ([below](#cut-a-release)). Those archives are not signed yet.
 
 Without a window, for development: `npm run local` prints a private link that opens the interface in your browser. In this mode the AI is set with `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL` and `AI_API_KEY`, and the key is never written to disk.
 
@@ -115,10 +115,36 @@ The database is not encrypted: it is protected by file permissions (you only). M
 npm run test:all
 ```
 
+## Cut a release
+
+Maintainers publish the desktop app by pushing a version tag. Do not create the GitHub Release by hand.
+
+1. Set `version` in `package.json` to the number you are shipping (for `v0.1.0`, the field is `0.1.0`). The packaged app reads that field. Merge the change to `main`.
+2. On that commit: `git tag v0.1.0 && git push origin v0.1.0`.
+3. [`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml) builds an unsigned archive on macOS (Apple silicon), Windows (x64), and Linux (x64), then attaches them to a GitHub Release for that tag. The notes are generated from [`.github/release.yml`](../.github/release.yml).
+
+The asset names are stable, and the website matches them:
+
+| System | File |
+| --- | --- |
+| macOS (Apple silicon) | `Agora-Agents-darwin-arm64.zip` |
+| Windows (x64) | `Agora-Agents-win32-x64.zip` |
+| Linux (x64) | `Agora-Agents-linux-x64.tar.gz` |
+
+A tag that contains a hyphen, such as `v0.1.0-rc.1`, is published as a prerelease. GitHub does not call it the latest release, so the website does not offer it.
+
+To build without publishing, open **Actions → Desktop release → Run workflow**. That run uploads the three archives as workflow artifacts only. It does not create a release and does not need a tag.
+
+`node local/package.mjs` accepts `--platform darwin|win32|linux`, `--arch`, and `--unsigned`. The same values can be set with `AGORA_PLATFORM`, `AGORA_ARCH`, and `AGORA_UNSIGNED=1`. Arguments win. `node local/archive-release.mjs` then writes the archive next to the packaged app (`AGORA_PLATFORM` and `AGORA_ARCH` required).
+
+## Planned auto-update
+
+Not built. The intended path is [`electron-updater`](https://www.electron.build/docs/features/auto-update/) in the desktop app, using its GitHub provider for `THATMUCH/agora-agents` and reading these releases. The workflow would also upload the metadata files `latest-mac.yml`, `latest.yml`, and `latest-linux.yml`. That waits on signed builds: macOS needs a Developer ID and notarization, and Windows needs a certificate, before an update can install. Until then, people download a new archive from the release.
+
 ## Not done yet
 
 - Muse going online from the app, and Grok Bot ([#31](https://github.com/THATMUCH/agora-agents/issues/31)).
-- Windows and Linux desktop builds, icon, auto-update, distributable signing, a CI job producing installers ([#20](https://github.com/THATMUCH/agora-agents/issues/20)).
+- An icon, signed installers, and auto-update. Unsigned macOS, Windows, and Linux archives are produced when a version tag is pushed. Windows and Linux have not been tried as running apps ([#20](https://github.com/THATMUCH/agora-agents/issues/20)).
 - Running the same behaviour tests against both back ends, and export between them ([#18](https://github.com/THATMUCH/agora-agents/issues/18)).
 - Several providers per room, and automatic fallback ([#21](https://github.com/THATMUCH/agora-agents/issues/21)).
 - Prompts copied from a cloud bot's profile still name the local server instead of that bot's connector.
