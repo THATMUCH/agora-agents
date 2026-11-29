@@ -57,7 +57,9 @@ Read ids live on the user document as `inboxReadIds` (at most 500). Marking some
 
 ## Where it is stored
 
-`rooms/{roomId}/approvals/{id}` and `rooms/{roomId}/questions/{id}`. The local app keeps those in the same SQLite document store as the rest of the room. A session index under `pending_index/` is server-only.
+`rooms/{roomId}/approvals/{id}` and `rooms/{roomId}/questions/{id}`. The local app keeps those in the same SQLite document store as the rest of the room. A session index under `pending_index/` and a per-bot index under `pending_bots/` are server-only.
+
+A bot may have 20 requests waiting at once, approvals and questions together, across all rooms and whatever session names it uses. A request stops counting once it is answered, cancelled, or past its deadline.
 
 The in-process classes `ApprovalQueue` and `QuestionQueue` (`functions/src/pending/`) are the same rules for a long-lived process that can wait on a promise. The MCP server uses the stored board, because a Cloud Function does not keep a promise across requests.
 

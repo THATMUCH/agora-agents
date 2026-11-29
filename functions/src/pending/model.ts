@@ -12,6 +12,8 @@ export const DEFAULT_PENDING_TIMEOUT_MS = 5 * 60 * 1000;
 export const MIN_PENDING_TIMEOUT_MS = 1000;
 export const MAX_PENDING_TIMEOUT_MS = 10 * 60 * 1000;
 export const MAX_PENDING_PER_SESSION = 20;
+/** Across every session and room: a bot chooses its session names, so a per-session limit alone does not hold. */
+export const MAX_PENDING_PER_BOT = 20;
 export const APPROVE_OPTION_ID = "approve";
 export const REJECT_OPTION_ID = "reject";
 

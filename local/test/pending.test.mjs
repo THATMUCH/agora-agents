@@ -29,6 +29,7 @@ test("approvals live in SQLite, time out as deny, and the page cannot grant them
   assert.equal(visible.docs.length, 1);
   assert.equal(visible.docs[0].data.action.command, "git status");
   await assert.rejects(() => readForUi(db, { path: "pending_index" }), Forbidden);
+  await assert.rejects(() => readForUi(db, { path: "pending_bots" }), Forbidden);
   await assert.rejects(
     () => writeForUi(db, { op: "update", path: `rooms/room1/approvals/${id}`, data: { status: "allowed" } }),
     Forbidden,

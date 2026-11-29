@@ -3,7 +3,7 @@ import {
   type Actor,
   type ApprovalRecord,
   type Fail,
-  MAX_PENDING_PER_SESSION,
+  MAX_PENDING_PER_BOT,
   type QuestionRecord,
   approvalDecisionSchema,
   approvalLabel,
@@ -71,6 +71,8 @@ const fail = (code: Fail["code"], error: string): Fail => ({ ok: false, code, er
 const approvalPath = (roomId: string, id: string) => `rooms/${roomId}/approvals/${id}`;
 const questionPath = (roomId: string, id: string) => `rooms/${roomId}/questions/${id}`;
 const indexPath = (sessionId: string) => `pending_index/${sessionId}`;
+// Its own collection: `bot:suffix` is a valid session id, so a key built that way in `pending_index` could collide.
+const botPath = (botId: string) => `pending_bots/${botId}`;
 const indexKey = (kind: "approval" | "question", roomId: string, id: string) => `${kind}:${roomId}:${id}`;
 
 function plain(value: unknown): Record<string, unknown> {
@@ -113,6 +115,18 @@ async function readIndex(reader: DocReader, sessionId: string): Promise<string[]
 
 async function writeIndex(reader: DocReader, sessionId: string, ids: string[]) {
   await reader.setDoc(indexPath(sessionId), { ids });
+}
+
+type OpenItem = { key: string; expiresAt: number };
+
+/** What this bot still has open, in every room and session. */
+async function readOpen(reader: DocReader, botId: string): Promise<OpenItem[]> {
+  const doc = await reader.getDoc(botPath(botId));
+  if (!doc || !Array.isArray(doc.items)) return [];
+  return (doc.items as unknown[]).filter((item): item is OpenItem => {
+    const entry = item as Partial<OpenItem> | null;
+    return typeof entry?.key === "string" && typeof entry.expiresAt === "number";
+  });
 }
 
 function parseIndexKey(value: string): { kind: "approval" | "question"; roomId: string; id: string } | null {
@@ -179,7 +193,7 @@ export class PendingBoard {
       },
       now,
     );
-    const saved = await this.insert("approval", record.sessionId, record.roomId, record.id, plain(record));
+    const saved = await this.insert("approval", record, plain(record), now);
     if (!saved.ok) return saved;
     return { ok: true, record: publishApproval(record) };
   }
@@ -203,7 +217,7 @@ export class PendingBoard {
       },
       now,
     );
-    const saved = await this.insert("question", record.sessionId, record.roomId, record.id, plain(record));
+    const saved = await this.insert("question", record, plain(record), now);
     if (!saved.ok) return saved;
     return { ok: true, record: publishQuestion(record) };
   }
@@ -349,34 +363,49 @@ export class PendingBoard {
     return this.store.getDoc(`rooms/${roomId}`);
   }
 
-  private async insert(kind: "approval" | "question", sessionId: string, roomId: string, id: string, data: Record<string, unknown>): Promise<{ ok: true } | Fail> {
+  private async insert(
+    kind: "approval" | "question",
+    record: ApprovalRecord | QuestionRecord,
+    data: Record<string, unknown>,
+    now: number,
+  ): Promise<{ ok: true } | Fail> {
+    const { id, roomId, sessionId, agentId, expiresAt } = record;
     const path = kind === "approval" ? approvalPath(roomId, id) : questionPath(roomId, id);
     const key = indexKey(kind, roomId, id);
     return this.store.transaction(async (tx) => {
-      const ids = await readIndex(tx, sessionId);
-      if (ids.length >= MAX_PENDING_PER_SESSION) return fail("failed-precondition", "Too many pending requests for this session.");
+      const session = await readIndex(tx, sessionId);
+      // A request past its deadline no longer waits, even if nobody has read it yet.
+      const open = (await readOpen(tx, agentId)).filter((item) => item.expiresAt > now);
+      if (open.length >= MAX_PENDING_PER_BOT) return fail("failed-precondition", "Too many pending requests for this bot.");
+      const live = new Set(open.map((item) => item.key));
       await tx.setDoc(path, data);
-      await writeIndex(tx, sessionId, [...ids, key]);
+      await writeIndex(tx, sessionId, [...session.filter((item) => live.has(item)), key]);
+      await tx.setDoc(botPath(agentId), { items: [...open, { key, expiresAt }] });
       return { ok: true };
     });
   }
 
+  /**
+   * Writes a settled request and takes it out of both indexes.
+   * Firestore requires every read of a transaction before its first write.
+   */
+  private async persist(tx: DocReader, kind: "approval" | "question", record: ApprovalRecord | QuestionRecord, patch: Record<string, unknown>) {
+    const path = kind === "approval" ? approvalPath(record.roomId, record.id) : questionPath(record.roomId, record.id);
+    const key = indexKey(kind, record.roomId, record.id);
+    const session = await readIndex(tx, record.sessionId);
+    const open = await readOpen(tx, record.agentId);
+    await tx.updateDoc(path, patch);
+    await writeIndex(tx, record.sessionId, session.filter((item) => item !== key));
+    await tx.setDoc(botPath(record.agentId), { items: open.filter((item) => item.key !== key) });
+  }
+
   private async persistApproval(tx: DocReader, record: ApprovalRecord) {
-    await tx.updateDoc(approvalPath(record.roomId, record.id), approvalPatch(record));
-    if (record.status !== "pending") {
-      const key = indexKey("approval", record.roomId, record.id);
-      const ids = await readIndex(tx, record.sessionId);
-      await writeIndex(tx, record.sessionId, ids.filter((item) => item !== key));
-    }
+    // Only called with a settled record: a pending one is never rewritten.
+    await this.persist(tx, "approval", record, approvalPatch(record));
   }
 
   private async persistQuestion(tx: DocReader, record: QuestionRecord) {
-    await tx.updateDoc(questionPath(record.roomId, record.id), questionPatch(record));
-    if (record.state !== "pending") {
-      const key = indexKey("question", record.roomId, record.id);
-      const ids = await readIndex(tx, record.sessionId);
-      await writeIndex(tx, record.sessionId, ids.filter((item) => item !== key));
-    }
+    await this.persist(tx, "question", record, questionPatch(record));
   }
 
   private async expireApproval(roomId: string, id: string, now: number): Promise<{ ok: true; record: ApprovalRecord } | Fail> {
