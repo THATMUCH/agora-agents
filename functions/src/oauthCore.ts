@@ -87,9 +87,23 @@ export const newSecret = (prefix: "sab" | "sar" | "sac") => `${prefix}_${randomB
 
 export const ACCESS_TOKEN_RE = /^sab_[0-9a-f]{48}$/;
 
+/**
+ * Jeton d'un en-tête « Authorization: Bearer … », lu en temps linéaire.
+ * « Bearer » est accepté quelle que soit la casse, puis un ou plusieurs blancs ; le jeton est tronqué.
+ * Rien (ou seulement des blancs) donne undefined.
+ */
+export function bearerToken(header: string | undefined): string | undefined {
+  if (!header) return undefined;
+  const prefix = header.slice(0, 7).toLowerCase();
+  const separator = prefix[6];
+  if (!prefix.startsWith("bearer") || separator === undefined || separator.trim() !== "") return undefined;
+  const token = header.slice(6).trim();
+  return token || undefined;
+}
+
 /** Le jeton vient de l'en-tête « Authorization: Bearer » ou de l'URL (.../mcp/<jeton>) pour les clients sans OAuth. */
 export function extractToken(authHeader: string | undefined, path: string): string | undefined {
-  const bearer = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  const bearer = bearerToken(authHeader);
   if (bearer) return bearer;
   return path.split("/").find((s) => ACCESS_TOKEN_RE.test(s));
 }

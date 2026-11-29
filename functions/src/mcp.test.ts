@@ -18,6 +18,16 @@ test("extractToken : en-tête Bearer ou chemin de l'URL", () => {
   assert.equal(extractToken(undefined, "/mcp/atlas.0123456789012345678901234567890123456789"), undefined); // ancien format : refusé
 });
 
+test("extractToken : Bearer en temps linéaire (casse, espaces, jeton vide)", () => {
+  assert.equal(extractToken(`Bearer ${TOKEN}`, "/"), TOKEN);
+  assert.equal(extractToken(`bEaReR ${TOKEN}`, "/"), TOKEN);
+  assert.equal(extractToken(`Bearer   ${TOKEN}  `, "/"), TOKEN);
+  assert.equal(extractToken(`Bearer\t${TOKEN}`, "/"), TOKEN);
+  assert.equal(extractToken("Bearer   ", "/"), undefined);
+  assert.equal(extractToken(`Bearer${" ".repeat(200_000)}`, "/"), undefined);
+  assert.equal(extractToken(`Bearer${" ".repeat(200_000)}${TOKEN}`, "/"), TOKEN);
+});
+
 test("filtre de secrets", () => {
   assert.ok(containsSecret("ma clé : LLM_1234567890123456_abcdefghijklmnop"));
   assert.ok(containsSecret("AIzaSyFAKEfakeFAKEfakeFAKEfakeFAKE12345"));
