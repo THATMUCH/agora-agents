@@ -6,6 +6,8 @@ import { inRoom } from "../data/membership";
 import { activityOf, agentStatus, restLabel, restOf } from "../data/presence";
 import type { Agent, MemoryFact, Message, RoomState, Skill } from "../types";
 import { useEscapeClose } from "./modalHooks";
+import { currentLanguage, hostedAction, runtimeMode } from "../data/runtimeMode";
+import { userErrorMessage } from "../data/userError";
 import { botActivity, cleanBotRename, formatBotDate, hasRenameErrors, MAX_BOT_NAME, MAX_BOT_SUBTITLE, validateBotRename } from "./botProfileLogic";
 import { Avatar } from "./Sidebar";
 import { WakeButton } from "./WakeButton";
@@ -71,17 +73,21 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const renameErrors = validateBotRename({ name, subtitle }, agents, bot.id);
+  const hosted = hostedAction(runtimeMode(), "test", currentLanguage());
+  const lockReason = hosted.enabled ? "" : hosted.reason;
+  const locked = lockReason !== "";
 
   useEscapeClose(onClose);
 
   const run = async (fn: () => Promise<void>, after?: () => void) => {
+    if (locked) return;
     setBusy(true);
     setError("");
     try {
       await fn();
       after?.();
     } catch (e) {
-      setError((e as Error).message || "Action impossible.");
+      setError(userErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -263,19 +269,22 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           </div>
         ) : (
           <div className="fact__actions">
+            {locked && <p className="botrow__hint">{lockReason}</p>}
             <button
-              disabled={result?.state === "waiting"}
+              disabled={locked || result?.state === "waiting"}
+              title={lockReason || undefined}
               onClick={() => {
+                if (locked) return;
                 setTestStart(Date.now());
                 onTest(testMessage(bot.name));
               }}
             >
               Tester
             </button>
-            <button onClick={() => setEditing(true)}>Renommer</button>
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setEditing(true); }}>Renommer</button>
             <WakeButton bot={bot} presence={presence} now={now} variant="profile" />
-            {!rest && <button onClick={() => setRestEditing(true)}>Mettre en repos</button>}
-            <button onClick={() => setConfirming(true)}>Retirer</button>
+            {!rest && <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setRestEditing(true); }}>Mettre en repos</button>}
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setConfirming(true); }}>Retirer</button>
           </div>
         )}
         {error && <p className="gate__error">{error}</p>}

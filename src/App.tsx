@@ -21,6 +21,7 @@ import { FirestoreRoomStore } from "./data/firestoreStore";
 import { createRoom, renameRoom, useRooms, type RoomInfo } from "./data/rooms";
 import { isRoomId, rememberRoom, restoreSelectedRoom, ROOM_STORAGE_KEY } from "./data/selectedRoom";
 import { demoRooms, demoStore } from "./data/demo";
+import { currentLanguage, demoBanner, runtimeMode } from "./data/runtimeMode";
 import { useRoom, type RoomStore } from "./data/store";
 
 const USE_FIRESTORE = import.meta.env.VITE_USE_FIRESTORE === "true";
@@ -34,7 +35,7 @@ const initialTab = (): RoomTab => {
 };
 
 /** Un salon : store propre (on repart de zéro à chaque changement de salon). */
-function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut }: {
+function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut, banner = null }: {
   uid: string | null;
   rooms: RoomInfo[];
   room: RoomInfo;
@@ -43,6 +44,8 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   onRenameRoom?: (roomId: string, name: string) => Promise<void>;
   account: string;
   onSignOut?: () => void;
+  /** Demo sentence, or null. No control dismisses it. */
+  banner?: string | null;
 }) {
   // Un store par salon. L'orchestrateur ne tourne pas ici : il est côté serveur et réagit aux messages du salon.
   const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore()), [uid, room.id]);
@@ -56,7 +59,12 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   const profileBot = state.agents.find((a) => a.id === profileBotId && a.mode === "mcp") ?? null;
 
   return (
-    <div className="app">
+    <div className={banner ? "app app--demo" : "app"}>
+      {banner && (
+        <p className="demo-banner" role="status">
+          {banner}
+        </p>
+      )}
       <Sidebar
         account={account}
         rooms={rooms}
@@ -193,7 +201,10 @@ function Workspace({ user }: { user: User }) {
 }
 
 export default function App() {
-  if (!USE_FIRESTORE) return <Salon uid={null} rooms={LOCAL_ROOMS} room={LOCAL_ROOMS[0]} onSelectRoom={() => {}} account="Mode démo (rien n'est enregistré)" />;
+  if (!USE_FIRESTORE) {
+    const banner = demoBanner(runtimeMode(), currentLanguage());
+    return <Salon uid={null} rooms={LOCAL_ROOMS} room={LOCAL_ROOMS[0]} onSelectRoom={() => {}} account={banner ?? "Mode démo"} banner={banner} />;
+  }
   return <Gate />;
 }
 

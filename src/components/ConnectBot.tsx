@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
 import { createLauncherToken, removeBot, renameBot } from "../data/botsApi";
-import { clientGuides, listeningPrompt, mcpUrl, workPrompt } from "../data/connectGuides";
+import { listeningPrompt, workPrompt } from "../data/connectGuides";
 import { agentStatus } from "../data/presence";
+import { connectOffer, currentLanguage, hostedAction, runtimeMode } from "../data/runtimeMode";
+import { userErrorMessage } from "../data/userError";
 import { functions } from "../firebase";
 import type { Agent, Message, RoomState } from "../types";
 import { useEscapeClose } from "./modalHooks";
@@ -32,13 +34,14 @@ function CopyLine({ text, id, copied, onCopy }: { text: string; id: string; copi
 }
 
 /** Un bot déjà connecté : état en direct, renommer, retirer. */
-function BotRow({ bot, presence, now, messages, roomName, onTest }: { bot: Agent; presence: RoomState["presence"]; now: number; messages: Message[]; roomName: string; onTest: (text: string) => void }) {
+function BotRow({ bot, presence, now, messages, roomName, onTest, locked = false, lockReason = "" }: { bot: Agent; presence: RoomState["presence"]; now: number; messages: Message[]; roomName: string; onTest: (text: string) => void; locked?: boolean; lockReason?: string }) {
   const st = agentStatus(bot, presence, now);
   // Test de connexion : un message dans le salon courant, puis on lit le fil pour voir si le bot répond.
   const [testStart, setTestStart] = useState<number | null>(null);
   const tick = useNow(testStart ? 1000 : 60_000);
   const result = testStart ? evaluateTest(messages, bot.id, bot.name, testStart, tick) : null;
   const launch = () => {
+    if (locked) return;
     setTestStart(Date.now());
     onTest(testMessage(bot.name));
   };
@@ -49,13 +52,14 @@ function BotRow({ bot, presence, now, messages, roomName, onTest }: { bot: Agent
   const [busy, setBusy] = useState(false);
 
   const run = async (fn: () => Promise<void>, after?: () => void) => {
+    if (locked) return;
     setBusy(true);
     setError("");
     try {
       await fn();
       after?.();
     } catch (e) {
-      setError((e as Error).message || "Action impossible.");
+      setError(userErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -99,11 +103,12 @@ function BotRow({ bot, presence, now, messages, roomName, onTest }: { bot: Agent
           </>
         ) : (
           <>
-            <button disabled={result?.state === "waiting"} onClick={launch}>
+            {locked && <p className="botrow__hint">{lockReason}</p>}
+            <button disabled={locked || result?.state === "waiting"} title={lockReason || undefined} onClick={launch}>
               Tester
             </button>
-            <button onClick={() => setEditing(true)}>Renommer</button>
-            <button onClick={() => setConfirming(true)}>Retirer</button>
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setEditing(true); }}>Renommer</button>
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setConfirming(true); }}>Retirer</button>
           </>
         )}
       </div>
@@ -116,10 +121,14 @@ function BotRow({ bot, presence, now, messages, roomName, onTest }: { bot: Agent
 /** « Brancher un bot » : un seul lien, le mode d'emploi de chaque IA, et l'état des bots en direct. */
 export function ConnectBot({ agents, presence, messages, roomName, onTest, onClose }: { agents: Agent[]; presence: RoomState["presence"]; messages: Message[]; roomName: string; onTest: (text: string) => void; onClose: () => void }) {
   useEscapeClose(onClose);
-  const url = mcpUrl(window.location.origin);
-  const guides = clientGuides(url);
-  const [client, setClient] = useState<(typeof guides)[number]["id"]>("claude");
-  const guide = guides.find((g) => g.id === client)!;
+  const mode = runtimeMode();
+  const language = currentLanguage();
+  const offer = connectOffer(mode, mode === "demo" ? "" : window.location.origin, language);
+  const guides = offer.guides;
+  const [client, setClient] = useState<"claude" | "muse" | "other">("claude");
+  const guide = guides?.find((g) => g.id === client) ?? null;
+  const lock = hostedAction(mode, "token", language);
+  const lockReason = lock.enabled ? "" : lock.reason;
   const bots = botsOf(agents);
   const now = useNow(5_000);
   const [copied, setCopied] = useState("");
@@ -138,51 +147,58 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   };
 
   const generate = async () => {
+    if (!lock.enabled) return;
     setBusy(true);
     setError("");
     try {
       setTokenUrl((await makeLink({ name })).data.url);
     } catch (e) {
-      setError((e as Error).message || "Impossible de générer le lien.");
+      setError(userErrorMessage(e));
     } finally {
       setBusy(false);
     }
   };
 
   const generateLauncher = async () => {
+    if (!lock.enabled) return;
     setLauncherBusy(true);
     setLauncherError("");
     try {
       setLauncher(await createLauncherToken());
     } catch (e) {
-      setLauncherError((e as Error).message || "Impossible de générer le jeton du lanceur.");
+      setLauncherError(userErrorMessage(e));
     } finally {
       setLauncherBusy(false);
     }
   };
 
-  const launcherExample = launcherConfigExample(bots, launcher?.url ?? window.location.origin);
+  const launcherExample = mode === "demo" ? "" : launcherConfigExample(bots, launcher?.url ?? window.location.origin);
 
   return (
     <div className="modal" onClick={onClose}>
       <div className="modal__card" role="dialog" aria-label="Brancher un bot" onClick={(e) => e.stopPropagation()}>
         <h2>Brancher un bot</h2>
 
-        <div className="tabs">
-          {guides.map((g) => (
-            <button key={g.id} className={g.id === client ? "tab tab--active" : "tab"} onClick={() => setClient(g.id)}>
-              {g.label}
-            </button>
-          ))}
-        </div>
-        <ol className="steps">
-          {guide.steps.map((s, i) => (
-            <li key={i}>{s}</li>
-          ))}
-        </ol>
-        {guide.commands.map((c, i) => (
-          <CopyLine key={c} text={c} id={`cmd-${i}`} copied={copied} onCopy={copy} />
-        ))}
+        {offer.explanation && <p className="modal__muted">{offer.explanation}</p>}
+        {guides && guide && (
+          <>
+            <div className="tabs">
+              {guides.map((g) => (
+                <button key={g.id} className={g.id === client ? "tab tab--active" : "tab"} onClick={() => setClient(g.id)}>
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <ol className="steps">
+              {guide.steps.map((s, i) => (
+                <li key={i}>{s}</li>
+              ))}
+            </ol>
+            {guide.commands.map((c, i) => (
+              <CopyLine key={c} text={c} id={`cmd-${i}`} copied={copied} onCopy={copy} />
+            ))}
+          </>
+        )}
 
         <h3>Mettre le bot en ligne</h3>
         <p className="modal__muted">
@@ -202,12 +218,13 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         ) : (
           <ul className="botlist">
             {bots.map((b) => (
-              <BotRow key={b.id} bot={b} presence={presence} now={now} messages={messages} roomName={roomName} onTest={onTest} />
+              <BotRow key={b.id} bot={b} presence={presence} now={now} messages={messages} roomName={roomName} onTest={onTest} locked={!lock.enabled} lockReason={lockReason} />
             ))}
           </ul>
         )}
 
-        <h3>Lanceur : réveiller ou endormir un bot depuis le chat</h3>
+        {mode !== "demo" && <h3>Lanceur : réveiller ou endormir un bot depuis le chat</h3>}
+        {mode !== "demo" && (<>
         <p className="modal__muted">
           Les boutons « Réveiller » et « Mettre en veille » (barre de gauche et fiche du bot) déposent une demande que seul un petit script sur ta machine peut exécuter :
           le serveur ne lance jamais rien tout seul, et la commande démarrée vient uniquement de ton fichier de configuration, jamais du réseau.
@@ -250,8 +267,10 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
             <CopyLine text={LAUNCHER_COMMAND} id="launcher-run" copied={copied} onCopy={copy} />
           </li>
         </ol>
+        </>)}
 
-        <h3>Bot distant ou sans navigateur : lien avec jeton</h3>
+        {mode !== "demo" && <h3>Bot distant ou sans navigateur : lien avec jeton</h3>}
+        {mode !== "demo" && (<>
         <p className="modal__muted">
           Pour un bot hébergé ailleurs (VM, cloud) ou une IA qui n'ouvre pas de fenêtre de connexion, ce parcours aboutit sans redirection : génère un lien avec jeton,
           place-le toi-même dans la configuration MCP de ce bot, et il est connecté. Il est montré une seule fois : ne le colle jamais dans une conversation.
@@ -264,6 +283,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </div>
           {error && <p className="gate__error">{error}</p>}
           {tokenUrl && <CopyLine text={tokenUrl} id="token" copied={copied} onCopy={copy} />}
+        </>)}
 
         <button className="modal__close" onClick={onClose}>
           Fermer

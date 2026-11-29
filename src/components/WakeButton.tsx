@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { requestBotWake, setBotRest } from "../data/botsApi";
+import { currentLanguage, hostedAction, runtimeMode } from "../data/runtimeMode";
+import { userErrorMessage } from "../data/userError";
 import type { Agent, RoomState } from "../types";
 import { wakeAction } from "./wakeLogic";
 
@@ -18,15 +20,17 @@ export function WakeButton({ bot, presence, now, variant = "sidebar" }: {
   const [error, setError] = useState("");
   const action = wakeAction(bot, presence, now);
   if (!action) return null;
+  const hosted = hostedAction(runtimeMode(), action.action === "stop" ? "sleep" : action.action === "lift-rest" ? "rest" : "wake", currentLanguage());
 
   const click = async () => {
+    if (!hosted.enabled) return;
     setSending(true);
     setError("");
     try {
       if (action.action === "lift-rest") await setBotRest(bot.id, null);
       else await requestBotWake(bot.id, action.action);
     } catch (e) {
-      setError((e as Error).message || "Demande impossible.");
+      setError(userErrorMessage(e));
     } finally {
       setSending(false);
     }
@@ -37,8 +41,8 @@ export function WakeButton({ bot, presence, now, variant = "sidebar" }: {
       <button
         type="button"
         className="wake__btn"
-        disabled={action.disabled || sending}
-        title={action.action === "stop" ? `Endormir ${bot.name} (arrêter sa session via le lanceur)` : `Réveiller ${bot.name} (lancer sa session via le lanceur)`}
+        disabled={!hosted.enabled || action.disabled || sending}
+        title={hosted.enabled ? (action.action === "stop" ? `Endormir ${bot.name} (arrêter sa session via le lanceur)` : `Réveiller ${bot.name} (lancer sa session via le lanceur)`) : hosted.reason}
         onClick={(e) => {
           e.stopPropagation();
           void click();
@@ -48,7 +52,7 @@ export function WakeButton({ bot, presence, now, variant = "sidebar" }: {
       </button>
       {error && (
         <span className="wake__error" role="alert">
-          Échec : {error}
+          {error}
         </span>
       )}
     </span>

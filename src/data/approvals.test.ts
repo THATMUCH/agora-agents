@@ -108,19 +108,19 @@ describe("demandes de validation : réponse", () => {
     await store.resolveApproval("a1", true);
     await store.resolveApproval("a2", false);
     expect(store.getSnapshot().approvals.map((a) => a.status)).toEqual(["allowed", "denied"]);
-    await expect(store.resolveApproval("a1", false)).rejects.toThrow("plus en attente");
+    await expect(store.resolveApproval("a1", false)).rejects.toThrow("pas possible pour le moment");
     expect(store.getSnapshot().approvals[0].status).toBe("allowed");
   });
 
   it("refuse de valider après le délai", async () => {
     const store = new MemoryRoomStore([], { approvals: [approval({ expiresAt: Date.now() - 1 })] });
-    await expect(store.resolveApproval("a1", true)).rejects.toThrow("plus en attente");
+    await expect(store.resolveApproval("a1", true)).rejects.toThrow("pas possible pour le moment");
     expect(store.getSnapshot().approvals[0].status).toBe("pending");
   });
 
   it("traduit les refus du serveur sans détail technique", () => {
-    expect(approvalErrorMessage({ code: "functions/failed-precondition" })).toContain("plus en attente");
-    expect(approvalErrorMessage({ code: "functions/permission-denied" })).toContain("membre du salon");
-    expect(approvalErrorMessage(new Error("socket hang up"))).toBe("La réponse n'a pas été enregistrée. Réessaie.");
+    expect(approvalErrorMessage({ code: "functions/failed-precondition" })).toBe("Ce n'est pas possible pour le moment. Vérifie, puis réessaie.");
+    expect(approvalErrorMessage({ code: "functions/permission-denied" })).toBe("Tu n'as pas le droit de faire ça.");
+    expect(approvalErrorMessage(new Error("socket hang up"))).toBe("Ça n'a pas abouti. Réessaie.");
   });
 });

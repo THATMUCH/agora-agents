@@ -1,4 +1,5 @@
 import type { Message } from "../types";
+import { messageForError } from "./userError";
 
 /**
  * Demandes de validation déposées par les bots (outil MCP `request_approval`, `functions/src/pending`).
@@ -155,10 +156,5 @@ export function commandWarnings(command: string, cwd = ""): string[] {
 
 /** Réponse refusée par le serveur → phrase lisible, sans détail technique. */
 export function approvalErrorMessage(error: unknown): string {
-  const code = String((error as { code?: unknown } | null)?.code ?? "").replace("functions/", "");
-  if (code === "failed-precondition") return "Cette demande n'est plus en attente : déjà tranchée, ou délai dépassé.";
-  if (code === "not-found") return "Cette demande n'existe plus.";
-  if (code === "permission-denied") return "Seul un membre du salon peut répondre.";
-  if (code === "unauthenticated") return "Reconnecte-toi pour répondre.";
-  return "La réponse n'a pas été enregistrée. Réessaie.";
+  return messageForError(error);
 }
