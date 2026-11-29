@@ -34,7 +34,8 @@ Triage labels the maintainers already use: `priority:high`, `priority:medium`, `
 npm ci
 npm --prefix functions ci
 npm run dev          # demo mode, no account needed
-npm run test:all     # interface and server tests
+npm run desktop      # desktop app, everything local (docs/LOCAL.md)
+npm run test:all     # interface, server and local-mode tests
 npm run build        # type check and production build
 ```
 

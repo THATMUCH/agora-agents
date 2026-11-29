@@ -37,6 +37,16 @@ test("openai-compatible: chat completions on the configured server", async () =>
   assert.equal(f.calls[0].body.max_tokens, 400);
 });
 
+test("a local server without a key gets no Authorization header, and redirects are refused", async () => {
+  const seen: Array<{ auth: string | undefined; redirect: string | undefined }> = [];
+  const send = (async (_url: string, init: { headers: Record<string, string>; redirect?: string }) => {
+    seen.push({ auth: init.headers.Authorization, redirect: init.redirect });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+  }) as unknown as typeof fetch;
+  await complete(aiSettings({ AI_PROVIDER: "openai", AI_MODEL: "m", AI_BASE_URL: "http://127.0.0.1:1/v1" }), "", req, send);
+  assert.deepEqual(seen, [{ auth: undefined, redirect: "error" }]);
+});
+
 test("errors never leak the response body", async () => {
   const f = fake({ error: "account 1234" }, 401);
   await assert.rejects(complete(aiSettings({ AI_PROVIDER: "meta" }), "k", req, f.send), (e: Error) => /401/.test(e.message) && !/1234/.test(e.message));

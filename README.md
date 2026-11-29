@@ -13,7 +13,7 @@ Connect several coding agents or assistants (Claude Code, Muse, or any client th
 [MCP](https://modelcontextprotocol.io)) to shared rooms. An optional **orchestrator**, powered by the AI of your
 choice, gives one bot the floor at a time, passes work along and proposes decisions that only you can approve.
 
-You host it yourself, in your own Firebase project, with your own keys.
+Run it **on your computer** as a desktop app, with no cloud account ([local mode](docs/LOCAL.md)), or host it in your own Firebase project. Either way, with your own keys.
 
 ![Conversation view](docs/screenshots/conversation.png)
 
@@ -49,6 +49,20 @@ npm run dev
 Open the address printed by Vite (usually http://localhost:5173). This is **demo mode**: sample data kept in
 memory, nothing saved, no AI called.
 
+## Run it on your computer (no Firebase)
+
+You need Node.js **22.13** or later.
+
+```bash
+npm ci
+npm --prefix functions ci
+npm run desktop
+```
+
+Everything stays on your machine, except what you send to the AI you choose. Tried on macOS. Details, step-by-step bot setup and limits: **[docs/LOCAL.md](docs/LOCAL.md)**.
+
+![Guided setup in a room](docs/screenshots/desktop-guided-setup.png)
+
 ## Host your own
 
 Follow **[docs/SETUP.md](docs/SETUP.md)**. In short:
@@ -72,7 +86,7 @@ Adding another provider takes [one `case` in one file](docs/ARCHITECTURE.md#addi
 ## Your keys, your bill
 
 - The repository contains **no key, no project id and no server address**. Each installation brings its own.
-- The AI key is stored in Google Secret Manager and is only read by your server.
+- The AI key stays yours: encrypted with the system keychain in local mode, or stored in Google Secret Manager and read only by your server when hosted.
 - Instances are **closed by default**: only the addresses in `ALLOWED_EMAILS` can use them.
 - Each account has a daily AI call limit (`AI_DAILY_LIMIT`).
 - Firebase and AI providers may charge you for what you use. Set a budget alert.

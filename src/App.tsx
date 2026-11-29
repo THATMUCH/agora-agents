@@ -143,7 +143,8 @@ function Workspace({ user }: { user: User }) {
       onCreateRoom={async (name, botIds) => setRoomId(await createRoom(user.uid, name, botIds))}
       onRenameRoom={async (roomId, name) => void (await renameRoom(roomId, name, rooms.filter((r) => r.id !== roomId).map((r) => r.name)))}
       account={user.email ?? "Mon espace"}
-      onSignOut={() => void signOut(auth)}
+      // Sur ta machine il n'y a pas de compte : rien à déconnecter.
+      onSignOut={import.meta.env.VITE_LOCAL === "true" ? undefined : () => void signOut(auth)}
     />
   );
 }

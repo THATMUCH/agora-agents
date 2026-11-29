@@ -28,5 +28,6 @@ export function resolveProposal(store: RoomStore, id: string, verdict: "validate
   if (!card || card.kind !== "proposal" || card.status !== "pending") return;
   const text = editedText?.trim() || card.text;
   store.updateMessage(id, { status: verdict, text });
-  if (verdict === "validated") store.addFact({ text: `Décision : ${text}`, source: `${HUMAN.name} (validé)`, kind: "decision" });
+  // Une carte de branchement n'est pas une décision à retenir.
+  if (verdict === "validated" && !card.setup) store.addFact({ text: `Décision : ${text}`, source: `${HUMAN.name} (validé)`, kind: "decision" });
 }

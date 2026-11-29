@@ -49,6 +49,10 @@ orchestrator engine changes it, always through conditional (transactional) updat
 
 The engine rules are tested in `functions/src/engine.test.ts`.
 
+## Two back ends, one server code
+
+The hosted version runs on Firebase. The [local mode](LOCAL.md) reuses `functions/src/**` unchanged and swaps only what surrounds it: a SQLite document store for Firestore, one Node server on `127.0.0.1` for Hosting, Auth and Cloud Functions, and small client modules for `firebase/*`. When you add a server function it is picked up by both; a new Firestore feature must also be added to `local/server/db.ts` and `local/client/firestore.ts`.
+
 ## Principles
 
 - **Real data only**: the interface never shows an invented status.

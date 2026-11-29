@@ -65,18 +65,20 @@ if (!existsSync(CONFIG)) {
   process.exit(1);
 }
 const cfg = JSON.parse(readFileSync(CONFIG, "utf8"));
-const base = String(cfg.url || "").replace(/\/+$/, "");
-if (!base.startsWith("https://") && !base.startsWith("http://localhost")) {
+// L'application de bureau fournit elle-même l'adresse et le jeton (variables d'environnement) ; seuls « bots » viennent du fichier.
+const base = String(process.env.SALON_LAUNCHER_URL || cfg.url || "").replace(/\/+$/, "");
+const token = String(process.env.SALON_LAUNCHER_TOKEN || cfg.token || "");
+if (!base.startsWith("https://") && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) {
   console.error("Config : « url » doit être l'adresse https du salon.");
   process.exit(1);
 }
-if (!/^sal_[0-9a-f]{48}$/.test(String(cfg.token || ""))) {
+if (!/^sal_[0-9a-f]{48}$/.test(token)) {
   console.error("Config : « token » manquant ou invalide (génère-le dans le salon).");
   process.exit(1);
 }
 
 const api = async (path, init = {}) => {
-  const res = await fetch(base + path, { ...init, headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" } });
+  const res = await fetch(base + path, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
   if (res.status === 401) throw new Error("jeton refusé : génère-en un nouveau dans le salon");
   if (!res.ok) throw new Error(`serveur : ${res.status}`);
   return res.json();
@@ -99,7 +101,9 @@ function start(w) {
   }
   try {
     const [cmd, ...args] = bot.command;
-    const child = spawn(cmd, args, { cwd: bot.cwd, stdio: ["ignore", "ignore", "ignore"], env: process.env });
+    // Le bot lancé ne reçoit jamais le jeton du lanceur.
+    const { SALON_LAUNCHER_TOKEN: _hidden, ...env } = process.env;
+    const child = spawn(cmd, args, { cwd: bot.cwd, stdio: ["ignore", "ignore", "ignore"], env });
     running.set(w.botId, child);
     child.on("error", (e) => {
       running.delete(w.botId);

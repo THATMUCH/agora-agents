@@ -51,15 +51,18 @@ function MessageBody({ text, agents }: { text: string; agents: Agent[] }) {
   );
 }
 
-/** Carte « Décision en attente » de la colonne de droite : Valider (→ mémoire), Modifier puis valider, ou Refuser. */
+/**
+ * Carte à trancher. Colonne de droite : « Décision en attente », Valider (→ mémoire), Modifier puis valider, ou Refuser.
+ * Carte de branchement (`m.setup`) : dans la conversation, là où elle est demandée, sans « Modifier » ni mémoire.
+ */
 function ProposalCard({ m, onResolve }: { m: Message; onResolve: Resolve }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.text);
   return (
-    <section className="rail-card proposal" aria-label="Décision en attente">
+    <section className={m.setup ? "rail-card proposal proposal--inline" : "rail-card proposal"} aria-label={m.setup ? "Branchement à valider" : "Décision en attente"}>
       <h3 className="rail-card__title">
         <i className="rail-card__dot" aria-hidden="true" />
-        DÉCISION EN ATTENTE
+        {m.setup ? "À VALIDER" : "DÉCISION EN ATTENTE"}
       </h3>
       {editing ? (
         <textarea value={draft} maxLength={220} rows={3} autoFocus onChange={(e) => setDraft(e.target.value)} aria-label="Modifier la décision proposée" />
@@ -70,7 +73,7 @@ function ProposalCard({ m, onResolve }: { m: Message; onResolve: Resolve }) {
         <button className="proposal__ok" onClick={() => onResolve(m.id, "validated", editing ? draft : undefined)} disabled={editing && !draft.trim()}>
           Valider
         </button>
-        <button onClick={() => setEditing((e) => !e)}>{editing ? "Annuler" : "Modifier"}</button>
+        {!m.setup && <button onClick={() => setEditing((e) => !e)}>{editing ? "Annuler" : "Modifier"}</button>}
         <button onClick={() => onResolve(m.id, "rejected")}>Refuser</button>
       </div>
     </section>
@@ -86,7 +89,7 @@ function Rail({ room, now, busy, onResolve, onOpenMemory, onSelectBot }: {
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
 }) {
-  const pending = pendingProposals(room.messages);
+  const pending = pendingProposals(room.messages).filter((m) => !m.setup); // les branchements sont dans la conversation
   const fact = latestFact(room.memory);
   return (
     <aside className="rail" aria-label="État du salon">
@@ -148,7 +151,8 @@ function Rail({ room, now, busy, onResolve, onOpenMemory, onSelectBot }: {
   );
 }
 
-function Item({ m, agents, presence, now, tourLabel }: {
+function Item({ m, agents, presence, now, tourLabel, onResolve }: {
+  onResolve: Resolve;
   m: Message;
   agents: Agent[];
   presence: RoomState["presence"];
@@ -157,10 +161,11 @@ function Item({ m, agents, presence, now, tourLabel }: {
 }) {
   if (m.kind === "proposal") {
     // En attente : la carte vit dans la colonne de droite ; le fil garde la trace chronologique, sans dupliquer les boutons.
+    if (m.status === "pending" && m.setup) return <ProposalCard m={m} onResolve={onResolve} />;
     if (m.status === "pending") return <div className="system-note">Décision en attente : « {m.text} »</div>;
     return (
       <div className="system-note">
-        {m.status === "validated" ? "✓ Décision validée · ajoutée à la mémoire" : "✗ Décision refusée"} : « {m.text} »
+        {m.status === "validated" ? (m.setup ? "✓ Branchement validé" : "✓ Décision validée · ajoutée à la mémoire") : m.setup ? "✗ Branchement refusé" : "✗ Décision refusée"} : « {m.text} »
       </div>
     );
   }
@@ -271,7 +276,7 @@ export function Chat({
             </p>
           )}
           {room.messages.map((m) => (
-            <Item key={m.id} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />
+            <Item key={m.id} onResolve={onResolveProposal} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />
           ))}
           {busy && (
             <div className="typing">

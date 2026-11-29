@@ -66,8 +66,10 @@ async function postJson(url: string, key: string, body: unknown, send: typeof fe
   try {
     res = await send(url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
       body: JSON.stringify(body),
+      // Une redirection pourrait emporter la clé ailleurs : refusée.
+      redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
