@@ -25,10 +25,12 @@ export interface Agent {
   status: AgentStatus;
   /** driven = Maestro appelle le modèle ; mcp = le bot vient chercher son tour ; api = le serveur appelle un fournisseur */
   mode: AgentMode;
-  /** Provider id when mode is api (e.g. muse). */
+  /** Provider id when mode is api (e.g. muse, openai, anthropic, gemini). */
   provider?: string;
   /** Model id when mode is api. */
   model?: string;
+  /** Custom base URL when the provider allows it (OpenAI-compatible). */
+  baseUrl?: string;
   /** True when a sealed API key is stored server-side (never the key). */
   hasApiKey?: boolean;
   /** Repos déclaré sur sa fiche (registre) ; absent = pas de repos déclaré */

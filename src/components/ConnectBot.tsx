@@ -3,7 +3,7 @@ import { httpsCallable } from "firebase/functions";
 import { Fragment, useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
-import { createApiBot, createLauncherToken, listApiModels, removeBot, renameBot } from "../data/botsApi";
+import { createApiBot, createLauncherToken, listApiModels, listBotProviders, removeBot, renameBot, type BotProviderInfo } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
 import { connectUi } from "../data/connectUi";
 import { agentStatus } from "../data/presence";
@@ -145,13 +145,44 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   const [launcherBusy, setLauncherBusy] = useState(false);
   const [kind, setKind] = useState<"mcp" | "api">("mcp");
   // API bot form: the key stays in this component until save; the server never returns it.
+  const [apiProviders, setApiProviders] = useState<BotProviderInfo[]>([]);
+  const [apiProvider, setApiProvider] = useState("muse");
   const [apiName, setApiName] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [apiBaseUrl, setApiBaseUrl] = useState("");
   const [apiModel, setApiModel] = useState("muse-spark-1.3");
   const [apiModels, setApiModels] = useState<string[]>([]);
   const [apiError, setApiError] = useState("");
   const [apiBusy, setApiBusy] = useState(false);
   const [apiDone, setApiDone] = useState("");
+
+  const selectedProvider = apiProviders.find((p) => p.id === apiProvider) ?? null;
+  const needsBaseUrl = !!selectedProvider?.allowsCustomBaseUrl;
+
+  useEffect(() => {
+    if (kind !== "api" || !lock.enabled || mode === "demo") return;
+    let cancelled = false;
+    void listBotProviders()
+      .then((list) => {
+        if (cancelled || !list.length) return;
+        setApiProviders(list);
+        setApiProvider((cur) => (list.some((p) => p.id === cur) ? cur : list[0].id));
+      })
+      .catch(() => {
+        /* Catalog is optional: the form still works with a typed provider id. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, lock.enabled, mode]);
+
+  useEffect(() => {
+    const p = apiProviders.find((x) => x.id === apiProvider);
+    if (!p) return;
+    setApiModel(p.defaultModel);
+    setApiModels([]);
+    setApiBaseUrl(p.allowsCustomBaseUrl ? p.defaultBaseUrl : "");
+  }, [apiProvider, apiProviders]);
 
   const mcpBots = bots.filter((b) => b.mode !== "api");
 
@@ -194,7 +225,11 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
     setApiBusy(true);
     setApiError("");
     try {
-      const models = await listApiModels({ provider: "muse", apiKey });
+      const models = await listApiModels({
+        provider: apiProvider,
+        apiKey,
+        ...(needsBaseUrl && apiBaseUrl.trim() ? { baseUrl: apiBaseUrl.trim() } : {}),
+      });
       setApiModels(models.map((m) => m.id));
       if (models.length && !models.some((m) => m.id === apiModel)) setApiModel(models[0].id);
     } catch (e) {
@@ -210,7 +245,13 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
     setApiError("");
     setApiDone("");
     try {
-      const result = await createApiBot({ name: apiName, provider: "muse", model: apiModel, apiKey });
+      const result = await createApiBot({
+        name: apiName,
+        provider: apiProvider,
+        model: apiModel,
+        apiKey,
+        ...(needsBaseUrl && apiBaseUrl.trim() ? { baseUrl: apiBaseUrl.trim() } : {}),
+      });
       setApiKey("");
       setApiDone(ui.apiSaved(result.name, result.model));
     } catch (e) {
@@ -243,15 +284,26 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
             <p className="modal__muted">{ui.apiIntro}</p>
             {!lock.enabled && <p className="botrow__hint">{lockReason}</p>}
             <ol className="steps">
-              <li>
-                {ui.apiStep1}{" "}
-                <a href="https://dev.meta.ai/docs/authentication" target="_blank" rel="noreferrer">
-                  Meta Model API
-                </a>
-              </li>
+              <li>{ui.apiStep1}</li>
               <li>{ui.apiStep2}</li>
               <li>{ui.apiStep3}</li>
             </ol>
+            <label className="modal__muted">{ui.apiProviderLabel}</label>
+            <div className="copyline">
+              <select
+                value={apiProvider}
+                disabled={!lock.enabled}
+                onChange={(e) => setApiProvider(e.target.value)}
+                aria-label={ui.apiProviderLabel}
+              >
+                {(apiProviders.length ? apiProviders : ui.apiProviderFallbacks).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="botrow__hint">{ui.apiProviderHelp(apiProvider)}</p>
             <div className="copyline">
               <input placeholder={ui.apiNamePlaceholder} value={apiName} maxLength={40} disabled={!lock.enabled} onChange={(e) => setApiName(e.target.value)} />
             </div>
@@ -268,6 +320,20 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
                 {ui.apiListModels}
               </button>
             </div>
+            {needsBaseUrl && (
+              <>
+                <div className="copyline">
+                  <input
+                    placeholder={ui.apiBaseUrlPlaceholder}
+                    value={apiBaseUrl}
+                    maxLength={200}
+                    disabled={!lock.enabled}
+                    onChange={(e) => setApiBaseUrl(e.target.value)}
+                  />
+                </div>
+                <p className="botrow__hint">{ui.apiBaseUrlHelp}</p>
+              </>
+            )}
             <div className="copyline">
               {apiModels.length > 0 ? (
                 <select value={apiModel} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)}>

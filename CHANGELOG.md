@@ -6,7 +6,17 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- API bots beyond Muse: OpenAI-compatible (configurable base URL — OpenAI, OpenRouter, Ollama / LM Studio), Anthropic Messages API, and Gemini, behind the same provider interface. Connect UI lets you pick provider and model (EN/FR copy). Custom base URLs are SSRF-checked (https; no private addresses in cloud mode; private / loopback allowed in local mode) ([#91](https://github.com/THATMUCH/agora-agents/issues/91)).
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
+- Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
+
+### Changed
+
+- Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
+
+### Security
+
+- API-bot SSRF hardening: full IPv6 / embedded-IPv4 checks, request-time DNS re-check with pinned undici lookup, bounded provider response bodies, and model-id path validation ([#95](https://github.com/THATMUCH/agora-agents/pull/95)).
 
 ## [0.1.0] - 2026-11-29
 
@@ -75,7 +85,7 @@ npm run build
 firebase deploy
 ```
 
-**API bots (Muse) and `BOT_API_CRYPTO_KEY`.** Hosted deploys that pull this version must set a sealing secret before (or as part of) deploy. The orchestrator, watchdog, and routines declare it, so Firebase expects it even if you only use MCP bots:
+**API bots and `BOT_API_CRYPTO_KEY`.** Hosted deploys that pull this version must set a sealing secret before (or as part of) deploy. The orchestrator, watchdog, and routines declare it, so Firebase expects it even if you only use MCP bots:
 
 ```bash
 openssl rand -hex 32

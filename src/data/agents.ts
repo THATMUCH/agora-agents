@@ -44,6 +44,7 @@ export function botAgent(id: string, data: Record<string, unknown>): Agent {
       ? {
           provider: typeof data.provider === "string" ? data.provider : undefined,
           model: typeof data.model === "string" ? data.model : undefined,
+          baseUrl: typeof data.baseUrl === "string" ? data.baseUrl : undefined,
           hasApiKey: !!data.hasApiKey,
         }
       : {}),

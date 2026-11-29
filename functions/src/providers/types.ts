@@ -28,12 +28,14 @@ export interface StreamOptions extends CompleteOptions {
 }
 
 export interface ModelProvider {
-  /** Stable id used in bot records (`muse`, …). */
+  /** Stable id used in bot records (`muse`, `openai`, `anthropic`, `gemini`, …). */
   id: string;
   /** Short label for the UI. */
   label: string;
   defaultModel: string;
   defaultBaseUrl: string;
+  /** When true the connect form may send a custom base URL (OpenAI-compatible). */
+  allowsCustomBaseUrl?: boolean;
   listModels(apiKey: string, send?: typeof fetch, baseUrl?: string): Promise<ProviderModel[]>;
   complete(opts: CompleteOptions): Promise<string>;
   stream(opts: StreamOptions): Promise<string>;

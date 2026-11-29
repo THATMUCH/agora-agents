@@ -1,17 +1,20 @@
 /**
- * Connect a bot through a model provider API (Muse first) instead of MCP.
+ * Connect a bot through a model provider API instead of MCP.
  * The server holds the floor, calls the provider, posts once via the same turn gate as MCP.
  */
 import { AGENT_NAME, HUMAN_NAME } from "./config.js";
 import { containsSecret } from "./guards.js";
 import { botVisual, OAuthError, reservedIds, slugify, type BotRecord, type OAuthStore } from "./oauthCore.js";
 import { botCryptoKey, botSecretAad, deleteBotSecret, putBotSecret, readBotApiKey, sealApiKey, type BotSecretRecord } from "./botSecrets.js";
-import { getBotProvider, museTurnMessages, ProviderError, type ModelProvider } from "./providers/index.js";
+import { assertSafeBaseUrl, botTurnMessages, getBotProvider, isLocalRuntime, ProviderError, type ModelProvider } from "./providers/index.js";
+import { assertSafeModelId } from "./providers/modelId.js";
+import { createPinnedFetch } from "./providers/pinnedFetch.js";
+import type { LookupFn } from "./providers/ssrf.js";
 import type { Msg } from "./engine.js";
 import { adminDb } from "./admin.js";
 import { isRoomArchived } from "./roomsLifecycle.js";
 
-export type ApiBotProviderId = "muse";
+export type ApiBotProviderId = "muse" | "openai" | "anthropic" | "gemini";
 
 export interface CreateApiBotInput {
   name: string;
@@ -19,6 +22,8 @@ export interface CreateApiBotInput {
   model?: string;
   apiKey: string;
   subtitle?: string;
+  /** Custom base URL (OpenAI-compatible only). Validated for SSRF. */
+  baseUrl?: string;
 }
 
 export interface CreateApiBotResult {
@@ -27,6 +32,7 @@ export interface CreateApiBotResult {
   provider: string;
   model: string;
   hasApiKey: true;
+  baseUrl?: string;
 }
 
 export interface ApiBotSecretIO {
@@ -47,6 +53,52 @@ function cleanKey(raw: string): string {
   return key;
 }
 
+/**
+ * Resolve and validate an optional custom base URL for the provider.
+ * Fixed-base providers ignore a client-supplied URL (use their default).
+ * Call this again before every outbound request (DNS rebinding).
+ */
+export async function resolveBotBaseUrl(
+  provider: ModelProvider,
+  raw: string | undefined,
+  opts: { allowPrivate?: boolean; lookup?: LookupFn } = {},
+): Promise<string | undefined> {
+  if (!provider.allowsCustomBaseUrl) return undefined;
+  const typed = (raw ?? "").trim();
+  if (!typed) return undefined;
+  const allowPrivate = opts.allowPrivate ?? isLocalRuntime();
+  try {
+    return await assertSafeBaseUrl(typed, { allowPrivate, lookup: opts.lookup });
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+}
+
+/**
+ * Re-validate a custom base URL and return a fetch that pins DNS (or the test inject).
+ * Fixed-base providers skip pinning.
+ */
+export async function prepareProviderRequest(
+  provider: ModelProvider,
+  rawBase: string | undefined,
+  opts: { send?: typeof fetch; allowPrivate?: boolean; lookup?: LookupFn } = {},
+): Promise<{ baseUrl?: string; send: typeof fetch }> {
+  const allowPrivate = opts.allowPrivate ?? isLocalRuntime();
+  if (!provider.allowsCustomBaseUrl || !(rawBase ?? "").trim()) {
+    return { send: (opts.send ?? fetch) as typeof fetch };
+  }
+  let baseUrl: string;
+  try {
+    baseUrl = await assertSafeBaseUrl(rawBase!.trim(), { allowPrivate, lookup: opts.lookup });
+  } catch (e) {
+    if (e instanceof ProviderError) throw e;
+    throw e;
+  }
+  if (opts.send) return { baseUrl, send: opts.send };
+  return { baseUrl, send: createPinnedFetch({ allowPrivate, lookup: opts.lookup }) as unknown as typeof fetch };
+}
+
 /** Create (or refresh) an API-mode bot. Validates the key with a listModels call when possible. */
 export async function createApiBot(
   store: OAuthStore,
@@ -58,6 +110,8 @@ export async function createApiBot(
     send?: typeof fetch;
     beforeNewBot?: (uid: string) => Promise<void>;
     secrets?: ApiBotSecretIO;
+    allowPrivateBaseUrl?: boolean;
+    lookup?: LookupFn;
   } = {},
 ): Promise<CreateApiBotResult> {
   const provider = getBotProvider(input.provider);
@@ -71,11 +125,23 @@ export async function createApiBot(
   if (!cryptoKey) throw new OAuthError("failed_precondition", "Stockage des clés indisponible (BOT_API_CRYPTO_KEY manquant).");
 
   const apiKey = cleanKey(input.apiKey);
-  const model = (input.model || provider.defaultModel).trim();
-  if (!model) throw new OAuthError("invalid_request", "Indique un modèle.");
+  const model = assertSafeModelId(input.model || provider.defaultModel);
+
+  let prepared: { baseUrl?: string; send: typeof fetch };
+  try {
+    prepared = await prepareProviderRequest(provider, input.baseUrl, {
+      send: opts.send,
+      allowPrivate: opts.allowPrivateBaseUrl,
+      lookup: opts.lookup,
+    });
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+  const baseUrl = prepared.baseUrl;
 
   try {
-    await provider.listModels(apiKey, opts.send);
+    await provider.listModels(apiKey, prepared.send, baseUrl);
   } catch (e) {
     if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
     throw e;
@@ -95,6 +161,7 @@ export async function createApiBot(
   if (!existing && opts.beforeNewBot) await opts.beforeNewBot(uid);
 
   const subtitle = (input.subtitle ?? "").trim().slice(0, 60) || `${provider.label} · API`;
+  // putBot replaces the document, so omitting baseUrl clears a previous custom URL.
   const bot: BotRecord = {
     id,
     name,
@@ -107,6 +174,7 @@ export async function createApiBot(
     mode: "api",
     provider: provider.id,
     model,
+    ...(baseUrl ? { baseUrl } : {}),
     hasApiKey: true,
     lastSeen: now,
   };
@@ -118,7 +186,7 @@ export async function createApiBot(
     sealed: sealApiKey(apiKey, cryptoKey, botSecretAad(id)),
     updatedAt: now,
   });
-  return { botId: id, name, provider: provider.id, model, hasApiKey: true };
+  return { botId: id, name, provider: provider.id, model, hasApiKey: true, ...(baseUrl ? { baseUrl } : {}) };
 }
 
 /** Replace the API key of an existing API bot. */
@@ -127,8 +195,16 @@ export async function updateApiBotKey(
   uid: string,
   botId: string,
   apiKeyRaw: string,
-  opts: { cryptoKey?: string; send?: typeof fetch; model?: string; secrets?: ApiBotSecretIO } = {},
-): Promise<{ botId: string; hasApiKey: true; model: string }> {
+  opts: {
+    cryptoKey?: string;
+    send?: typeof fetch;
+    model?: string;
+    baseUrl?: string;
+    secrets?: ApiBotSecretIO;
+    allowPrivateBaseUrl?: boolean;
+    lookup?: LookupFn;
+  } = {},
+): Promise<{ botId: string; hasApiKey: true; model: string; baseUrl?: string }> {
   const bot = await store.getBot(botId);
   if (!bot || bot.ownerUid !== uid || bot.mode !== "api") throw new OAuthError("invalid_request", "Bot API introuvable.");
   const provider = getBotProvider(bot.provider || "");
@@ -136,13 +212,26 @@ export async function updateApiBotKey(
   const cryptoKey = opts.cryptoKey ?? botCryptoKey();
   if (!cryptoKey) throw new OAuthError("failed_precondition", "Stockage des clés indisponible (BOT_API_CRYPTO_KEY manquant).");
   const apiKey = cleanKey(apiKeyRaw);
+  const rawBase = opts.baseUrl !== undefined ? opts.baseUrl : bot.baseUrl;
+  let prepared: { baseUrl?: string; send: typeof fetch };
   try {
-    await provider.listModels(apiKey, opts.send);
+    prepared = await prepareProviderRequest(provider, rawBase, {
+      send: opts.send,
+      allowPrivate: opts.allowPrivateBaseUrl,
+      lookup: opts.lookup,
+    });
   } catch (e) {
     if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
     throw e;
   }
-  const model = (opts.model || bot.model || provider.defaultModel).trim();
+  const baseUrl = prepared.baseUrl;
+  try {
+    await provider.listModels(apiKey, prepared.send, baseUrl);
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+  const model = assertSafeModelId(opts.model || bot.model || provider.defaultModel);
   const secrets = opts.secrets ?? defaultSecrets;
   await secrets.put(botId, {
     ownerUid: uid,
@@ -150,30 +239,52 @@ export async function updateApiBotKey(
     sealed: sealApiKey(apiKey, cryptoKey, botSecretAad(botId)),
     updatedAt: Date.now(),
   });
-  await store.updateBot(botId, { hasApiKey: true, model, lastSeen: Date.now() });
-  return { botId, hasApiKey: true, model };
+  const patch: Partial<BotRecord> = { hasApiKey: true, model, lastSeen: Date.now() };
+  if (opts.baseUrl !== undefined && baseUrl) patch.baseUrl = baseUrl;
+  await store.updateBot(botId, patch);
+  return { botId, hasApiKey: true, model, ...(baseUrl ? { baseUrl } : {}) };
 }
 
 /** List models for a provider using a fresh key (connect form) or a stored bot key. */
 export async function listApiModels(
   store: OAuthStore,
   uid: string,
-  input: { provider: string; apiKey?: string; botId?: string },
-  opts: { cryptoKey?: string; send?: typeof fetch; secrets?: ApiBotSecretIO } = {},
+  input: { provider: string; apiKey?: string; botId?: string; baseUrl?: string },
+  opts: {
+    cryptoKey?: string;
+    send?: typeof fetch;
+    secrets?: ApiBotSecretIO;
+    allowPrivateBaseUrl?: boolean;
+    lookup?: LookupFn;
+  } = {},
 ): Promise<{ models: { id: string }[] }> {
   const provider = getBotProvider(input.provider);
   if (!provider) throw new OAuthError("invalid_request", `Fournisseur inconnu : « ${input.provider} ».`);
   let apiKey = (input.apiKey ?? "").trim();
+  let storedBase: string | undefined;
   if (!apiKey && input.botId) {
     const bot = await store.getBot(input.botId);
     if (!bot || bot.ownerUid !== uid || bot.mode !== "api") throw new OAuthError("invalid_request", "Bot API introuvable.");
     const cryptoKey = opts.cryptoKey ?? botCryptoKey();
     const secrets = opts.secrets ?? defaultSecrets;
     apiKey = (await secrets.readKey(input.botId, cryptoKey)) ?? "";
+    storedBase = bot.baseUrl;
   }
   if (!apiKey) throw new OAuthError("invalid_request", "Colle ta clé API pour lister les modèles.");
+  const rawBase = input.baseUrl !== undefined && input.baseUrl !== "" ? input.baseUrl : storedBase;
+  let prepared: { baseUrl?: string; send: typeof fetch };
   try {
-    const models = await provider.listModels(apiKey, opts.send);
+    prepared = await prepareProviderRequest(provider, rawBase, {
+      send: opts.send,
+      allowPrivate: opts.allowPrivateBaseUrl,
+      lookup: opts.lookup,
+    });
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+  try {
+    const models = await provider.listModels(apiKey, prepared.send, prepared.baseUrl);
     return { models };
   } catch (e) {
     if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
@@ -228,6 +339,8 @@ export interface ApiBotRunInput {
   names: Map<string, string>;
   cryptoKey?: string;
   send?: typeof fetch;
+  allowPrivateBaseUrl?: boolean;
+  lookup?: LookupFn;
   /** Prefer stream; fall back to complete if the body is not streamable. */
   preferStream?: boolean;
 }
@@ -247,20 +360,37 @@ export async function runApiBotTurn(input: ApiBotRunInput): Promise<{ ok: true }
   const transcript = input.messages
     .filter((m) => m.kind === "text")
     .map((m) => ({ author: author(m.authorId), text: m.text }));
-  const messages = museTurnMessages({
+  const messages = botTurnMessages({
     botName: input.bot.name,
     instruction: input.instruction,
     transcript,
     context: input.context,
   });
-  const model = input.bot.model || provider.defaultModel;
+  let model: string;
+  try {
+    model = assertSafeModelId(input.bot.model || provider.defaultModel);
+  } catch (e) {
+    return { ok: false, error: e instanceof OAuthError ? e.message : "Identifiant de modèle invalide." };
+  }
+
+  let prepared: { baseUrl?: string; send: typeof fetch };
+  try {
+    prepared = await prepareProviderRequest(provider, input.bot.baseUrl, {
+      send: input.send,
+      allowPrivate: input.allowPrivateBaseUrl,
+      lookup: input.lookup,
+    });
+  } catch (e) {
+    const msg = e instanceof ProviderError ? e.message : "Adresse du fournisseur refusée.";
+    return { ok: false, error: msg };
+  }
 
   let raw: string;
   try {
     if (input.preferStream !== false) {
-      raw = await provider.stream({ apiKey, model, messages, send: input.send });
+      raw = await provider.stream({ apiKey, model, messages, send: prepared.send, baseUrl: prepared.baseUrl });
     } else {
-      raw = await provider.complete({ apiKey, model, messages, send: input.send });
+      raw = await provider.complete({ apiKey, model, messages, send: prepared.send, baseUrl: prepared.baseUrl });
     }
   } catch (e) {
     const msg = e instanceof ProviderError ? e.message : "Appel au fournisseur impossible.";
