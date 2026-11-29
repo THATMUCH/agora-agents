@@ -1,5 +1,6 @@
 // Identités et jetons des bots que l'application branche elle-même (pas à pas) : sans terminal ni page d'autorisation,
 // le clic de l'utilisateur dans l'application vaut autorisation.
+import { assertCanAdmit } from "../../functions/src/admission/guard.js";
 import { OAuthError, issueTokens, sha256, slugify, upsertBot, type BotRecord, type OAuthStore } from "../../functions/src/oauthCore.js";
 import type { DocDb } from "./db.js";
 import { LOCAL_UID } from "./uiApi.js";
@@ -32,7 +33,7 @@ export class Agents {
     const existing = (await this.store.listBots(LOCAL_UID)).find((b) => slugify(b.name) === slug);
     if (existing && use === "distant" && !isRemote(existing)) throw new OAuthError("invalid_request", `Un bot de cet ordinateur s'appelle déjà « ${existing.name} » : choisis un autre nom.`);
     if (existing && use === "session" && isRemote(existing)) throw new OAuthError("invalid_request", `« ${existing.name} » est un bot distant : choisis un autre nom.`);
-    const bot = existing ?? (await upsertBot(this.store, LOCAL_UID, name, role, Date.now()));
+    const bot = existing ?? (await this.admitNew(name, role));
     const subtitle = role.trim().slice(0, 60);
     await this.db.doc(`bots/${bot.id}`).update({ ...(subtitle ? { subtitle } : {}), ...(use === "distant" ? { remote: true } : {}) });
     // Nouveau jeton distant : les précédents ne valent plus rien.
@@ -40,6 +41,11 @@ export class Agents {
     const { access } = await issueTokens(this.store, bot.id, LOCAL_UID, null, Date.now(), false);
     await this.db.doc(`oauth_tokens/${sha256(access)}`).update({ use });
     return { botId: bot.id, name: bot.name, token: access };
+  }
+
+  /** New bots count toward the admission limit. An existing name does not, and a rejected name does not either. */
+  private admitNew(name: string, role: string): Promise<BotRecord> {
+    return upsertBot(this.store, LOCAL_UID, name, role, Date.now(), (uid) => assertCanAdmit("bot", uid, Date.now()));
   }
 
   async revoke(token: string): Promise<void> {

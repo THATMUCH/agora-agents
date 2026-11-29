@@ -1,0 +1,30 @@
+import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { assertCanAdmit } from "./admission/guard.js";
+import { cleanCreatedRoomName, cleanInvitedBots } from "./admission/roomDraft.js";
+import { adminDb } from "./admin.js";
+import { requireUser } from "./oauthHttp.js";
+
+const callableOpts = { region: "europe-west1", invoker: "public" as const, cors: true, maxInstances: 3, timeoutSeconds: 30 };
+
+/**
+ * Create a room for the signed-in member. The client cannot write the room
+ * document itself (`firestore.rules`); this is the path both the hosted app
+ * and local mode use, so the admission counter applies to both.
+ */
+export const createRoomCall = onCall(callableOpts, async (request) => {
+  const uid = requireUser(request);
+  const data = (request.data ?? {}) as Record<string, unknown>;
+  const name = cleanCreatedRoomName(data.name);
+  if (!name) throw new HttpsError("invalid-argument", "Donne un nom au salon.");
+  const bots = cleanInvitedBots(data.botIds);
+  if (!bots.ok) throw new HttpsError("invalid-argument", "Liste de bots invalide.");
+  await assertCanAdmit("room", uid, Date.now());
+  const ref = await adminDb().collection("rooms").add({
+    ownerUid: uid,
+    name,
+    createdAt: Date.now(),
+    ...(bots.botIds ? { botIds: bots.botIds } : {}),
+    turn: { state: "idle", speakerId: null, turnsSinceHuman: 0 },
+  });
+  return { id: ref.id };
+});

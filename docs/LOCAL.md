@@ -42,7 +42,7 @@ Menu **Agora Agents → Réglages de l'IA…** (⌘,). The window opens by itsel
 | OpenAI or a compatible service | model, server address, key (no key for a server on this computer) |
 | Anthropic (Claude) | your key (suggested model: `claude-opus-5-5`) |
 
-Keys are encrypted with the system keychain and never shown again. If you change the server address, enter the key again, so a saved key is never sent somewhere else. macOS may ask for keychain access (notably after rebuilding the app): choose *Always allow*. The room opens without waiting for your answer. The daily limit (`AI_DAILY_LIMIT`, 400 calls) applies here too.
+Keys are encrypted with the system keychain and never shown again. If you change the server address, enter the key again, so a saved key is never sent somewhere else. macOS may ask for keychain access (notably after rebuilding the app): choose *Always allow*. The room opens without waiting for your answer. The daily limit (`AI_DAILY_LIMIT`, 400 calls) applies here too. New rooms and new bots are also counted: see [ADMISSION.md](ADMISSION.md).
 
 ## Connect an AI, step by step
 

@@ -130,8 +130,8 @@ export function botVisual(name: string): { initials: string; color: string } {
   return { initials, color: PALETTE[h % PALETTE.length] };
 }
 
-/** Crée le bot (ou retrouve le tien s'il porte déjà ce nom : même identité, même historique). */
-export async function upsertBot(store: OAuthStore, uid: string, rawName: string, rawSubtitle: string | undefined, now: number): Promise<BotRecord> {
+/** Creates the bot, or returns the caller's existing bot of the same name. `beforeNewBot` runs only when this call would create a bot. */
+export async function upsertBot(store: OAuthStore, uid: string, rawName: string, rawSubtitle: string | undefined, now: number, beforeNewBot?: (uid: string) => Promise<void>): Promise<BotRecord> {
   const name = rawName.trim().slice(0, 40);
   const baseId = slugify(name);
   if (baseId.length < 2) throw new OAuthError("invalid_request", "Le nom du bot doit contenir au moins 2 lettres ou chiffres.");
@@ -145,6 +145,7 @@ export async function upsertBot(store: OAuthStore, uid: string, rawName: string,
     if (existing && existing.ownerUid !== uid) throw new OAuthError("invalid_request", "Ce nom est déjà pris, essaie-en un autre.");
   }
   const subtitle = (rawSubtitle ?? "").trim().slice(0, 60) || existing?.subtitle || "Bot MCP";
+  if (!existing && beforeNewBot) await beforeNewBot(uid);
   const bot: BotRecord = { id, name, subtitle, ...botVisual(name), ownerUid: uid, createdAt: existing?.createdAt ?? now, restUntil: existing?.restUntil ?? null, restReason: existing?.restReason ?? null };
   await store.putBot(bot);
   return bot;
@@ -289,9 +290,10 @@ export async function approve(
   store: OAuthStore,
   input: { uid: string; params: AuthorizeParams; botName: string; subtitle?: string },
   now: number,
+  beforeNewBot?: (uid: string) => Promise<void>,
 ): Promise<{ redirectUrl: string; bot: BotRecord }> {
   await checkAuthorize(store, input.params);
-  const bot = await upsertBot(store, input.uid, input.botName, input.subtitle, now);
+  const bot = await upsertBot(store, input.uid, input.botName, input.subtitle, now, beforeNewBot);
   const code = newSecret("sac");
   await store.putCode(sha256(code), {
     clientId: input.params.clientId,
@@ -365,8 +367,8 @@ export async function authenticate(store: OAuthStore, token: string | undefined,
 }
 
 /** Lien avec jeton pour un bot dont le client ne sait pas faire OAuth (généré depuis l'interface, par un membre). */
-export async function createLinkToken(store: OAuthStore, uid: string, name: string, subtitle: string | undefined, now: number) {
-  const bot = await upsertBot(store, uid, name, subtitle, now);
+export async function createLinkToken(store: OAuthStore, uid: string, name: string, subtitle: string | undefined, now: number, beforeNewBot?: (uid: string) => Promise<void>) {
+  const bot = await upsertBot(store, uid, name, subtitle, now, beforeNewBot);
   const { access } = await issueTokens(store, bot.id, uid, null, now, false);
   return { bot, token: access };
 }
