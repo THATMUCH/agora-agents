@@ -59,6 +59,8 @@ export interface Message {
   /** Carte de branchement posée par l'orchestrateur (version locale) : la valider déclenche une action, rien n'entre en mémoire */
   setup?: boolean;
   ts: number;
+  /** Bot ids chosen in the mention picker. Routing only: it does not grant a permission. */
+  targets?: string[];
 }
 
 /** rule = règle durable · decision = décision validée · fact = fait · state = état (statut, synthèse). Absent sur les anciens faits : voir `kindOf`. */

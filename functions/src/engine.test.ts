@@ -579,6 +579,50 @@ test("lot 1 : la synthèse de Maestro est déposée en mémoire avec le type « 
   assert.deepEqual(kinds, ["state"]);
 });
 
+test("the mention picker id chooses the bot, not the typed @name", async () => {
+  const t = setup(two(), [{ next: "atlas", reason: "should not be asked" }]);
+  const msg = t.add("human", "@Atlas qu'en penses-tu ?");
+  msg.targets = ["ceo"];
+  await t.engine.onHuman(msg);
+  assert.equal(t.state.turn.speakerId, "ceo");
+  assert.equal(t.calls.length, 0);
+  assert.ok(t.notes().some((note) => note.includes("CEO") && note.includes("mentionné")));
+});
+
+test("a picker id that matches no bot does not fall back to the typed @name", async () => {
+  const t = setup([bot("atlas", "Atlas", false), bot("ceo", "CEO")], null);
+  const msg = t.add("human", "@Atlas hello");
+  msg.targets = ["missing"];
+  await t.engine.onHuman(msg);
+  assert.equal(t.state.turn.speakerId, "ceo");
+  assert.ok(t.notes().some((note) => note.includes("seul bot en ligne")));
+  assert.ok(!t.notes().some((note) => note.includes("mentionné")));
+});
+
+test("two bots with the same name are not chosen from the typed @name alone", async () => {
+  const t = setup([bot("atlas-a", "Atlas"), bot("atlas-b", "Atlas")], [{ next: null, reason: "neither" }]);
+  await t.converse("@Atlas hello");
+  assert.ok(t.notes().some((note) => note.includes("choix par défaut")));
+  assert.ok(!t.notes().some((note) => note.includes("mentionné")));
+});
+
+test("the same typed name still reaches the bot whose id was picked", async () => {
+  const twins = [bot("atlas-a", "Atlas"), bot("atlas-b", "Atlas")];
+  const t = setup(twins, [{ next: "atlas-a", reason: "should not be asked" }]);
+  const msg = t.add("human", "@Atlas hello");
+  msg.targets = ["atlas-b"];
+  await t.engine.onHuman(msg);
+  assert.equal(t.state.turn.speakerId, "atlas-b");
+  assert.equal(t.calls.length, 0);
+});
+
+test("a typed @name does not select a bot whose name is only a prefix", async () => {
+  const t = setup([bot("c", "C"), bot("ceo", "CEO")], [{ next: null, reason: "done" }]);
+  await t.converse("@CEO hello");
+  assert.deepEqual(t.spoken(), ["ceo"]);
+  assert.ok(t.notes().some((note) => note.includes("mentionné")));
+});
+
 test("l'orchestrateur sait qui est en ligne, qui ne l'est pas, et ce que fait chacun", async () => {
   const working: BotInfo = { ...bot("claude", "Claude"), activity: "Je relis le plan", activityTs: NOW - 5_000 };
   const stale: BotInfo = { ...bot("muse", "Muse"), activity: "Ancienne tâche", activityTs: NOW - 10 * 60_000 };
