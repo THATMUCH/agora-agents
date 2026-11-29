@@ -3,6 +3,8 @@
  * Auth: x-goog-api-key. Base: https://generativelanguage.googleapis.com/v1beta
  */
 import { errorFromStatus, networkError, ProviderError } from "./errors.js";
+import { readBoundedErrorSnippet, readBoundedJson, readBoundedSse } from "./boundedBody.js";
+import { requireSafeModelId } from "./modelId.js";
 import { PROVIDER_TIMEOUT_MS } from "./timeout.js";
 import type { ChatMessage, CompleteOptions, ModelProvider, ProviderModel, StreamOptions } from "./types.js";
 
@@ -22,13 +24,7 @@ function headers(apiKey: string, extra: Record<string, string> = {}): Record<str
 }
 
 async function readError(res: Response): Promise<ProviderError> {
-  let snippet = "";
-  try {
-    snippet = (await res.text()).slice(0, 300);
-  } catch {
-    /* ignore */
-  }
-  return errorFromStatus(res.status, snippet);
+  return errorFromStatus(res.status, await readBoundedErrorSnippet(res));
 }
 
 /** Map room messages to Gemini `contents` + optional systemInstruction. */
@@ -80,8 +76,10 @@ export function geminiStreamDelta(data: string): string | null {
   return text || null;
 }
 
-function modelPath(model: string): string {
-  return model.startsWith("models/") ? model : `models/${model}`;
+/** Build the models/… path segment after validating the id (no `..`, bounded charset). */
+export function modelPath(model: string): string {
+  const safe = requireSafeModelId(model);
+  return safe.startsWith("models/") ? safe : `models/${safe}`;
 }
 
 async function postGenerate(opts: CompleteOptions, stream: boolean): Promise<Response> {
@@ -117,7 +115,7 @@ export async function geminiListModels(apiKey: string, send: typeof fetch = fetc
     throw networkError(e);
   }
   if (!res.ok) throw await readError(res);
-  const json = (await res.json()) as { models?: Array<{ name?: unknown; supportedGenerationMethods?: string[] }> };
+  const json = (await readBoundedJson(res)) as { models?: Array<{ name?: unknown; supportedGenerationMethods?: string[] }> };
   if (!Array.isArray(json.models)) throw new ProviderError("Réponse modèles illisible.", "bad_response");
   return json.models
     .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent"))
@@ -132,7 +130,7 @@ export async function geminiListModels(apiKey: string, send: typeof fetch = fetc
 export async function geminiComplete(opts: CompleteOptions): Promise<string> {
   const res = await postGenerate(opts, false);
   if (!res.ok) throw await readError(res);
-  const text = geminiText(await res.json());
+  const text = geminiText(await readBoundedJson(res));
   if (!text.trim()) throw new ProviderError("Le fournisseur a renvoyé une réponse vide.", "bad_response");
   return text;
 }
@@ -141,7 +139,7 @@ export async function geminiStream(opts: StreamOptions): Promise<string> {
   const res = await postGenerate(opts, true);
   if (!res.ok) throw await readError(res);
   if (!res.body) {
-    const text = geminiText(await res.json());
+    const text = geminiText(await readBoundedJson(res));
     if (text) {
       opts.onDelta?.(text);
       return text;
@@ -149,32 +147,7 @@ export async function geminiStream(opts: StreamOptions): Promise<string> {
     throw new ProviderError("Flux de réponse absent.", "bad_response");
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let full = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.startsWith("data:")) continue;
-      const delta = geminiStreamDelta(line.slice(5).trimStart());
-      if (delta) {
-        full += delta;
-        opts.onDelta?.(delta);
-      }
-    }
-  }
-  if (buffer.startsWith("data:")) {
-    const delta = geminiStreamDelta(buffer.slice(5).trimStart());
-    if (delta) {
-      full += delta;
-      opts.onDelta?.(delta);
-    }
-  }
+  const full = await readBoundedSse(res.body, geminiStreamDelta, opts.onDelta);
   if (!full.trim()) throw new ProviderError("Le fournisseur a renvoyé une réponse vide.", "bad_response");
   return full;
 }

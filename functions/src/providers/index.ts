@@ -2,6 +2,7 @@ import { anthropicProvider } from "./anthropic.js";
 import { geminiProvider } from "./gemini.js";
 import { museProvider } from "./muse.js";
 import { openaiProvider } from "./openai.js";
+import { assertAgoraLocalNotInCloud } from "./ssrf.js";
 import type { ModelProvider } from "./types.js";
 
 export type { ChatMessage, CompleteOptions, ModelProvider, ProviderModel, StreamOptions } from "./types.js";
@@ -12,7 +13,13 @@ export { anthropicProvider, ANTHROPIC_DEFAULT_BASE, ANTHROPIC_DEFAULT_MODEL } fr
 export { geminiProvider, GEMINI_DEFAULT_BASE, GEMINI_DEFAULT_MODEL } from "./gemini.js";
 export { botTurnMessages } from "./turnMessages.js";
 export { PROVIDER_TIMEOUT_MS } from "./timeout.js";
-export { assertSafeBaseUrl, isBlockedIp, isLocalRuntime, type LookupFn } from "./ssrf.js";
+export { assertSafeBaseUrl, assertAgoraLocalNotInCloud, isBlockedIp, isLocalRuntime, type LookupFn } from "./ssrf.js";
+export { createPinnedFetch } from "./pinnedFetch.js";
+export { assertSafeModelId, isSafeModelId } from "./modelId.js";
+export { MAX_JSON_BYTES, MAX_ERROR_BYTES, MAX_STREAM_CHARS, readBoundedJson, readBoundedText, readBoundedSse, BodyTooLargeError } from "./boundedBody.js";
+
+// Fail closed if a hosted Functions process is misconfigured with AGORA_LOCAL.
+assertAgoraLocalNotInCloud();
 
 /** Providers available for API-connected bots. Add a new case here when supporting another vendor. */
 export const BOT_PROVIDERS: Record<string, ModelProvider> = {

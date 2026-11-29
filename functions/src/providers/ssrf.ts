@@ -1,8 +1,10 @@
 /**
  * SSRF guard for user-supplied provider base URLs.
- * Cloud: https only; hostname must not resolve to private / loopback / link-local.
+ * Cloud: https only; hostname must not resolve to private / loopback / link-local /
+ * documentation / NAT64-to-private / 6to4-to-private addresses.
  * Local mode (AGORA_LOCAL=1): private and loopback addresses are allowed so Ollama /
  * LM Studio on this machine work; http is accepted only for those addresses.
+ * AGORA_LOCAL is refused when Cloud Functions env (K_SERVICE / FUNCTION_TARGET) is set.
  */
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -10,8 +12,16 @@ import { ProviderError } from "./errors.js";
 
 export type LookupFn = (hostname: string) => Promise<string[]>;
 
+/** Refuse AGORA_LOCAL inside a Cloud Functions / Cloud Run process. */
+export function assertAgoraLocalNotInCloud(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.AGORA_LOCAL === "1" && (env.K_SERVICE || env.FUNCTION_TARGET)) {
+    throw new Error("AGORA_LOCAL must not be set in the Cloud Functions runtime.");
+  }
+}
+
 /** True when this process is the local (SQLite / Electron) server. */
 export function isLocalRuntime(env: NodeJS.ProcessEnv = process.env): boolean {
+  assertAgoraLocalNotInCloud(env);
   return env.AGORA_LOCAL === "1";
 }
 
@@ -23,52 +33,168 @@ function ipv4ToInt(ip: string): number | null {
     if (!/^\d{1,3}$/.test(p)) return null;
     const v = Number(p);
     if (v > 255) return null;
-    // Keep the accumulator unsigned: JS << is signed 32-bit.
     n = ((n << 8) >>> 0) + v;
   }
   return n >>> 0;
 }
 
-/** Mask then compare as unsigned (JS bitwise ops are signed 32-bit). */
 function ipv4In(n: number, mask: number, prefix: number): boolean {
   return ((n & mask) >>> 0) === (prefix >>> 0);
 }
 
+/** True for private, loopback, link-local, unspecified, and other non-public IPv4. */
+export function isBlockedIpv4Int(n: number): boolean {
+  if (ipv4In(n, 0xff000000, 0x00000000)) return true;
+  if (ipv4In(n, 0xff000000, 0x0a000000)) return true;
+  if (ipv4In(n, 0xff000000, 0x7f000000)) return true;
+  if (ipv4In(n, 0xffff0000, 0xa9fe0000)) return true;
+  if (ipv4In(n, 0xfff00000, 0xac100000)) return true;
+  if (ipv4In(n, 0xffff0000, 0xc0a80000)) return true;
+  if (ipv4In(n, 0xffc00000, 0x64400000)) return true;
+  if (ipv4In(n, 0xffffff00, 0xc0000000)) return true;
+  if (ipv4In(n, 0xffffff00, 0xc0000200)) return true;
+  if (ipv4In(n, 0xffffff00, 0xc6336400)) return true;
+  if (ipv4In(n, 0xffffff00, 0xcb007100)) return true;
+  if (ipv4In(n, 0xfffe0000, 0xc6120000)) return true;
+  if (ipv4In(n, 0xf0000000, 0xe0000000)) return true;
+  if (ipv4In(n, 0xf0000000, 0xf0000000)) return true;
+  return false;
+}
+
+/**
+ * Expand an IPv6 textual address into 16 bytes.
+ * Accepts forms Node's URL parser emits (e.g. ::ffff:7f00:1).
+ */
+export function parseIpv6Bytes(ip: string): Uint8Array | null {
+  const raw = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!raw || raw.includes(".")) {
+    // Dotted quad should already have been rewritten by URL; reject leftovers.
+    if (raw.includes(".")) {
+      const m = raw.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+      if (!m) return null;
+      const v4 = ipv4ToInt(m[2]);
+      if (v4 === null) return null;
+      const head = m[1];
+      const hexTail = ((v4 >>> 16) & 0xffff).toString(16) + ":" + (v4 & 0xffff).toString(16);
+      return parseIpv6Bytes(head + hexTail);
+    }
+  }
+  if ((raw.match(/::/g) || []).length > 1) return null;
+  let head: string[];
+  let tail: string[];
+  if (raw.includes("::")) {
+    const [h, t] = raw.split("::");
+    head = h ? h.split(":") : [];
+    tail = t ? t.split(":") : [];
+  } else {
+    head = raw.split(":");
+    tail = [];
+  }
+  if (head.some((p) => p.length > 4) || tail.some((p) => p.length > 4)) return null;
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0) return null;
+  if (!raw.includes("::") && head.length !== 8) return null;
+  const parts = [...head, ...Array(missing).fill("0"), ...tail];
+  if (parts.length !== 8) return null;
+  const out = new Uint8Array(16);
+  for (let i = 0; i < 8; i++) {
+    if (!/^[0-9a-f]{0,4}$/.test(parts[i])) return null;
+    const v = parseInt(parts[i] || "0", 16);
+    if (!Number.isFinite(v) || v > 0xffff) return null;
+    out[i * 2] = (v >>> 8) & 0xff;
+    out[i * 2 + 1] = v & 0xff;
+  }
+  return out;
+}
+
+function u16(bytes: Uint8Array, i: number): number {
+  return ((bytes[i] << 8) | bytes[i + 1]) >>> 0;
+}
+
+function prefixMatch(bytes: Uint8Array, prefix: number[], prefixBits: number): boolean {
+  const full = Math.floor(prefixBits / 8);
+  for (let i = 0; i < full; i++) {
+    if (bytes[i] !== (prefix[i] ?? 0)) return false;
+  }
+  const rem = prefixBits % 8;
+  if (rem === 0) return true;
+  const mask = (0xff << (8 - rem)) & 0xff;
+  return (bytes[full] & mask) === ((prefix[full] ?? 0) & mask);
+}
+
+function bytesToIpv4Int(bytes: Uint8Array, offset: number): number {
+  return ((bytes[offset] << 24) >>> 0) + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3];
+}
+
+/** Embedded IPv4 for mapped / compatible / NAT64 / 6to4 prefixes, or null. */
+export function embeddedIpv4(bytes: Uint8Array): number | null {
+  // ::ffff:0:0/96 (IPv4-mapped)
+  if (prefixMatch(bytes, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff], 96)) {
+    return bytesToIpv4Int(bytes, 12);
+  }
+  // ::/96 (IPv4-compatible, deprecated) — excludes :: and ::1 handled elsewhere
+  if (prefixMatch(bytes, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 96)) {
+    const v4 = bytesToIpv4Int(bytes, 12);
+    if (v4 === 0 || v4 === 1) return null; // :: and ::1
+    return v4;
+  }
+  // 64:ff9b::/96 (NAT64 well-known)
+  if (u16(bytes, 0) === 0x64 && u16(bytes, 2) === 0xff9b && u16(bytes, 4) === 0 && u16(bytes, 6) === 0 && u16(bytes, 8) === 0 && u16(bytes, 10) === 0) {
+    return bytesToIpv4Int(bytes, 12);
+  }
+  // 64:ff9b:1::/48 (NAT64)
+  if (u16(bytes, 0) === 0x64 && u16(bytes, 2) === 0xff9b && u16(bytes, 4) === 1) {
+    return bytesToIpv4Int(bytes, 12);
+  }
+  // 2002::/16 (6to4) — IPv4 in bits 16–48
+  if (u16(bytes, 0) === 0x2002) {
+    return bytesToIpv4Int(bytes, 2);
+  }
+  return null;
+}
+
+function isBlockedIpv6Bytes(bytes: Uint8Array): boolean {
+  const embedded = embeddedIpv4(bytes);
+  if (embedded !== null) return isBlockedIpv4Int(embedded);
+
+  // ::/128 unspecified, ::1 loopback
+  const allZero = bytes.every((b) => b === 0);
+  if (allZero) return true;
+  if (allZero === false && bytes.slice(0, 15).every((b) => b === 0) && bytes[15] === 1) return true;
+
+  // fc00::/7 ULA
+  if ((bytes[0] & 0xfe) === 0xfc) return true;
+  // fe80::/10 link-local
+  if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return true;
+  // fec0::/10 site-local (deprecated)
+  if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0xc0) return true;
+  // ff00::/8 multicast
+  if (bytes[0] === 0xff) return true;
+  // 100::/64 discard-only
+  if (u16(bytes, 0) === 0x0100 && u16(bytes, 2) === 0 && u16(bytes, 4) === 0 && u16(bytes, 6) === 0) return true;
+  // 2001:db8::/32 documentation
+  if (u16(bytes, 0) === 0x2001 && u16(bytes, 2) === 0x0db8) return true;
+  // 2001::/32 Teredo
+  if (u16(bytes, 0) === 0x2001 && u16(bytes, 2) === 0) return true;
+
+  // Allow only global unicast 2000::/3
+  if ((bytes[0] & 0xe0) !== 0x20) return true;
+  return false;
+}
+
 /** True for private, loopback, link-local, unspecified, and other non-public IPs. */
 export function isBlockedIp(ip: string): boolean {
-  const v4mapped = ip.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (v4mapped) return isBlockedIp(v4mapped[1]);
-
-  const v = isIP(ip);
+  const host = ip.replace(/^\[|\]$/g, "");
+  const v = isIP(host);
   if (v === 4) {
-    const n = ipv4ToInt(ip);
+    const n = ipv4ToInt(host);
     if (n === null) return true;
-    // 0.0.0.0/8, 10/8, 127/8, 169.254/16, 172.16/12, 192.168/16, 100.64/10 (CGNAT),
-    // 192.0.0.0/24, documentation ranges, multicast, reserved.
-    if (ipv4In(n, 0xff000000, 0x00000000)) return true;
-    if (ipv4In(n, 0xff000000, 0x0a000000)) return true;
-    if (ipv4In(n, 0xff000000, 0x7f000000)) return true;
-    if (ipv4In(n, 0xffff0000, 0xa9fe0000)) return true;
-    if (ipv4In(n, 0xfff00000, 0xac100000)) return true;
-    if (ipv4In(n, 0xffff0000, 0xc0a80000)) return true;
-    if (ipv4In(n, 0xffc00000, 0x64400000)) return true;
-    if (ipv4In(n, 0xffffff00, 0xc0000000)) return true;
-    if (ipv4In(n, 0xffffff00, 0xc0000200)) return true;
-    if (ipv4In(n, 0xffffff00, 0xc6336400)) return true;
-    if (ipv4In(n, 0xffffff00, 0xcb007100)) return true;
-    if (ipv4In(n, 0xfffe0000, 0xc6120000)) return true;
-    if (ipv4In(n, 0xf0000000, 0xe0000000)) return true;
-    if (ipv4In(n, 0xf0000000, 0xf0000000)) return true;
-    return false;
+    return isBlockedIpv4Int(n);
   }
   if (v === 6) {
-    const lower = ip.toLowerCase();
-    if (lower === "::" || lower === "::1") return true;
-    // Unique local (fc00::/7), link-local (fe80::/10), multicast (ff00::/8).
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-    if (/^fe[89ab]/.test(lower)) return true;
-    if (lower.startsWith("ff")) return true;
-    return false;
+    const bytes = parseIpv6Bytes(host);
+    if (!bytes) return true;
+    return isBlockedIpv6Bytes(bytes);
   }
   return true;
 }
@@ -100,7 +226,6 @@ export async function assertSafeBaseUrl(
     throw new ProviderError("L'adresse ne doit contenir ni identifiant ni mot de passe.", "other");
   }
   if (url.search) {
-    // Path is fine (e.g. /v1); query strings are unusual and rejected to avoid odd proxy tricks.
     throw new ProviderError("L'adresse de base ne doit pas contenir de requête.", "other");
   }
 
@@ -118,7 +243,6 @@ export async function assertSafeBaseUrl(
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (!host) throw new ProviderError("Adresse de base du fournisseur invalide.", "other");
 
-  // Literal IP in the URL: check it directly (no DNS).
   if (isIP(host)) {
     if (!allowPrivate && isBlockedIp(host)) {
       throw new ProviderError("L'adresse ne doit pas cibler une adresse privée ou locale.", "other");
@@ -143,7 +267,6 @@ export async function assertSafeBaseUrl(
     throw new ProviderError("L'adresse ne doit pas cibler une adresse privée ou locale.", "other");
   }
   if (proto === "http:" && !addrs.every(isBlockedIp)) {
-    // http to a name that also resolves publicly would be an open redirect / SSRF risk.
     throw new ProviderError("http n'est autorisé que si l'hôte ne résout que vers des adresses locales.", "other");
   }
 

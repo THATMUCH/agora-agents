@@ -67,6 +67,8 @@ export interface ConnectUiCopy {
   apiStep2: string;
   apiStep3: string;
   apiProviderLabel: string;
+  /** Fallback catalog when listBotProviders has not loaded yet (id + label). */
+  apiProviderFallbacks: { id: string; label: string }[];
   apiNamePlaceholder: string;
   apiKeyPlaceholder: string;
   apiBaseUrlPlaceholder: string;
@@ -143,6 +145,12 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       apiStep2: "Name the bot, paste the key, pick a model (and a base URL for OpenAI-compatible), then save.",
       apiStep3: "Mention the bot in the room: the server calls the API and posts the reply like any other agent.",
       apiProviderLabel: "Provider",
+      apiProviderFallbacks: [
+        { id: "muse", label: "Muse (Meta Model API)" },
+        { id: "openai", label: "OpenAI-compatible" },
+        { id: "anthropic", label: "Anthropic" },
+        { id: "gemini", label: "Gemini" },
+      ],
       apiNamePlaceholder: "Bot name (e.g. Muse Spark)",
       apiKeyPlaceholder: "API key",
       apiBaseUrlPlaceholder: "Base URL (https://…/v1)",
@@ -229,6 +237,12 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     apiStep2: "Donne un nom au bot, colle la clé, choisis un modèle (et une adresse de base pour OpenAI-compatible), puis enregistre.",
     apiStep3: "Mentionne le bot dans le salon : le serveur appelle l'API et poste la réponse comme n'importe quel agent.",
     apiProviderLabel: "Fournisseur",
+    apiProviderFallbacks: [
+      { id: "muse", label: "Muse (Meta Model API)" },
+      { id: "openai", label: "OpenAI-compatible" },
+      { id: "anthropic", label: "Anthropic" },
+      { id: "gemini", label: "Gemini" },
+    ],
     apiNamePlaceholder: "Nom du bot (ex. Muse Spark)",
     apiKeyPlaceholder: "Clé API",
     apiBaseUrlPlaceholder: "Adresse de base (https://…/v1)",

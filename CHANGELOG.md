@@ -14,6 +14,10 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 - Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
 
+### Security
+
+- API-bot SSRF hardening: full IPv6 / embedded-IPv4 checks, request-time DNS re-check with pinned undici lookup, bounded provider response bodies, and model-id path validation ([#95](https://github.com/THATMUCH/agora-agents/pull/95)).
+
 ## [0.1.0] - 2026-11-29
 
 The first version. The interface is in French.

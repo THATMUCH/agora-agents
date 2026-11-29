@@ -3,6 +3,7 @@
  * Ollama / LM Studio with an OpenAI-shaped /v1, …).
  */
 import { errorFromStatus, networkError, ProviderError } from "./errors.js";
+import { MAX_JSON_BYTES, readBoundedErrorSnippet, readBoundedJson, readBoundedSse } from "./boundedBody.js";
 import { PROVIDER_TIMEOUT_MS } from "./timeout.js";
 import type { CompleteOptions, ProviderModel, StreamOptions } from "./types.js";
 
@@ -20,13 +21,7 @@ export function bearerHeaders(apiKey: string, extra: Record<string, string> = {}
 }
 
 async function readError(res: Response): Promise<ProviderError> {
-  let snippet = "";
-  try {
-    snippet = (await res.text()).slice(0, 300);
-  } catch {
-    /* ignore */
-  }
-  return errorFromStatus(res.status, snippet);
+  return errorFromStatus(res.status, await readBoundedErrorSnippet(res));
 }
 
 /** Text of a non-streaming chat completion (`choices[0].message.content`). */
@@ -55,7 +50,6 @@ async function postChat(opts: CompleteOptions, defaultBase: string, stream: bool
   const body = {
     model: opts.model,
     messages: opts.messages.map((m) => ({
-      // OpenAI-compatible servers usually treat developer as system.
       role: m.role === "developer" ? "system" : m.role,
       content: m.content,
     })),
@@ -93,7 +87,7 @@ export async function openaiListModels(
     throw networkError(e);
   }
   if (!res.ok) throw await readError(res);
-  const json = (await res.json()) as { data?: Array<{ id?: unknown }> };
+  const json = (await readBoundedJson(res, MAX_JSON_BYTES)) as { data?: Array<{ id?: unknown }> };
   if (!Array.isArray(json.data)) throw new ProviderError("Réponse modèles illisible.", "bad_response");
   return json.data
     .map((m) => (typeof m?.id === "string" ? { id: m.id } : null))
@@ -103,7 +97,7 @@ export async function openaiListModels(
 export async function openaiComplete(opts: CompleteOptions, defaultBase: string): Promise<string> {
   const res = await postChat(opts, defaultBase, false);
   if (!res.ok) throw await readError(res);
-  const text = openaiChatText(await res.json());
+  const text = openaiChatText(await readBoundedJson(res));
   if (!text.trim()) throw new ProviderError("Le fournisseur a renvoyé une réponse vide.", "bad_response");
   return text;
 }
@@ -112,7 +106,7 @@ export async function openaiStream(opts: StreamOptions, defaultBase: string): Pr
   const res = await postChat(opts, defaultBase, true);
   if (!res.ok) throw await readError(res);
   if (!res.body) {
-    const text = openaiChatText(await res.json());
+    const text = openaiChatText(await readBoundedJson(res));
     if (text) {
       opts.onDelta?.(text);
       return text;
@@ -120,33 +114,7 @@ export async function openaiStream(opts: StreamOptions, defaultBase: string): Pr
     throw new ProviderError("Flux de réponse absent.", "bad_response");
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let full = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.startsWith("data:")) continue;
-      const data = line.slice(5).trimStart();
-      const delta = openaiStreamDelta(data);
-      if (delta) {
-        full += delta;
-        opts.onDelta?.(delta);
-      }
-    }
-  }
-  if (buffer.startsWith("data:")) {
-    const delta = openaiStreamDelta(buffer.slice(5).trimStart());
-    if (delta) {
-      full += delta;
-      opts.onDelta?.(delta);
-    }
-  }
+  const full = await readBoundedSse(res.body, openaiStreamDelta, opts.onDelta);
   if (!full.trim()) throw new ProviderError("Le fournisseur a renvoyé une réponse vide.", "bad_response");
   return full;
 }

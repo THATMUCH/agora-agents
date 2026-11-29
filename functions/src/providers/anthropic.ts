@@ -3,6 +3,7 @@
  * Auth: x-api-key + anthropic-version. No AGPL code; plain fetch only.
  */
 import { errorFromStatus, networkError, ProviderError } from "./errors.js";
+import { readBoundedErrorSnippet, readBoundedJson, readBoundedSse } from "./boundedBody.js";
 import { PROVIDER_TIMEOUT_MS } from "./timeout.js";
 import type { ChatMessage, CompleteOptions, ModelProvider, ProviderModel, StreamOptions } from "./types.js";
 
@@ -24,13 +25,7 @@ function headers(apiKey: string, extra: Record<string, string> = {}): Record<str
 }
 
 async function readError(res: Response): Promise<ProviderError> {
-  let snippet = "";
-  try {
-    snippet = (await res.text()).slice(0, 300);
-  } catch {
-    /* ignore */
-  }
-  return errorFromStatus(res.status, snippet);
+  return errorFromStatus(res.status, await readBoundedErrorSnippet(res));
 }
 
 /** Split developer/system messages from the turn transcript for the Messages API. */
@@ -116,7 +111,7 @@ export async function anthropicListModels(apiKey: string, send: typeof fetch = f
     throw networkError(e);
   }
   if (!res.ok) throw await readError(res);
-  const json = (await res.json()) as { data?: Array<{ id?: unknown }> };
+  const json = (await readBoundedJson(res)) as { data?: Array<{ id?: unknown }> };
   if (!Array.isArray(json.data)) throw new ProviderError("Réponse modèles illisible.", "bad_response");
   return json.data
     .map((m) => (typeof m?.id === "string" ? { id: m.id } : null))
@@ -126,7 +121,7 @@ export async function anthropicListModels(apiKey: string, send: typeof fetch = f
 export async function anthropicComplete(opts: CompleteOptions): Promise<string> {
   const res = await postMessages(opts, false);
   if (!res.ok) throw await readError(res);
-  const text = anthropicText(await res.json());
+  const text = anthropicText(await readBoundedJson(res));
   if (!text.trim()) throw new ProviderError("Le fournisseur a renvoyé une réponse vide.", "bad_response");
   return text;
 }
@@ -135,7 +130,7 @@ export async function anthropicStream(opts: StreamOptions): Promise<string> {
   const res = await postMessages(opts, true);
   if (!res.ok) throw await readError(res);
   if (!res.body) {
-    const text = anthropicText(await res.json());
+    const text = anthropicText(await readBoundedJson(res));
     if (text) {
       opts.onDelta?.(text);
       return text;
@@ -143,32 +138,7 @@ export async function anthropicStream(opts: StreamOptions): Promise<string> {
     throw new ProviderError("Flux de réponse absent.", "bad_response");
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let full = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.startsWith("data:")) continue;
-      const delta = anthropicStreamDelta(line.slice(5).trimStart());
-      if (delta) {
-        full += delta;
-        opts.onDelta?.(delta);
-      }
-    }
-  }
-  if (buffer.startsWith("data:")) {
-    const delta = anthropicStreamDelta(buffer.slice(5).trimStart());
-    if (delta) {
-      full += delta;
-      opts.onDelta?.(delta);
-    }
-  }
+  const full = await readBoundedSse(res.body, anthropicStreamDelta, opts.onDelta);
   if (!full.trim()) throw new ProviderError("Le fournisseur a renvoyé une réponse vide.", "bad_response");
   return full;
 }

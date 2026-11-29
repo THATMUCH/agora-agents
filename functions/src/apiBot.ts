@@ -7,6 +7,8 @@ import { containsSecret } from "./guards.js";
 import { botVisual, OAuthError, reservedIds, slugify, type BotRecord, type OAuthStore } from "./oauthCore.js";
 import { botCryptoKey, botSecretAad, deleteBotSecret, putBotSecret, readBotApiKey, sealApiKey, type BotSecretRecord } from "./botSecrets.js";
 import { assertSafeBaseUrl, botTurnMessages, getBotProvider, isLocalRuntime, ProviderError, type ModelProvider } from "./providers/index.js";
+import { assertSafeModelId } from "./providers/modelId.js";
+import { createPinnedFetch } from "./providers/pinnedFetch.js";
 import type { LookupFn } from "./providers/ssrf.js";
 import type { Msg } from "./engine.js";
 import { adminDb } from "./admin.js";
@@ -54,6 +56,7 @@ function cleanKey(raw: string): string {
 /**
  * Resolve and validate an optional custom base URL for the provider.
  * Fixed-base providers ignore a client-supplied URL (use their default).
+ * Call this again before every outbound request (DNS rebinding).
  */
 export async function resolveBotBaseUrl(
   provider: ModelProvider,
@@ -70,6 +73,30 @@ export async function resolveBotBaseUrl(
     if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
     throw e;
   }
+}
+
+/**
+ * Re-validate a custom base URL and return a fetch that pins DNS (or the test inject).
+ * Fixed-base providers skip pinning.
+ */
+export async function prepareProviderRequest(
+  provider: ModelProvider,
+  rawBase: string | undefined,
+  opts: { send?: typeof fetch; allowPrivate?: boolean; lookup?: LookupFn } = {},
+): Promise<{ baseUrl?: string; send: typeof fetch }> {
+  const allowPrivate = opts.allowPrivate ?? isLocalRuntime();
+  if (!provider.allowsCustomBaseUrl || !(rawBase ?? "").trim()) {
+    return { send: (opts.send ?? fetch) as typeof fetch };
+  }
+  let baseUrl: string;
+  try {
+    baseUrl = await assertSafeBaseUrl(rawBase!.trim(), { allowPrivate, lookup: opts.lookup });
+  } catch (e) {
+    if (e instanceof ProviderError) throw e;
+    throw e;
+  }
+  if (opts.send) return { baseUrl, send: opts.send };
+  return { baseUrl, send: createPinnedFetch({ allowPrivate, lookup: opts.lookup }) as unknown as typeof fetch };
 }
 
 /** Create (or refresh) an API-mode bot. Validates the key with a listModels call when possible. */
@@ -98,16 +125,23 @@ export async function createApiBot(
   if (!cryptoKey) throw new OAuthError("failed_precondition", "Stockage des clés indisponible (BOT_API_CRYPTO_KEY manquant).");
 
   const apiKey = cleanKey(input.apiKey);
-  const model = (input.model || provider.defaultModel).trim();
-  if (!model) throw new OAuthError("invalid_request", "Indique un modèle.");
+  const model = assertSafeModelId(input.model || provider.defaultModel);
 
-  const baseUrl = await resolveBotBaseUrl(provider, input.baseUrl, {
-    allowPrivate: opts.allowPrivateBaseUrl,
-    lookup: opts.lookup,
-  });
+  let prepared: { baseUrl?: string; send: typeof fetch };
+  try {
+    prepared = await prepareProviderRequest(provider, input.baseUrl, {
+      send: opts.send,
+      allowPrivate: opts.allowPrivateBaseUrl,
+      lookup: opts.lookup,
+    });
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+  const baseUrl = prepared.baseUrl;
 
   try {
-    await provider.listModels(apiKey, opts.send, baseUrl);
+    await provider.listModels(apiKey, prepared.send, baseUrl);
   } catch (e) {
     if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
     throw e;
@@ -178,17 +212,26 @@ export async function updateApiBotKey(
   const cryptoKey = opts.cryptoKey ?? botCryptoKey();
   if (!cryptoKey) throw new OAuthError("failed_precondition", "Stockage des clés indisponible (BOT_API_CRYPTO_KEY manquant).");
   const apiKey = cleanKey(apiKeyRaw);
-  const baseUrl =
-    opts.baseUrl !== undefined
-      ? await resolveBotBaseUrl(provider, opts.baseUrl, { allowPrivate: opts.allowPrivateBaseUrl, lookup: opts.lookup })
-      : bot.baseUrl;
+  const rawBase = opts.baseUrl !== undefined ? opts.baseUrl : bot.baseUrl;
+  let prepared: { baseUrl?: string; send: typeof fetch };
   try {
-    await provider.listModels(apiKey, opts.send, baseUrl);
+    prepared = await prepareProviderRequest(provider, rawBase, {
+      send: opts.send,
+      allowPrivate: opts.allowPrivateBaseUrl,
+      lookup: opts.lookup,
+    });
   } catch (e) {
     if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
     throw e;
   }
-  const model = (opts.model || bot.model || provider.defaultModel).trim();
+  const baseUrl = prepared.baseUrl;
+  try {
+    await provider.listModels(apiKey, prepared.send, baseUrl);
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+  const model = assertSafeModelId(opts.model || bot.model || provider.defaultModel);
   const secrets = opts.secrets ?? defaultSecrets;
   await secrets.put(botId, {
     ownerUid: uid,
@@ -228,12 +271,20 @@ export async function listApiModels(
     storedBase = bot.baseUrl;
   }
   if (!apiKey) throw new OAuthError("invalid_request", "Colle ta clé API pour lister les modèles.");
-  const baseUrl =
-    input.baseUrl !== undefined && input.baseUrl !== ""
-      ? await resolveBotBaseUrl(provider, input.baseUrl, { allowPrivate: opts.allowPrivateBaseUrl, lookup: opts.lookup })
-      : storedBase;
+  const rawBase = input.baseUrl !== undefined && input.baseUrl !== "" ? input.baseUrl : storedBase;
+  let prepared: { baseUrl?: string; send: typeof fetch };
   try {
-    const models = await provider.listModels(apiKey, opts.send, baseUrl);
+    prepared = await prepareProviderRequest(provider, rawBase, {
+      send: opts.send,
+      allowPrivate: opts.allowPrivateBaseUrl,
+      lookup: opts.lookup,
+    });
+  } catch (e) {
+    if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
+    throw e;
+  }
+  try {
+    const models = await provider.listModels(apiKey, prepared.send, prepared.baseUrl);
     return { models };
   } catch (e) {
     if (e instanceof ProviderError) throw new OAuthError("invalid_request", e.message);
@@ -288,6 +339,8 @@ export interface ApiBotRunInput {
   names: Map<string, string>;
   cryptoKey?: string;
   send?: typeof fetch;
+  allowPrivateBaseUrl?: boolean;
+  lookup?: LookupFn;
   /** Prefer stream; fall back to complete if the body is not streamable. */
   preferStream?: boolean;
 }
@@ -313,15 +366,31 @@ export async function runApiBotTurn(input: ApiBotRunInput): Promise<{ ok: true }
     transcript,
     context: input.context,
   });
-  const model = input.bot.model || provider.defaultModel;
-  const baseUrl = provider.allowsCustomBaseUrl ? input.bot.baseUrl : undefined;
+  let model: string;
+  try {
+    model = assertSafeModelId(input.bot.model || provider.defaultModel);
+  } catch (e) {
+    return { ok: false, error: e instanceof OAuthError ? e.message : "Identifiant de modèle invalide." };
+  }
+
+  let prepared: { baseUrl?: string; send: typeof fetch };
+  try {
+    prepared = await prepareProviderRequest(provider, input.bot.baseUrl, {
+      send: input.send,
+      allowPrivate: input.allowPrivateBaseUrl,
+      lookup: input.lookup,
+    });
+  } catch (e) {
+    const msg = e instanceof ProviderError ? e.message : "Adresse du fournisseur refusée.";
+    return { ok: false, error: msg };
+  }
 
   let raw: string;
   try {
     if (input.preferStream !== false) {
-      raw = await provider.stream({ apiKey, model, messages, send: input.send, baseUrl });
+      raw = await provider.stream({ apiKey, model, messages, send: prepared.send, baseUrl: prepared.baseUrl });
     } else {
-      raw = await provider.complete({ apiKey, model, messages, send: input.send, baseUrl });
+      raw = await provider.complete({ apiKey, model, messages, send: prepared.send, baseUrl: prepared.baseUrl });
     }
   } catch (e) {
     const msg = e instanceof ProviderError ? e.message : "Appel au fournisseur impossible.";

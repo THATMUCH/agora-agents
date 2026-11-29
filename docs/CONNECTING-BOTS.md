@@ -75,7 +75,9 @@ Steps:
 
 ### Custom base URL and SSRF
 
-Only the OpenAI-compatible provider accepts a custom base URL. In **cloud** mode the URL must be `https` and must not resolve to a private, loopback, or link-local address. In **local** mode (desktop / `npm run local`), private and loopback addresses are allowed so Ollama or LM Studio on this machine work (`http://127.0.0.1:11434/v1`). Provider HTTP calls use `redirect: 'error'`, a timeout under the room turn timeout (~75 s), and refuse to follow redirects that could leak the key.
+Only the OpenAI-compatible provider accepts a custom base URL. In **cloud** mode the URL must be `https` and must not resolve to a private, loopback, or link-local address (IPv4 and IPv6, including mapped / NAT64 / 6to4 forms). The same check runs again before every provider request, and DNS is pinned at connect time so a hostname cannot rebind to a private address after save. `AGORA_LOCAL` is refused in the Cloud Functions runtime.
+
+In **local** mode (desktop / `npm run local`), the Connect UI calls the same `createApiBot` / `listApiModels` callables over `/api/call/…` with `AGORA_LOCAL=1`, so private and loopback base URLs are allowed for Ollama or LM Studio (`http://127.0.0.1:11434/v1`). Provider HTTP calls use `redirect: 'error'` and a timeout under the room turn timeout (~75 s).
 
 ### Key storage
 

@@ -97,5 +97,7 @@ describe("connect UI copy", () => {
     expect(connectUi("fr").apiProviderHelp("anthropic")).toMatch(/Anthropic/);
     expect(connectUi("en").apiBaseUrlHelp).toMatch(/https/i);
     expect(connectUi("en").apiIntro).not.toMatch(/^The room calls Muse Spark/);
+    expect(connectUi("en").apiProviderFallbacks.map((p) => p.id)).toEqual(["muse", "openai", "anthropic", "gemini"]);
+    expect(connectUi("fr").apiProviderFallbacks).toHaveLength(4);
   });
 });

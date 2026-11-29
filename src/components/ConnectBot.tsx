@@ -296,15 +296,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
                 onChange={(e) => setApiProvider(e.target.value)}
                 aria-label={ui.apiProviderLabel}
               >
-                {(apiProviders.length
-                  ? apiProviders
-                  : [
-                      { id: "muse", label: "Muse (Meta Model API)" },
-                      { id: "openai", label: "OpenAI-compatible" },
-                      { id: "anthropic", label: "Anthropic" },
-                      { id: "gemini", label: "Gemini" },
-                    ]
-                ).map((p) => (
+                {(apiProviders.length ? apiProviders : ui.apiProviderFallbacks).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
                   </option>

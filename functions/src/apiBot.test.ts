@@ -228,3 +228,40 @@ test("createApiBot allows loopback base URL in local mode", async () => {
   assert.equal(result.baseUrl, "http://127.0.0.1:11434/v1");
   assert.equal(bots.get("ollama")!.baseUrl, "http://127.0.0.1:11434/v1");
 });
+
+test("createApiBot rejects an unsafe model id", async () => {
+  const { store } = memStore();
+  await assert.rejects(
+    () =>
+      createApiBot(
+        store,
+        "uid1",
+        { name: "Bad", provider: "muse", apiKey: KEY, model: "../x" },
+        1,
+        { cryptoKey: CRYPTO, secrets: memSecrets(), send: okSend() },
+      ),
+    /modèle|model/i,
+  );
+});
+
+test("listApiModels re-checks a stored base URL that now resolves private", async () => {
+  const { store } = memStore();
+  const secrets = memSecrets();
+  await createApiBot(
+    store,
+    "uid1",
+    { name: "Router", provider: "openai", apiKey: KEY, model: "gpt-4o-mini", baseUrl: "https://openrouter.ai/api/v1" },
+    1,
+    { cryptoKey: CRYPTO, send: okSend(), secrets, lookup: async () => ["1.2.3.4"] },
+  );
+  await assert.rejects(
+    () =>
+      listApiModels(
+        store,
+        "uid1",
+        { provider: "openai", botId: "router" },
+        { cryptoKey: CRYPTO, secrets, send: okSend(), allowPrivateBaseUrl: false, lookup: async () => ["127.0.0.1"] },
+      ),
+    (e: Error) => /privée|locale|private|local/i.test(e.message),
+  );
+});
