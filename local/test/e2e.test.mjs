@@ -191,6 +191,23 @@ test("une conversation complète : demande, relais par Maestro, réponses du bot
   assert.equal(health[0].data.orchestrator.error ?? null, null);
 });
 
+test("demande de validation : le bot attend, seul l'écran du salon peut la trancher, une seule fois", async () => {
+  const command = { room_id: roomId, title: "État du dépôt", summary: "Avant de fusionner.", kind: "command", command: "git status", cwd: "/work/app" };
+  const opened = await tool("request_approval", { ...command, wait_seconds: 1 });
+  assert.equal(opened.status, "pending");
+  // La requête que fait l'interface.
+  const [shown] = await query(`rooms/${roomId}/approvals`, { orderBy: ["createdAt", "desc"], limit: 50 });
+  assert.equal(shown.id, opened.approvalId);
+  assert.deepEqual([shown.data.agentId, shown.data.action.command, shown.data.action.cwd], [botId, "git status", "/work/app"]);
+  const answer = { kind: "approval", roomId, id: opened.approvalId, decision: { decision: "allow", optionId: "approve" } };
+  assert.equal((await ui("/api/call/resolvePending", answer, { Cookie: "", Authorization: `Bearer ${tokens.access_token}` })).status, 401, "le jeton d'un bot ne permet pas de valider");
+  assert.equal((await ui("/api/call/resolvePending", answer)).status, 200);
+  const result = await tool("request_approval", { room_id: roomId, approval_id: opened.approvalId });
+  assert.deepEqual([result.status, result.command, result.cwd], ["allowed", "git status", "/work/app"]);
+  const again = await ui("/api/call/resolvePending", { ...answer, decision: { decision: "deny" } });
+  assert.equal(again.body.error.code, "failed-precondition");
+});
+
 test("après redémarrage : historique intact, le bot toujours connecté", async () => {
   await client.close();
   const port = server.port;

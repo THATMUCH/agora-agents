@@ -295,6 +295,21 @@ button, input { font: inherit; }
 .proposal__actions .proposal__ok:hover { background: var(--ink); }
 .proposal__actions button:disabled { opacity: 0.5; cursor: default; }
 
+/* ---- Demandes de validation des bots (commande, fusion, déploiement) ---- */
+.approval__title, .approval__text { overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: isolate; }
+.approval__title { font-size: 15.5px; font-weight: 600; line-height: 22px; }
+.approval__text { font-size: 13.5px; line-height: 20px; color: var(--secondary); }
+.approval__label { font-size: 11px; font-weight: 600; letter-spacing: .6px; color: var(--muted); }
+/* Texte exact, toujours affiché de gauche à droite et en entier : rien ne se réordonne ni ne sort du cadre. */
+.approval__code { display: block; direction: ltr; unicode-bidi: bidi-override; white-space: break-spaces; word-break: break-all; text-align: left; padding: 10px 12px; border: 1px solid var(--file-line); border-radius: 10px; background: var(--file-bg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 19px; }
+.approval__mark { background: var(--orchestrator-bg); color: var(--orchestrator-accent); border-radius: 4px; padding: 0 2px; font-weight: 700; }
+.approval__warnings { padding-left: 18px; font-size: 12.5px; line-height: 18px; font-weight: 600; color: #b42318; }
+.approval__meta { font-size: 12.5px; line-height: 18px; color: var(--secondary); }
+.approval__error { font-size: 12.5px; line-height: 18px; color: #b42318; }
+.approval-trace { align-self: center; max-width: 90%; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.approval-trace .system-note { unicode-bidi: isolate; overflow-wrap: anywhere; }
+.approval-trace .approval__code { max-width: 100%; font-size: 11.5px; padding: 5px 10px; }
+
 /* ---- Mémoire partagée : ajouter / modifier / supprimer ---- */
 .facts textarea, .fact__new textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; line-height: 16px; resize: vertical; }
 .fact__actions { display: flex; gap: 6px; margin-top: 6px; }

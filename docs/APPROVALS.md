@@ -34,6 +34,17 @@ Signed-in callables (the same `/api/call/…` path as the other account actions)
 - `resolvePending` with `{ kind: "question", roomId, id, answer: { action: "accept", content } }` or `{ action: "decline" }`.
 - `listPending` returns the open approvals and questions in the rooms that person owns.
 
+## On screen
+
+An approval opened in a room appears at the bottom of that room's conversation, with the bot's name, the time left, the title and summary it wrote, and the exact command and folder. Two buttons answer it through `resolvePending`. Once answered or timed out, it stays in the conversation as a short trace.
+
+![An approval card in the demo room](screenshots/approval-card.jpg)
+
+- Text written by a bot is shown as plain text. Control characters, direction overrides, zero-width characters and unusual spaces are replaced by their code point, such as `⟨U+202E⟩`. Newlines and tabs in a command are marked.
+- A command with hidden characters, several lines, or non-ASCII characters gets a warning above the buttons. The last one also fires on accented folder names. It is a prompt to read closely, not a verdict.
+- Allowing does not run anything. The bot receives the answer and acts on its side.
+- The interface shows the 50 most recent approvals of the open room. Requests in other rooms are not signalled yet, and questions (`ask_human`) have no screen yet.
+
 ## Inbox
 
 `buildInbox` in `src/data/inbox.ts` groups, across rooms:

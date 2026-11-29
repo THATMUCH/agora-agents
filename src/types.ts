@@ -1,3 +1,4 @@
+import type { RoomApproval } from "./data/approvals";
 import type { SharedBoard } from "./data/sharedBoard";
 
 export type AgentMode = "driven" | "mcp";
@@ -139,6 +140,8 @@ export interface RoomState {
   skills: Skill[];
   /** Plan du projet de ce salon */
   tasks: Task[];
+  /** Demandes de validation des bots (les plus récentes). */
+  approvals: RoomApproval[];
   /** id de l'agent → sa présence réelle (bots : appels MCP ; Maestro : appels à l'IA) */
   presence: Record<string, PresenceInfo>;
   turn: {
