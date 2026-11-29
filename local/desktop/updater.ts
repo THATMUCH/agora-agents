@@ -10,6 +10,7 @@ import {
   CHECK_INTERVAL_MS,
   INITIAL_CHECK_DELAY_MS,
   canCheck,
+  createUpdateWorkspace,
   currentPrompt,
   describeUpdate,
   devPrompt,
@@ -25,9 +26,13 @@ import {
   parseUpdatePreference,
   placeStagedApp,
   planFileContents,
+  removeRealDirectory,
+  removeUpdateWorkspace,
   restartPrompt,
   serializeUpdatePreference,
   shouldAutoCheck,
+  workspaceChild,
+  writeExclusiveFile,
 } from "../updates.mjs";
 
 const PREFERENCE = "update-check.json";
@@ -110,15 +115,14 @@ async function openPage(url: string | null) {
   }
 }
 
-function launchHelper(installDir: string, stagedDir: string, backupDir: string) {
+function launchHelper(workspace: string, installDir: string, stagedDir: string, backupDir: string) {
   const executableName = packagedExecutableName(process.platform);
   if (!executableName) throw new Error("executable");
-  const directory = app.getPath("temp");
-  const plan = join(directory, `agora-update-${process.pid}.plan`);
   const windows = process.platform === "win32";
-  const script = join(directory, windows ? "agora-apply-update.ps1" : "agora-apply-update.sh");
-  writeFileSync(plan, planFileContents({ pid: process.pid, installDir, stagedDir, backupDir, executableName }), { mode: 0o600 });
-  writeFileSync(script, windows ? APPLY_UPDATE_PS1 : APPLY_UPDATE_SH, { mode: 0o700 });
+  const plan = workspaceChild(workspace, "plan");
+  const script = workspaceChild(workspace, windows ? "apply.ps1" : "apply.sh");
+  writeExclusiveFile(plan, planFileContents({ pid: process.pid, installDir, stagedDir, backupDir, executableName }), 0o600);
+  writeExclusiveFile(script, windows ? APPLY_UPDATE_PS1 : APPLY_UPDATE_SH, 0o700);
   const child = windows
     ? spawn(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, plan], {
         detached: true,
@@ -130,38 +134,33 @@ function launchHelper(installDir: string, stagedDir: string, backupDir: string) 
 }
 
 async function stageUpdate(
+  workspace: string,
   info: { tag: string; fileName: string; sha512: string; size: number; version: string },
   installDir: string,
   window: BrowserWindow | null,
 ) {
   const executableName = packagedExecutableName(process.platform);
   if (!executableName) throw new Error("executable");
-  const root = join(app.getPath("temp"), `agora-update-${info.version}-${process.pid}`);
-  rmSync(root, { recursive: true, force: true });
-  const extracted = join(root, "extracted");
-  mkdirSync(extracted, { recursive: true });
-  const archive = join(root, info.fileName);
-  try {
-    await downloadReleaseFile({
-      tag: info.tag,
-      fileName: info.fileName,
-      sha512: info.sha512,
-      size: info.size,
-      dest: archive,
-      fetch: globalThis.fetch,
-      onProgress: ({ received, total }) => {
-        try {
-          window?.setProgressBar(total > 0 ? received / total : 0);
-        } catch {
-          // The window can close during the download.
-        }
-      },
-    });
-    extractArchive({ archive, destDir: extracted, platform: process.platform });
-    return placeStagedApp({ extractedRoot: extracted, installDir, executableName });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const extracted = workspaceChild(workspace, "staging");
+  mkdirSync(extracted);
+  const archive = workspaceChild(workspace, info.fileName);
+  await downloadReleaseFile({
+    tag: info.tag,
+    fileName: info.fileName,
+    sha512: info.sha512,
+    size: info.size,
+    dest: archive,
+    fetch: globalThis.fetch,
+    onProgress: ({ received, total }) => {
+      try {
+        window?.setProgressBar(total > 0 ? received / total : 0);
+      } catch {
+        // The window can close during the download.
+      }
+    },
+  });
+  extractArchive({ archive, destDir: extracted, platform: process.platform });
+  return placeStagedApp({ extractedRoot: extracted, installDir, executableName });
 }
 
 async function checkForUpdate({ interactive }: { interactive: boolean }) {
@@ -175,6 +174,9 @@ async function checkForUpdate({ interactive }: { interactive: boolean }) {
   busy = true;
   let pageUrl: string | null = null;
   let engaged = false;
+  let workspace: string | null = null;
+  let stagedDir: string | null = null;
+  let handedOff = false;
   try {
     const info = await inspectUpdate({
       platform: process.platform,
@@ -201,12 +203,13 @@ async function checkForUpdate({ interactive }: { interactive: boolean }) {
       await openPage(pageUrl);
       return;
     }
-    const staged = await stageUpdate(info, installDir, liveWindow());
+    workspace = createUpdateWorkspace(app.getPath("userData"));
+    const staged = await stageUpdate(workspace, info, installDir, liveWindow());
+    stagedDir = staged.stagedDir;
     if (await ask(restartPrompt(info.version))) {
-      launchHelper(installDir, staged.stagedDir, staged.backupDir);
+      launchHelper(workspace, installDir, staged.stagedDir, staged.backupDir);
+      handedOff = true;
       app.quit();
-    } else {
-      rmSync(staged.stagedDir, { recursive: true, force: true });
     }
   } catch (error) {
     announced = null;
@@ -222,6 +225,20 @@ async function checkForUpdate({ interactive }: { interactive: boolean }) {
     await showMessage(offlinePrompt().message);
   } finally {
     clearProgress();
+    if (!handedOff && stagedDir) {
+      try {
+        removeRealDirectory(stagedDir);
+      } catch (error) {
+        console.error("Mise à jour :", error instanceof Error ? error.message : error);
+      }
+    }
+    if (!handedOff && workspace) {
+      try {
+        removeUpdateWorkspace(workspace);
+      } catch (error) {
+        console.error("Mise à jour :", error instanceof Error ? error.message : error);
+      }
+    }
     busy = false;
   }
 }

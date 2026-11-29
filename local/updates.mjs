@@ -5,7 +5,7 @@
 // SHA-512 check and a confirmation. Unsigned macOS only opens the release page.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { cpSync, createReadStream, createWriteStream, lstatSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, createReadStream, createWriteStream, lstatSync, mkdtempSync, openSync, readdirSync, realpathSync, renameSync, rmSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, parse, relative } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -497,6 +497,60 @@ function assertSafeDir(dir) {
   if (typeof dir !== "string" || !isAbsolute(dir) || /[\0\r\n]/.test(dir) || dir === parse(dir).root) throw new Error("path");
 }
 
+const WORKSPACE_PREFIX = "agora-update-";
+
+/** A mode-0700 directory with an unpredictable name. Callers put the download, the plan, and the helper inside it. */
+export function createUpdateWorkspace(parent) {
+  assertSafeDir(parent);
+  const parentInfo = lstatSync(parent);
+  if (parentInfo.isSymbolicLink() || !parentInfo.isDirectory()) throw new Error("symlink");
+  const directory = mkdtempSync(join(parent, WORKSPACE_PREFIX));
+  chmodSync(directory, 0o700);
+  const info = lstatSync(directory);
+  if (info.isSymbolicLink() || !info.isDirectory() || dirname(directory) !== parent) throw new Error("symlink");
+  return directory;
+}
+
+/** Create a new file. A path that already exists, including a symlink, is refused and not followed. */
+export function writeExclusiveFile(file, contents, mode) {
+  if (typeof file !== "string" || !isAbsolute(file) || /[\0\r\n]/.test(file)) throw new Error("path");
+  let existing = null;
+  try {
+    existing = lstatSync(file);
+  } catch (error) {
+    if (!error || error.code !== "ENOENT") throw error;
+  }
+  if (existing) throw new Error(existing.isSymbolicLink() ? "symlink" : "EEXIST");
+  const fd = openSync(file, "wx", mode);
+  try {
+    writeSync(fd, contents);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Delete a real directory. A symlink is refused, so the target is left untouched. */
+export function removeRealDirectory(directory) {
+  assertSafeDir(directory);
+  const info = lstatSync(directory);
+  if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("symlink");
+  rmSync(directory, { recursive: true });
+}
+
+/** Delete a workspace this module created. A symlink is refused, so the target is left untouched. */
+export function removeUpdateWorkspace(directory) {
+  const name = basename(directory);
+  if (!name.startsWith(WORKSPACE_PREFIX) || name.length <= WORKSPACE_PREFIX.length) throw new Error("path");
+  removeRealDirectory(directory);
+}
+
+export function workspaceChild(directory, name) {
+  if (typeof name !== "string" || name === "" || name === "." || name === ".." || /[/\\\0\r\n]/.test(name)) throw new Error("path");
+  const directoryInfo = lstatSync(directory);
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) throw new Error("symlink");
+  return join(directory, name);
+}
+
 function assertSafeExe(name) {
   if (typeof name !== "string" || name === "" || name === "." || name === ".." || /[/\\\0\r\n]/.test(name)) {
     throw new Error("executable");
@@ -573,6 +627,9 @@ while kill -0 "$pid" 2>/dev/null; do
 done
 sleep 0.5
 if [ -e "$backup" ]; then
+  if [ -L "$backup" ] || [ ! -d "$backup" ]; then
+    exit 2
+  fi
   rm -rf "$backup"
 fi
 if ! mv "$install" "$backup"; then
@@ -585,6 +642,19 @@ if ! mv "$staged" "$install"; then
 fi
 chmod +x "$install/$exe" 2>/dev/null || true
 nohup "$install/$exe" >/dev/null 2>&1 &
+# Drop only the private directory that holds this plan. Anything else is left alone.
+case "$plan" in
+  *..*) exit 0 ;;
+esac
+work=$(dirname "$plan")
+case "$(basename "$work")" in
+  agora-update-*) ;;
+  *) exit 0 ;;
+esac
+if [ -L "$work" ] || [ ! -d "$work" ]; then
+  exit 0
+fi
+rm -rf "$work" || true
 `;
 
 export const APPLY_UPDATE_PS1 = `$ErrorActionPreference = 'Stop'
@@ -616,4 +686,11 @@ try { Move-Item -LiteralPath $staged -Destination $install } catch {
   exit 1
 }
 Start-Process -FilePath (Join-Path $install $exe) | Out-Null
+$planPath = [string]$args[0]
+if ($planPath.Contains('..')) { exit 0 }
+$work = Split-Path -Parent $planPath
+$leaf = Split-Path -Leaf $work
+if ($leaf.StartsWith('agora-update-') -and -not (Test-Reparse $work)) {
+  Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
 `;

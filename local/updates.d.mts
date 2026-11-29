@@ -23,6 +23,11 @@ export function placeStagedApp(input: {
   executableName: string;
 }): { stagedDir: string; backupDir: string };
 export function extractArchive(input: { archive: string; destDir: string; platform: string }): void;
+export function createUpdateWorkspace(parent: string): string;
+export function writeExclusiveFile(file: string, contents: string, mode: number): void;
+export function removeUpdateWorkspace(directory: string): void;
+export function removeRealDirectory(directory: string): void;
+export function workspaceChild(directory: string, name: string): string;
 export function describeUpdate(input: { current: string; next: string; reason: string }): {
   message: string;
   detail: string;

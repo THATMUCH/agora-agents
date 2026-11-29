@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import { archiveFileName } from "./package-options.mjs";
 import { writeUpdateMetadata } from "./update-metadata.mjs";
@@ -14,6 +14,7 @@ import {
   MAX_ARCHIVE_BYTES,
   backupDirectoryName,
   canCheck,
+  createUpdateWorkspace,
   assertSafeArchiveEntries,
   describeUpdate,
   downloadReleaseFile,
@@ -28,6 +29,9 @@ import {
   parseUpdatePreference,
   placeStagedApp,
   planFileContents,
+  removeRealDirectory,
+  removeUpdateWorkspace,
+  writeExclusiveFile,
   restartPrompt,
   serializeLatestYml,
   serializeUpdatePreference,
@@ -262,6 +266,44 @@ test("an extracted symlink is refused", () => {
     assert.throws(() => extractArchive({ archive, destDir: dest, platform: "linux" }), /archive/);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a private update directory refuses a pre-existing symlink", () => {
+  const parent = mkdtempSync(join(tmpdir(), "agora-owner-"));
+  const secret = join(parent, "secret");
+  writeFileSync(secret, "keep");
+  const planted = join(parent, "planted");
+  symlinkSync(secret, planted);
+  const real = mkdtempSync(join(parent, "real-"));
+  writeFileSync(join(real, "keep.txt"), "keep");
+  const linked = join(parent, "agora-update-planted");
+  symlinkSync(real, linked);
+  try {
+    assert.throws(() => writeExclusiveFile(planted, "replaced", 0o600), /symlink/);
+    assert.equal(readFileSync(secret, "utf8"), "keep");
+    assert.throws(() => removeUpdateWorkspace(linked), /symlink/);
+    assert.throws(() => removeRealDirectory(linked), /symlink/);
+    assert.equal(readFileSync(join(real, "keep.txt"), "utf8"), "keep");
+
+    const first = createUpdateWorkspace(parent);
+    const second = createUpdateWorkspace(parent);
+    assert.notEqual(first, second);
+    assert.equal(basename(first).startsWith("agora-update-"), true);
+    assert.equal(lstatSync(first).isDirectory(), true);
+    assert.equal(lstatSync(first).isSymbolicLink(), false);
+    assert.equal(lstatSync(first).mode & 0o777, 0o700);
+    const script = join(first, "apply.sh");
+    writeExclusiveFile(script, "#!/bin/sh\nexit 0\n", 0o700);
+    writeExclusiveFile(join(first, "plan"), "1\n", 0o600);
+    assert.throws(() => writeExclusiveFile(script, "tamper\n", 0o700), /EEXIST/);
+    assert.equal(readFileSync(script, "utf8"), "#!/bin/sh\nexit 0\n");
+    removeUpdateWorkspace(first);
+    assert.throws(() => lstatSync(first));
+    assert.equal(readFileSync(secret, "utf8"), "keep");
+    assert.equal(readFileSync(join(real, "keep.txt"), "utf8"), "keep");
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
   }
 });
 
