@@ -121,6 +121,6 @@ describe("demandes de validation : réponse", () => {
   it("traduit les refus du serveur sans détail technique", () => {
     expect(approvalErrorMessage({ code: "functions/failed-precondition" })).toContain("plus en attente");
     expect(approvalErrorMessage({ code: "functions/permission-denied" })).toContain("membre du salon");
-    expect(approvalErrorMessage(new Error("socket hang up"))).toBe("La réponse n'a pas été enregistrée. Réessaie.");
+    expect(approvalErrorMessage(new Error("socket hang up"))).toBe("Ça n'a pas abouti. Réessaie.");
   });
 });

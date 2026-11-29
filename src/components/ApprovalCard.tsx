@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { APPROVAL_KIND_LABEL, APPROVAL_OUTCOME, approvalState, commandWarnings, revealText, timeLeft, type RoomApproval } from "../data/approvals";
+import { userErrorMessage } from "../data/userError";
 
 /** Texte écrit par un bot : les caractères invisibles sont remplacés par un signalement. Jamais de HTML ni de liens. */
 function Revealed({ text, newlines = false }: { text: string; newlines?: boolean }) {
@@ -30,7 +31,7 @@ export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomAp
     try {
       await onResolve(a.id, allow);
     } catch (e) {
-      setError((e as Error).message);
+      setError(userErrorMessage(e));
     } finally {
       setSending(false);
     }
