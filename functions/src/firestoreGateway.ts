@@ -5,6 +5,7 @@ import type { Chip } from "./guards.js";
 import { inRoom } from "./membership.js";
 import { contextFromData } from "./roomContext.js";
 import type { RoomGateway, TurnInfo } from "./mcpServer.js";
+import { isRoomArchived } from "./roomsLifecycle.js";
 import { applySharedChange, boardFromData, rejectedRoomHint } from "./sharedBoard.js";
 
 /**
@@ -21,21 +22,24 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
     return snap.docs[0] ?? null;
   };
 
+  const openForBot = (data: { ownerUid?: unknown; botIds?: unknown; archivedAt?: unknown } | undefined) =>
+    !!data && data.ownerUid === ctx.uid && !isRoomArchived(data) && inRoom(data.botIds, ctx.botId);
+
   const resolveRoom = async (hint?: string) => {
     const wanted = hint?.trim();
     if (wanted) {
       if (!wanted.includes("/")) {
         const byId = await rooms.doc(wanted).get();
-        if (byId.exists && byId.data()?.ownerUid === ctx.uid && inRoom(byId.data()?.botIds, ctx.botId)) return byId.ref;
+        if (byId.exists && openForBot(byId.data())) return byId.ref;
       }
-      const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
+      const all = (await mine().get()).docs.filter((d) => openForBot(d.data()));
       const byName = all.find((d) => String(d.data().name).toLowerCase() === wanted.toLowerCase());
       if (byName) return byName.ref;
     }
     const waiting = await waitingRoom();
-    if (waiting) return waiting.ref;
+    if (waiting && !isRoomArchived(waiting.data())) return waiting.ref;
     // Par défaut : le plus ancien des salons où ce bot est invité.
-    const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
+    const all = (await mine().get()).docs.filter((d) => openForBot(d.data()));
     return all.sort((a, b) => Number(a.data().createdAt ?? 0) - Number(b.data().createdAt ?? 0))[0]?.ref ?? null;
   };
 
@@ -45,8 +49,8 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
     const wanted = hint.trim();
     if (rejectedRoomHint(wanted)) return null;
     const byId = await rooms.doc(wanted).get();
-    if (byId.exists && byId.data()?.ownerUid === ctx.uid && inRoom(byId.data()?.botIds, ctx.botId)) return byId.ref;
-    const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
+    if (byId.exists && openForBot(byId.data())) return byId.ref;
+    const all = (await mine().get()).docs.filter((d) => openForBot(d.data()));
     return all.find((d) => String(d.data().name).toLowerCase() === wanted.toLowerCase())?.ref ?? null;
   };
 

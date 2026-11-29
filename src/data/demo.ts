@@ -8,7 +8,7 @@ import { MemoryRoomStore } from "./store";
  * Firebase, accounts or API keys. Everything here is fictional; nothing is saved and no AI is called.
  */
 export const demoRooms = [
-  { id: "local", name: "mobile-app", createdAt: 0, description: "Ship the first public version", tag: "demo" },
+  { id: "local", name: "mobile-app", createdAt: 0, description: "Ship the first public version", tag: "demo", archivedAt: null },
 ];
 
 export function demoStore(now = Date.now()): MemoryRoomStore {

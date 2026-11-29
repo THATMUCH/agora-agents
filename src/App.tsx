@@ -18,7 +18,7 @@ import { auth } from "./firebase";
 import { interruptRoom, resolveProposal, sendHumanMessage } from "./data/actions";
 import { removeBot, renameBot, setBotRest } from "./data/botsApi";
 import { FirestoreRoomStore } from "./data/firestoreStore";
-import { createRoom, renameRoom, useRooms, type RoomInfo } from "./data/rooms";
+import { archiveRoom, createRoom, deleteRoom, renameRoom, selectableRooms, unarchiveRoom, useRooms, type RoomInfo } from "./data/rooms";
 import { isRoomId, rememberRoom, restoreSelectedRoom, ROOM_STORAGE_KEY } from "./data/selectedRoom";
 import { demoRooms, demoStore } from "./data/demo";
 import { currentLanguage, demoBanner, runtimeMode } from "./data/runtimeMode";
@@ -35,13 +35,16 @@ const initialTab = (): RoomTab => {
 };
 
 /** Un salon : store propre (on repart de zéro à chaque changement de salon). */
-function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut, banner = null }: {
+function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onArchiveRoom, onUnarchiveRoom, onDeleteRoom, account, onSignOut, banner = null }: {
   uid: string | null;
   rooms: RoomInfo[];
   room: RoomInfo;
   onSelectRoom: (id: string) => void;
   onCreateRoom?: (name: string, botIds: string[]) => Promise<void>;
   onRenameRoom?: (roomId: string, name: string) => Promise<void>;
+  onArchiveRoom?: (roomId: string) => Promise<void>;
+  onUnarchiveRoom?: (roomId: string) => Promise<void>;
+  onDeleteRoom?: (roomId: string) => Promise<void>;
   account: string;
   onSignOut?: () => void;
   /** Demo sentence, or null. No control dismisses it. */
@@ -72,6 +75,9 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         onSelectRoom={onSelectRoom}
         onCreateRoom={onCreateRoom && ((name) => onCreateRoom(name, state.accountBots.map((b) => b.id)))}
         onRenameRoom={onRenameRoom}
+        onArchiveRoom={onArchiveRoom}
+        onUnarchiveRoom={onUnarchiveRoom}
+        onDeleteRoom={onDeleteRoom}
         agents={state.agents}
         turn={state.turn}
         presence={state.presence}
@@ -165,10 +171,12 @@ function Workspace({ user }: { user: User }) {
   useEffect(() => {
     if (!rooms || restored) return;
     const stored = window.localStorage.getItem(ROOM_STORAGE_KEY);
+    const preferred = selectableRooms(rooms);
     const decision = restoreSelectedRoom(
       window.location.search,
       stored,
-      rooms.map((room) => ({ id: room.id, member: true })),
+      // Prefer an active room on first load; archived rooms stay reachable by id.
+      (preferred.length ? preferred : rooms).map((room) => ({ id: room.id, member: true })),
     );
     setRoomId(decision.id);
     applyRoomLocation(rememberRoom({ search: window.location.search }, decision.id));
@@ -182,8 +190,15 @@ function Workspace({ user }: { user: User }) {
   };
 
   if (!rooms || !restored) return <main className="gate"><p>Chargement de tes salons…</p></main>;
-  const current = rooms.find((r) => r.id === roomId) ?? rooms[0];
+  const active = selectableRooms(rooms);
+  const current = rooms.find((r) => r.id === roomId) ?? active[0] ?? rooms[0];
   if (!current) return <main className="gate"><p>Préparation de ton premier salon…</p></main>;
+
+  const afterLeave = (leftId: string) => {
+    const next = selectableRooms(rooms.filter((r) => r.id !== leftId))[0] ?? rooms.find((r) => r.id !== leftId);
+    if (next) openRoom(next.id);
+  };
+
   return (
     <Salon
       key={current.id}
@@ -193,6 +208,18 @@ function Workspace({ user }: { user: User }) {
       onSelectRoom={openRoom}
       onCreateRoom={async (name, botIds) => openRoom(await createRoom(user.uid, name, botIds, rooms.map((room) => room.name)))}
       onRenameRoom={async (roomId, name) => void (await renameRoom(roomId, name, rooms.filter((r) => r.id !== roomId).map((r) => r.name)))}
+      onArchiveRoom={async (id) => {
+        await archiveRoom(id);
+        if (id === current.id) afterLeave(id);
+      }}
+      onUnarchiveRoom={async (id) => {
+        await unarchiveRoom(id);
+        openRoom(id);
+      }}
+      onDeleteRoom={async (id) => {
+        await deleteRoom(id);
+        if (id === current.id) afterLeave(id);
+      }}
       account={user.email ?? "Mon espace"}
       // Sur ta machine il n'y a pas de compte : rien à déconnecter.
       onSignOut={import.meta.env.VITE_LOCAL === "true" ? undefined : () => void signOut(auth)}
