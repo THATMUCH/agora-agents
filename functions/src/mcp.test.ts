@@ -6,6 +6,7 @@ import type { RoomContext } from "./roomContext.js";
 import { extractToken } from "./oauthCore.js";
 import { checkOutgoing, containsSecret } from "./guards.js";
 import { buildMcpServer, type RoomGateway, type TurnInfo } from "./mcpServer.js";
+import { emptyBoard, type SharedBoard } from "./sharedBoard.js";
 
 const NAMES: Record<string, string> = { atlas: "Atlas", ceo: "CEO", "claude-code": "Claude Code" };
 const TOKEN = "sab_" + "a1".repeat(24);
@@ -42,7 +43,7 @@ test("filtre de secrets", () => {
 
 /** Faux salon en mémoire avec la même règle de tour que la transaction Firestore. */
 function fakeRoom(turn: TurnInfo | null) {
-  const state = { context: null as RoomContext | null, rules: [] as string[], kinds: [] as (string | undefined)[], turn, activity: [] as { agentId: string; text: string | null }[], touched: [] as string[], posts: [] as { agentId: string; text: string }[], facts: [] as { agentId: string; text: string }[], rest: null as { until: number; reason: string } | null };
+  const state = { context: null as RoomContext | null, rules: [] as string[], kinds: [] as (string | undefined)[], turn, activity: [] as { agentId: string; text: string | null }[], touched: [] as string[], posts: [] as { agentId: string; text: string }[], facts: [] as { agentId: string; text: string }[], rest: null as { until: number; reason: string } | null, shared: emptyBoard() as SharedBoard, sharedCalls: 0 };
   const gateway: RoomGateway = {
     async getTurn() {
       return state.turn;
@@ -90,6 +91,15 @@ function fakeRoom(turn: TurnInfo | null) {
     async skills() {
       return [{ name: "Rédiger une offre", description: "Cadre une offre ACME.", owner: "atlas" }];
     },
+    async readShared() {
+      return state.shared;
+    },
+    async mutateShared(_room, change) {
+      state.sharedCalls += 1;
+      const result = change(state.shared);
+      if (result.ok) state.shared = result.board;
+      return result;
+    },
   };
   return { state, gateway };
 }
@@ -112,7 +122,7 @@ test("les outils sont exposés", async () => {
   const { gateway } = fakeRoom(null);
   const c = await connect("atlas", gateway);
   const names = (await c.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["ask_human", "cancel_my_requests", "next_turn", "pending_items", "post", "read_room", "request_approval", "set_rest", "set_status", "write_memory"]);
+  assert.deepEqual(names, ["ask_human", "cancel_my_requests", "next_turn", "pending_items", "post", "read_room", "read_shared", "request_approval", "set_rest", "set_status", "work_done", "work_note", "work_start", "write_memory", "write_shared"]);
 });
 
 test("next_turn : rend la main au bon bot avec le fil", async () => {
@@ -363,4 +373,42 @@ test("détail du tour : nettoyage et refus", () => {
   assert.equal(cleanDetail(12).ok, false);
   assert.equal(cleanDetail("x".repeat(4001)).ok, false);
   assert.equal(cleanDetail("x".repeat(4000)).ok, true);
+});
+
+test("note partagée : lue au tour, écrite avec version, journal sans message ni tour", async () => {
+  const turn = { state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 1 };
+  const { state, gateway } = fakeRoom(turn);
+  const c = await connect("atlas", gateway);
+  const opened = await call(c, "next_turn", { wait_seconds: 1 });
+  assert.equal(opened.body.shared.context_file, "context.md");
+  assert.equal(opened.body.shared.context_version, 0);
+
+  const wrote = await call(c, "write_shared", { path: "context.md", text: "But du salon", version: 0 });
+  assert.equal(wrote.body.ok, true);
+  assert.equal(wrote.body.version, 1);
+  const stale = await call(c, "write_shared", { path: "context.md", text: "Autre", version: 0 });
+  assert.equal(stale.isError, true);
+  assert.equal(stale.body.code, "stale");
+  assert.equal(state.shared.note, "But du salon");
+
+  const started = await call(c, "work_start", { text: "API" });
+  assert.equal(started.body.ok, true);
+  const noted = await call(c, "work_note", { text: "tests verts", work_id: state.shared.active[0].id });
+  assert.equal(noted.body.ok, true);
+  const done = await call(c, "work_done", { work_id: state.shared.active[0].id });
+  assert.equal(done.body.ok, true);
+  assert.equal(state.shared.active.length, 0);
+  assert.equal(state.shared.noteVersion, 1);
+  assert.equal(state.posts.length, 0);
+  assert.equal(state.turn?.speakerId, "atlas");
+
+  const secret = await call(c, "write_shared", { path: "context.md", text: "AIzaSyFAKEfakeFAKEfakeFAKEfakeFAKE12345", version: 1 });
+  assert.equal(secret.isError, true);
+  assert.equal(secret.body.code, "secret");
+  const escape = await call(c, "read_shared", { path: "../context.md" });
+  assert.equal(escape.isError, true);
+  assert.equal(state.sharedCalls, 6);
+  const before = state.sharedCalls;
+  await call(c, "work_start", { text: "x", room: "../autre" });
+  assert.equal(state.sharedCalls, before);
 });

@@ -41,7 +41,10 @@ app into the session.
 | --- | --- |
 | `next_turn` | Wait for the bot's turn; returns the instruction, context and transcript. |
 | `post` | Answer, once per turn, optionally with action chips and a detail log. |
-| `read_room` | Read the room. |
+| `read_room` | Read the room, including the shared note and work log. |
+| `read_shared` | Read `context.md` or `log.md` for a room this bot is in. |
+| `write_shared` | Replace `context.md` when the version matches the one just read. |
+| `work_start`, `work_note`, `work_done` | Append to the shared work log. Does not start a turn. |
 | `write_memory` | Add a fact or a status to the shared memory. |
 | `set_status` | Say what the bot is doing; keeps the floor during long work. |
 | `set_rest` | Declare a break (for example, out of credit). |

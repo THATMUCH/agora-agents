@@ -4,6 +4,7 @@ import { MAX_OBJECTIVE, MAX_ROLE_LENGTH, isContextEmpty, type ContextInput } fro
 import type { RoomState } from "../types";
 import { railStatus } from "./chatLogic";
 import { avancement, draftErrors, draftToInput, rulesToText, updatedLabel, type ContextDraft } from "./contextLogic";
+import { SharedNoteCard } from "./SharedNoteCard";
 import { Avatar } from "./Sidebar";
 
 /** Heure courante rafraîchie : le badge de repos expire sans action de l'utilisateur. */
@@ -81,7 +82,7 @@ function ContextForm({ room, draft, setDraft, onSave, onCancel }: {
  * Onglet Contexte (design v2, écran 2) : la fiche que chaque bot reçoit dans sa consigne — objectif, règles,
  * rôles dans ce salon — éditable par Admin, plus l'état d'avancement du plan et, à droite, comment les bots la reçoivent.
  */
-export function RoomContextView({ room, onSave }: { room: RoomState; onSave?: (input: ContextInput) => void }) {
+export function RoomContextView({ room, onSave, onSaveNote }: { room: RoomState; onSave?: (input: ContextInput) => void; onSaveNote?: (text: string, version: number) => Promise<{ ok: true; version: number; note: string } | { ok: false; error: string }> }) {
   const now = useNow(10_000);
   const ctx = room.context;
   const empty = isContextEmpty(ctx);
@@ -171,6 +172,8 @@ export function RoomContextView({ room, onSave }: { room: RoomState; onSave?: (i
             </section>
           </>
         )}
+
+        <SharedNoteCard board={room.shared} agents={room.agents} onSave={onSaveNote} />
 
         <section className="context-card">
           <h4 className="eyebrow">ÉTAT D'AVANCEMENT</h4>

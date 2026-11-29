@@ -1,3 +1,5 @@
+import type { SharedBoard } from "./data/sharedBoard";
+
 export type AgentMode = "driven" | "mcp";
 export type AgentStatus = "online" | "standby";
 
@@ -124,6 +126,8 @@ export interface Task {
 export interface RoomState {
   /** Contexte du salon (objectif, règles, rôles) */
   context: RoomContext;
+  /** Note partagée (context.md) et journal de travail. Propre au salon. */
+  shared: SharedBoard;
   /** Maestro + les bots enregistrés (registre Firestore `bots`) */
   agents: Agent[];
   /** Tous les bots du compte (pas seulement ceux de ce salon) : sert à choisir les participants */

@@ -6,6 +6,8 @@ import { newestFirstToChronological, MESSAGE_WINDOW } from "./messageWindow";
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
+import { saveSharedNoteRemote } from "./sharedApi";
+import { boardFromData, emptyBoard } from "./sharedBoard";
 import { cleanSkill, type SkillInput } from "./skills";
 import { messagesForCommit } from "./messageReconciliation";
 import type { RoomStore } from "./store";
@@ -18,6 +20,7 @@ import type { RoomStore } from "./store";
 export class FirestoreRoomStore implements RoomStore {
   private state: RoomState = {
     context: emptyContext(),
+    shared: emptyBoard(),
     agents: [ORCHESTRATOR],
     accountBots: [],
     roomBotIds: null,
@@ -118,7 +121,7 @@ export class FirestoreRoomStore implements RoomStore {
         const data = s.data();
         const ids = data?.botIds;
         this.botIds = Array.isArray(ids) ? ids.map(String) : null; // pas de liste = tous les bots du compte
-        this.commit({ ...(data?.turn ? { turn: data.turn } : {}), context: contextFromData(data?.context), ...this.membership() });
+        this.commit({ ...(data?.turn ? { turn: data.turn } : {}), context: contextFromData(data?.context), shared: boardFromData(data?.shared), ...this.membership() });
       },
       onError,
     );
@@ -211,6 +214,10 @@ export class FirestoreRoomStore implements RoomStore {
     const context = cleanContext(input, Date.now(), "human");
     this.commit({ context });
     void updateDoc(this.roomRef, { context }).catch(console.error);
+  }
+
+  saveSharedNote(text: string, expectedVersion: number) {
+    return saveSharedNoteRemote(this.roomRef.id, text, expectedVersion);
   }
 
   updateFact(id: string, text: string) {

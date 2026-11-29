@@ -4,6 +4,7 @@ import { ORCHESTRATOR } from "./agents";
 import { roomBots } from "./membership";
 import { cleanTask, type TaskInput } from "./plan";
 import { cleanContext, emptyContext, type ContextInput } from "./roomContext";
+import { emptyBoard, writeNote } from "./sharedBoard";
 import { cleanSkill, type SkillInput } from "./skills";
 
 /**
@@ -20,6 +21,8 @@ export interface RoomStore {
   updateFactKind(id: string, kind: MemoryFactKind): void;
   /** Contexte du salon : remplace l'objectif, les règles et les rôles ; l'auteur et la date sont enregistrés. */
   setRoomContext(input: ContextInput): void;
+  /** Note partagée. `expectedVersion` est celui lu ; un numéro périmé ne change rien. */
+  saveSharedNote(text: string, expectedVersion: number): Promise<{ ok: true; version: number; note: string } | { ok: false; error: string }>;
   /** Mémoire partagée : modifier / supprimer un fait (l'ajout passe par addFact). */
   updateFact(id: string, text: string): void;
   removeFact(id: string): void;
@@ -49,6 +52,7 @@ export class MemoryRoomStore implements RoomStore {
   private state: RoomState;
   private _init = (agents: Agent[]): RoomState => ({
     context: emptyContext(),
+    shared: emptyBoard(),
     agents,
     accountBots: agents.filter((a) => a.mode === "mcp"),
     roomBotIds: null,
@@ -148,6 +152,13 @@ export class MemoryRoomStore implements RoomStore {
 
   setRoomContext(input: ContextInput) {
     this.commit({ ...this.state, context: cleanContext(input, Date.now(), "human") });
+  }
+
+  async saveSharedNote(text: string, expectedVersion: number) {
+    const result = writeNote(this.state.shared, { text, expectedVersion, by: "human", now: Date.now() });
+    if (!result.ok) return { ok: false as const, error: result.error };
+    this.commit({ ...this.state, shared: result.board });
+    return { ok: true as const, version: result.board.noteVersion, note: result.board.note };
   }
 
   updateFact(id: string, text: string) {

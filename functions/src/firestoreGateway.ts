@@ -5,6 +5,7 @@ import type { Chip } from "./guards.js";
 import { inRoom } from "./membership.js";
 import { contextFromData } from "./roomContext.js";
 import type { RoomGateway, TurnInfo } from "./mcpServer.js";
+import { applySharedChange, boardFromData, rejectedRoomHint } from "./sharedBoard.js";
 
 /**
  * Accès d'UN bot aux salons de SON propriétaire (jamais à ceux d'un autre compte).
@@ -36,6 +37,17 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
     // Par défaut : le plus ancien des salons où ce bot est invité.
     const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
     return all.sort((a, b) => Number(a.data().createdAt ?? 0) - Number(b.data().createdAt ?? 0))[0]?.ref ?? null;
+  };
+
+  // A named room that this bot is not in is a refusal, not a fallback to another room.
+  const roomForShared = async (hint?: string) => {
+    if (hint === undefined) return resolveRoom(undefined);
+    const wanted = hint.trim();
+    if (rejectedRoomHint(wanted)) return null;
+    const byId = await rooms.doc(wanted).get();
+    if (byId.exists && byId.data()?.ownerUid === ctx.uid && inRoom(byId.data()?.botIds, ctx.botId)) return byId.ref;
+    const all = (await mine().get()).docs.filter((d) => inRoom(d.data().botIds, ctx.botId));
+    return all.find((d) => String(d.data().name).toLowerCase() === wanted.toLowerCase())?.ref ?? null;
   };
 
   return {
@@ -136,6 +148,29 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
     async botNames() {
       const snap = await db.collection("bots").where("ownerUid", "==", ctx.uid).get();
       return Object.fromEntries(snap.docs.map((d) => [d.id, String(d.data().name ?? d.id)]));
+    },
+
+    async readShared(room) {
+      const ref = await roomForShared(room);
+      if (!ref) return null;
+      return boardFromData((await ref.get()).data()?.shared);
+    },
+
+    // The transaction only replaces `shared`. It does not add a message, so the orchestrator does not take a turn.
+    async mutateShared(room, change) {
+      const ref = await roomForShared(room);
+      if (!ref) return { ok: false, code: "room", error: "Aucun salon pour ce bot." };
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const data = snap.data();
+        if (!snap.exists || data?.ownerUid !== ctx.uid || !inRoom(data?.botIds, ctx.botId)) {
+          return { ok: false, code: "room" as const, error: "Ce salon ne t'est pas ouvert." };
+        }
+        const applied = applySharedChange(data?.shared, change);
+        if (!applied.ok) return applied;
+        tx.update(ref, { shared: applied.stored });
+        return { ok: true as const, board: applied.board };
+      });
     },
   };
 }

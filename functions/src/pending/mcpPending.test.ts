@@ -40,6 +40,12 @@ function stub(): RoomGateway {
       return null;
     },
     async setRest() {},
+    async readShared() {
+      return null;
+    },
+    async mutateShared(_room, change) {
+      return change({ note: "", noteVersion: 0, noteUpdatedAt: 0, noteUpdatedBy: "", active: [], log: [], logVersion: 0 });
+    },
   };
 }
 

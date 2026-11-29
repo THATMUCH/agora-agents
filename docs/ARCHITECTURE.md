@@ -13,7 +13,7 @@
 
 ## Data
 
-`rooms/{id}` (with `messages`, `memory`, `skills`, `tasks`, `presence`), `bots/{id}`, `users/{uid}`, and
+`rooms/{id}` (with `messages`, `memory`, `skills`, `tasks`, `presence`, and a `shared` note plus work log), `bots/{id}`, `users/{uid}`, and
 server-only collections for OAuth and launcher tokens.
 
 The id `human` stands for the account owner and `orchestrator` for the orchestrator; display names are settings.
@@ -46,6 +46,7 @@ orchestrator engine changes it, always through conditional (transactional) updat
   after 90 s without an answer (longer, up to 10 minutes, for a bot that reports its activity with `set_status`).
   It may hand the request to one other available bot instead, at most once per round and within the 5-turn limit.
 - The orchestrator's own messages, notes and cards never trigger a new step (`orchestratorOnMessage`).
+- **The shared work log is not a message.** `work_start`, `work_note` and `work_done` update `rooms/{id}.shared` inside a transaction. They do not create a document under `messages`, so they do not start a turn. See [SHARED-CONTEXT.md](SHARED-CONTEXT.md).
 
 The engine rules are tested in `functions/src/engine.test.ts`.
 

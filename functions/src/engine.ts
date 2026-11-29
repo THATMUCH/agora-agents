@@ -120,11 +120,20 @@ export interface RoomPort {
   addFact(f: { text: string; source: string; kind?: string }): Promise<void>;
   /** Contexte du salon (objectif, règles, rôles) ; null = aucun. */
   context(): Promise<RoomContext | null>;
+  /** Note partagée (context.md). Vide si le salon n'en a pas. */
+  sharedNote(): Promise<string>;
   /** Règles durables de la mémoire (faits de type « rule »). */
   rules(): Promise<string[]>;
   /** Le plan du projet de ce salon */
   tasks(): Promise<PlanTask[]>;
   saveTasks(ops: PlanOps): Promise<void>;
+}
+
+/** The shared note follows the room fiche. An empty note leaves the fiche unchanged. */
+export function withSharedNote(fiche: string, note: string): string {
+  const text = note.trim().slice(0, 700);
+  if (!text) return fiche;
+  return `${fiche}${fiche ? "\n\n" : ""}Note partagée :\n${text}`.slice(0, 1500);
 }
 
 /** Les raisons de l'IA sont des phrases entières : dans une pastille, on les garde courtes. */
@@ -418,7 +427,7 @@ export class Engine {
         turnsSinceHuman: turns,
         messages: messages.map((m) => ({ author: author(m.authorId), text: m.chips?.length ? `${m.text} [actions : ${m.chips.map((c) => `${c.kind}: ${c.label}`).join(" ; ")}]` : m.text })),
         plan,
-        context: contextToText(await this.port.context(), (id) => names.get(id) ?? id),
+        context: withSharedNote(contextToText(await this.port.context(), (id) => names.get(id) ?? id), await this.port.sharedNote()),
         rules: await this.port.rules(),
         // L'état vient en tête du rôle : il reste lisible même si le rôle est long.
         agents: candidates.map((b) => ({ id: b.id, name: b.name, role: `(${this.stateOf(b)}) ${b.role}`.trim() })),

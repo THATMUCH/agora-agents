@@ -8,3 +8,4 @@ export { complete } from "../../functions/src/ai.js";
 export { Sessions, claudeKind, readableError, SERVER as SESSION_SERVER } from "./sessions.js";
 export { startTunnel, findProgram } from "./tunnel.js";
 export { Guide, asksForAgent, parseAi } from "./guide.js";
+export { applySharedChange, emptyBoard, writeNote } from "../../functions/src/sharedBoard.js";

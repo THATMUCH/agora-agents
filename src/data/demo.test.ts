@@ -9,5 +9,7 @@ describe("demo mode", () => {
     for (const t of s.tasks) expect(ids.has(t.owner)).toBe(true);
     for (const k of s.skills) expect(ids.has(k.owner)).toBe(true);
     for (const id of Object.keys(s.context.roles)) expect(ids.has(id)).toBe(true);
+    for (const item of s.shared.active) expect(ids.has(item.by)).toBe(true);
+    for (const entry of s.shared.log) expect(ids.has(entry.by)).toBe(true);
   });
 });
