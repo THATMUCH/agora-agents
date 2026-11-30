@@ -11,8 +11,8 @@ const languages = JSON.parse(
 
 const HEADING_JARGON = /\b(MCP|OAuth|Authenticate|next_turn|jeton|Brancher)\b/i;
 
-/** Keys whose EN and FR values are intentionally identical (protocol / product tab labels). */
-const ALLOW_SAME_EN_FR = new Set<keyof ConnectUiCopy>(["mcpTab", "apiTab"]);
+/** Keys whose EN and FR values are intentionally identical (protocol / product labels). */
+const ALLOW_SAME_EN_FR = new Set<keyof ConnectUiCopy>(["mcpTab", "apiTab", "apiProviderFallbacks"]);
 
 describe("connect UI copy", () => {
   it("covers every site language with a non-empty button label", () => {

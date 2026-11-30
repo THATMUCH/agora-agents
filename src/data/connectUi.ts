@@ -318,8 +318,8 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     apiStep3: "Mentionne le bot dans le salon : le serveur appelle l'API et poste la réponse comme n'importe quel agent.",
     apiProviderLabel: "Fournisseur",
     apiProviderFallbacks: [
-      { id: "muse", label: "Muse (API Meta Model)" },
-      { id: "openai", label: "Compatible OpenAI" },
+      { id: "muse", label: "Muse (Meta Model API)" },
+      { id: "openai", label: "OpenAI-compatible" },
       { id: "anthropic", label: "Anthropic" },
       { id: "gemini", label: "Gemini" },
     ],
