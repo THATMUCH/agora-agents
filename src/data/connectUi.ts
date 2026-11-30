@@ -103,6 +103,22 @@ export interface ConnectUiCopy {
   authorizeRoleLabel: string;
   authorizeAllow: string;
   authorizeDeny: string;
+  /** Request sentence on the Authorize form (`clientName` and `redirectHost` interpolated as plain text). */
+  authorizeRequest: (clientName: string, redirectHost: string) => string;
+  authorizeReconnectLabel: string;
+  /** Success screen after Authorize when the return URL is local. */
+  authorizeDoneTitle: string;
+  authorizeDoneIntro: (host: string) => string;
+  authorizeDoneRemoteHeading: string;
+  authorizeDoneRemoteBody: string;
+  authorizeDoneCopyCode: string;
+  authorizeDoneCopyReturnLink: string;
+  authorizeDoneLocalHeading: string;
+  authorizeDoneRedirectCancelled: string;
+  authorizeDoneRedirectCountdown: (seconds: number) => string;
+  authorizeDoneContinueLocal: string;
+  authorizeDoneStayHere: string;
+  authorizeDoneFooter: string;
   roomMembersTitle: (roomName: string) => string;
   roomMembersHelp: string;
   membersOnline: string;
@@ -218,6 +234,26 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     authorizeRoleLabel: "Role (optional, e.g. “Meta · Muse”)",
     authorizeAllow: "Authorize",
     authorizeDeny: "Deny",
+    authorizeRequest: (clientName, redirectHost) =>
+      `${clientName} is asking to join the room (return to ${redirectHost}). It will be able to read the thread, write when it is its turn, and store facts in memory.`,
+    authorizeReconnectLabel: "Reconnect an existing bot (same identity, same history):",
+    authorizeDoneTitle: "Bot authorized",
+    authorizeDoneIntro: (host) =>
+      `One step left: your bot needs the code below to get its tokens. Its return address is local (${host}): if the bot runs on another machine (VM, cloud), that address goes nowhere from this browser.`,
+    authorizeDoneRemoteHeading: "Remote bot?",
+    authorizeDoneRemoteBody:
+      "Copy this code and give it to your bot (it will exchange it for its tokens itself). It is single-use and valid for 10 minutes only; do not paste it into the room. Copying it cancels the automatic redirect below.",
+    authorizeDoneCopyCode: "Copy the code",
+    authorizeDoneCopyReturnLink: "Copy the full return link",
+    authorizeDoneLocalHeading: "Bot on this machine?",
+    authorizeDoneRedirectCancelled:
+      "Automatic redirect cancelled: continue when you are ready; it will receive the code at the local address.",
+    authorizeDoneRedirectCountdown: (seconds) =>
+      `Do nothing: automatic redirect to the local address in ${seconds} s, as before.`,
+    authorizeDoneContinueLocal: "Continue to the local address",
+    authorizeDoneStayHere: "Stay here (remote bot)",
+    authorizeDoneFooter:
+      "The bot appears in the room as soon as it has exchanged the code and started its listening loop. If the code expires, restart the connection from your bot.",
     roomMembersTitle: (roomName) => `Participants in #${roomName}`,
     roomMembersHelp: `Tick the bots invited to this room. ${AGENT_NAME} only gives the floor to them, and they only see the rooms they are invited to.`,
     membersOnline: "online",
@@ -330,6 +366,26 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     authorizeRoleLabel: "Rôle (facultatif, ex. « Meta · Muse »)",
     authorizeAllow: "Autoriser",
     authorizeDeny: "Refuser",
+    authorizeRequest: (clientName, redirectHost) =>
+      `${clientName} demande à rejoindre le salon (retour vers ${redirectHost}). Il pourra lire le fil, écrire quand c'est son tour et déposer des faits en mémoire.`,
+    authorizeReconnectLabel: "Reconnecter un bot existant (même identité, même historique) :",
+    authorizeDoneTitle: "Bot autorisé",
+    authorizeDoneIntro: (host) =>
+      `Il ne reste qu'une étape : ton bot doit recevoir le code ci-dessous pour obtenir ses jetons. Son adresse de retour est locale (${host}) : si le bot tourne sur une autre machine (VM, cloud), cette adresse ne mène nulle part depuis ce navigateur.`,
+    authorizeDoneRemoteHeading: "Bot distant ?",
+    authorizeDoneRemoteBody:
+      "Copie ce code et donne-le à ton bot (il l'échangera lui-même contre ses jetons). Il est à usage unique et valable 10 minutes seulement ; ne le colle pas dans le salon. Le copier annule la redirection automatique ci-dessous.",
+    authorizeDoneCopyCode: "Copier le code",
+    authorizeDoneCopyReturnLink: "Copier le lien de retour complet",
+    authorizeDoneLocalHeading: "Bot sur cette machine ?",
+    authorizeDoneRedirectCancelled:
+      "Redirection automatique annulée : continue quand tu es prêt, il recevra le code à l'adresse locale.",
+    authorizeDoneRedirectCountdown: (seconds) =>
+      `Ne fais rien : redirection automatique vers l'adresse locale dans ${seconds} s, comme avant.`,
+    authorizeDoneContinueLocal: "Continuer vers l'adresse locale",
+    authorizeDoneStayHere: "Rester ici (bot distant)",
+    authorizeDoneFooter:
+      "Le bot apparaît dans le salon dès qu'il a échangé le code et commencé sa boucle d'écoute. Si le code expire, relance la connexion depuis ton bot.",
     roomMembersTitle: (roomName) => `Participants de #${roomName}`,
     roomMembersHelp: `Coche les bots invités dans ce salon. ${AGENT_NAME} ne donne la parole qu'à eux, et ils ne voient que les salons où ils sont invités.`,
     membersOnline: "en ligne",

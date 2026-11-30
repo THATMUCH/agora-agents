@@ -100,4 +100,59 @@ describe("connect UI copy", () => {
     expect(connectUi("en").apiProviderFallbacks.map((p) => p.id)).toEqual(["muse", "openai", "anthropic", "gemini"]);
     expect(connectUi("fr").apiProviderFallbacks).toHaveLength(4);
   });
+
+  it("keeps French out of the English ConnectUiCopy (leak test for #92)", () => {
+    const ui = connectUi("en");
+    const blob = collectConnectUiStrings(ui).join("\n");
+    expect(blob).not.toMatch(/[àâçéèêëîïôûùüœ]/);
+    for (const word of ["salon", "autoriser", "refuser", "demande", "fermer", "en ligne"]) {
+      expect(blob.toLowerCase()).not.toMatch(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
+    }
+    expect(ui.authorizeAllow).toBe("Authorize");
+    expect(connectUi("fr").authorizeAllow).toBe("Autoriser");
+    // Sanity: a French Authorize string in EN would fail the checks above.
+    expect(ui.authorizeDoneTitle).toBe("Bot authorized");
+    expect(ui.authorizeRequest("Claude", "127.0.0.1")).toMatch(/is asking to join the room/);
+    expect(ui.authorizeReconnectLabel).toMatch(/^Reconnect an existing bot/);
+  });
 });
+
+/** Flatten every English string from ConnectUiCopy, including interpolated helpers. */
+function collectConnectUiStrings(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") {
+    out.push(value);
+    return out;
+  }
+  if (typeof value === "function") {
+    const probes: unknown[][] = [
+      ["x"],
+      ["x", "y"],
+      ["x", 1],
+      ["x", undefined],
+      ["muse"],
+      ["openai"],
+      ["anthropic"],
+      ["gemini"],
+      ["other"],
+      ["Claude", "127.0.0.1"],
+      ["room", 3],
+    ];
+    for (const args of probes) {
+      try {
+        const result = (value as (...a: unknown[]) => unknown)(...args);
+        if (typeof result === "string") out.push(result);
+      } catch {
+        /* wrong arity for this helper */
+      }
+    }
+    return out;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectConnectUiStrings(item, out);
+    return out;
+  }
+  if (value && typeof value === "object") {
+    for (const item of Object.values(value)) collectConnectUiStrings(item, out);
+  }
+  return out;
+}

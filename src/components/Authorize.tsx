@@ -88,30 +88,27 @@ export function Authorize() {
     return (
       <main className="gate">
         <div className="gate__card">
-          <h1>Bot autorisé</h1>
+          <h1>{ui.authorizeDoneTitle}</h1>
+          <p>{ui.authorizeDoneIntro(done.host)}</p>
           <p>
-            Il ne reste qu'une étape : ton bot doit recevoir le code ci-dessous pour obtenir ses jetons. Son adresse de retour est locale ({done.host}) : si le bot
-            tourne sur une autre machine (VM, cloud), cette adresse ne mène nulle part depuis ce navigateur.
-          </p>
-          <p>
-            <strong>Bot distant ?</strong> Copie ce code et donne-le à ton bot (il l'échangera lui-même contre ses jetons). Il est à usage unique et valable 10 minutes seulement ; ne le colle pas dans le salon. Le copier annule la redirection automatique ci-dessous.
+            <strong>{ui.authorizeDoneRemoteHeading}</strong> {ui.authorizeDoneRemoteBody}
           </p>
           <div className="copyline">
             <code>{done.code}</code>
-            <button onClick={() => copy(done.code ?? "", "code")}>{copied === "code" ? "Copié" : "Copier le code"}</button>
+            <button onClick={() => copy(done.code ?? "", "code")}>{copied === "code" ? ui.copied : ui.authorizeDoneCopyCode}</button>
           </div>
           <div className="copyline">
-            <button onClick={() => copy(done.url, "url")}>{copied === "url" ? "Copié" : "Copier le lien de retour complet"}</button>
+            <button onClick={() => copy(done.url, "url")}>{copied === "url" ? ui.copied : ui.authorizeDoneCopyReturnLink}</button>
           </div>
           <p>
-            <strong>Bot sur cette machine ?</strong>{" "}
-            {stayHere ? "Redirection automatique annulée : continue quand tu es prêt, il recevra le code à l'adresse locale." : `Ne fais rien : redirection automatique vers l'adresse locale dans ${secondsLeft} s, comme avant.`}
+            <strong>{ui.authorizeDoneLocalHeading}</strong>{" "}
+            {stayHere ? ui.authorizeDoneRedirectCancelled : ui.authorizeDoneRedirectCountdown(secondsLeft)}
           </p>
           <div className="copyline">
-            <button onClick={() => window.location.assign(done.url)}>Continuer vers l'adresse locale</button>
-            {!stayHere && <button onClick={() => setStayHere(true)}>Rester ici (bot distant)</button>}
+            <button onClick={() => window.location.assign(done.url)}>{ui.authorizeDoneContinueLocal}</button>
+            {!stayHere && <button onClick={() => setStayHere(true)}>{ui.authorizeDoneStayHere}</button>}
           </div>
-          <p>Le bot apparaît dans le salon dès qu'il a échangé le code et commencé sa boucle d'écoute. Si le code expire, relance la connexion depuis ton bot.</p>
+          <p>{ui.authorizeDoneFooter}</p>
         </div>
       </main>
     );
@@ -125,12 +122,10 @@ export function Authorize() {
         {error && <p className="gate__error">{error}</p>}
         {info && (
           <>
-            <p>
-              <strong>{info.clientName}</strong> demande à rejoindre le salon (retour vers {info.redirectHost}). Il pourra lire le fil, écrire quand c'est son tour et déposer des faits en mémoire.
-            </p>
+            <p>{ui.authorizeRequest(info.clientName, info.redirectHost)}</p>
             {info.existingBots.length > 0 && (
               <div className="chips-row">
-                <span>Reconnecter un bot existant (même identité, même historique) :</span>
+                <span>{ui.authorizeReconnectLabel}</span>
                 <div className="chips-row__list">
                   {info.existingBots.map((b) => (
                     <button
