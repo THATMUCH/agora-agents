@@ -3,13 +3,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AGENT_NAME } from "../config";
-import { connectUi, connectUiLanguages } from "./connectUi";
+import { connectUi, connectUiLanguages, type ConnectUiCopy } from "./connectUi";
 
 const languages = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../site/i18n/languages.json"), "utf8"),
 ) as { code: string; label: string }[];
 
 const HEADING_JARGON = /\b(MCP|OAuth|Authenticate|next_turn|jeton|Brancher)\b/i;
+
+/** Keys whose EN and FR values are intentionally identical (protocol / product labels). */
+const ALLOW_SAME_EN_FR = new Set<keyof ConnectUiCopy>(["mcpTab", "apiTab", "apiProviderFallbacks"]);
 
 describe("connect UI copy", () => {
   it("covers every site language with a non-empty button label", () => {
@@ -100,4 +103,58 @@ describe("connect UI copy", () => {
     expect(connectUi("en").apiProviderFallbacks.map((p) => p.id)).toEqual(["muse", "openai", "anthropic", "gemini"]);
     expect(connectUi("fr").apiProviderFallbacks).toHaveLength(4);
   });
+
+  it("keeps French out of the English ConnectUiCopy (leak test for #92)", () => {
+    const en = connectUi("en");
+    const fr = connectUi("fr");
+
+    for (const key of Object.keys(en) as (keyof ConnectUiCopy)[]) {
+      if (ALLOW_SAME_EN_FR.has(key)) continue;
+      const enVal = materializeConnectUiValue(en[key]);
+      const frVal = materializeConnectUiValue(fr[key]);
+      expect(enVal, String(key)).not.toEqual(frVal);
+    }
+
+    const strings = collectConnectUiStrings(en);
+    const blob = strings.join("\n");
+    expect(blob).not.toMatch(/[àâçéèêëîïôûùüœ]/);
+    // French typography puts a space before :;?! — check each string (not a joined blob).
+    for (const text of strings) {
+      expect(text).not.toMatch(/\s[:;?!]/);
+    }
+    expect(en.authorizeAllow).toBe("Authorize");
+    expect(fr.authorizeAllow).toBe("Autoriser");
+    expect(en.authorizeDoneTitle).toBe("Bot authorized");
+    expect(en.authorizeRequestSuffix("127.0.0.1")).toMatch(/^ is asking to join the room/);
+    expect(en.authorizeReconnectLabel).toMatch(/^Reconnect an existing bot/);
+  });
 });
+
+/** Call helpers with the same dummy args so EN/FR comparisons stay aligned. */
+function materializeConnectUiValue(value: unknown): unknown {
+  if (typeof value === "function") {
+    return (value as (a: string, b: number) => unknown)("x", 1);
+  }
+  return value;
+}
+
+/** Flatten every English string from ConnectUiCopy, including interpolated helpers. */
+function collectConnectUiStrings(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") {
+    out.push(value);
+    return out;
+  }
+  if (typeof value === "function") {
+    const result = materializeConnectUiValue(value);
+    if (typeof result === "string") out.push(result);
+    return out;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectConnectUiStrings(item, out);
+    return out;
+  }
+  if (value && typeof value === "object") {
+    for (const item of Object.values(value)) collectConnectUiStrings(item, out);
+  }
+  return out;
+}
