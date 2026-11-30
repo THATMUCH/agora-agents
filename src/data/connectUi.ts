@@ -87,6 +87,27 @@ export interface ConnectUiCopy {
   keyReplaced: string;
   apiBotHint: (provider: string, model: string | undefined) => string;
   cancel: string;
+  // Bot list, Authorize form and room members (#92)
+  botTest: string;
+  botRename: string;
+  botRemove: string;
+  botRemovePermanently: string;
+  botSave: string;
+  botTestWaiting: (roomName: string, seconds: number) => string;
+  botTestOk: (seconds: number) => string;
+  botTestTimeout: string;
+  botOfflineHint: string;
+  botRestingHint: string;
+  botRemoveConfirmHint: string;
+  authorizeBotNameLabel: string;
+  authorizeRoleLabel: string;
+  authorizeAllow: string;
+  authorizeDeny: string;
+  roomMembersTitle: (roomName: string) => string;
+  roomMembersHelp: string;
+  membersOnline: string;
+  membersResting: string;
+  membersOffline: string;
 }
 
 function copyFor(lang: UiLanguage): ConnectUiCopy {
@@ -182,6 +203,26 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       apiBotHint: (provider, model) =>
         `API bot (${provider}${model ? ` · ${model}` : ""}). No MCP session: the server calls the provider when this bot has the floor.`,
       cancel: "Cancel",
+    botTest: "Test",
+    botRename: "Rename",
+    botRemove: "Remove",
+    botRemovePermanently: "Remove permanently",
+    botSave: "Save",
+    botTestWaiting: (roomName, seconds) => `Test in progress in #${roomName}… ${seconds} s`,
+    botTestOk: (seconds) => `✓ Replied in ${seconds} s: the connection works.`,
+    botTestTimeout: "✗ No reply: the bot session is probably no longer listening. Open a new session and paste the listen message.",
+    botOfflineHint: "Offline: its session is no longer listening. Click “Wake” on its profile if your launcher is running (Launcher section below), or open a new session of that AI and paste the listen message.",
+    botRestingHint: `Resting: ${AGENT_NAME} is not giving it the floor. Wake it from its profile (left sidebar) if needed.`,
+    botRemoveConfirmHint: "It will be disconnected right away. Its old messages stay in the room.",
+    authorizeBotNameLabel: "Bot name in the room (this is the name you will mention with @)",
+    authorizeRoleLabel: "Role (optional, e.g. “Meta · Muse”)",
+    authorizeAllow: "Authorize",
+    authorizeDeny: "Deny",
+    roomMembersTitle: (roomName) => `Participants in #${roomName}`,
+    roomMembersHelp: `Tick the bots invited to this room. ${AGENT_NAME} only gives the floor to them, and they only see the rooms they are invited to.`,
+    membersOnline: "online",
+    membersResting: "resting",
+    membersOffline: "offline",
     };
   }
   return {
@@ -274,6 +315,26 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     apiBotHint: (provider, model) =>
       `Bot API (${provider}${model ? ` · ${model}` : ""}). Pas de session MCP : le serveur appelle le fournisseur quand il a la parole.`,
     cancel: "Annuler",
+    botTest: "Tester",
+    botRename: "Renommer",
+    botRemove: "Retirer",
+    botRemovePermanently: "Retirer définitivement",
+    botSave: "Enregistrer",
+    botTestWaiting: (roomName, seconds) => `Test en cours dans #${roomName}… ${seconds} s`,
+    botTestOk: (seconds) => `✓ A répondu en ${seconds} s : la connexion fonctionne.`,
+    botTestTimeout: "✗ Pas de réponse : la session du bot n'écoute probablement plus. Ouvre une nouvelle session et colle le message d'écoute.",
+    botOfflineHint: "Hors ligne : sa session n'écoute plus. Clique « Réveiller » sur sa fiche si ton lanceur tourne (section Lanceur ci-dessous), ou ouvre une nouvelle session de cette IA et colle le message d'écoute.",
+    botRestingHint: `En repos : ${AGENT_NAME} ne lui donne pas la parole. Réveille-le depuis sa fiche (barre de gauche) si besoin.`,
+    botRemoveConfirmHint: "Il sera déconnecté tout de suite. Ses anciens messages restent dans le salon.",
+    authorizeBotNameLabel: "Nom du bot dans le salon (c'est lui que tu mentionneras avec @)",
+    authorizeRoleLabel: "Rôle (facultatif, ex. « Meta · Muse »)",
+    authorizeAllow: "Autoriser",
+    authorizeDeny: "Refuser",
+    roomMembersTitle: (roomName) => `Participants de #${roomName}`,
+    roomMembersHelp: `Coche les bots invités dans ce salon. ${AGENT_NAME} ne donne la parole qu'à eux, et ils ne voient que les salons où ils sont invités.`,
+    membersOnline: "en ligne",
+    membersResting: "en repos",
+    membersOffline: "hors ligne",
   };
 }
 
