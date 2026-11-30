@@ -1,4 +1,3 @@
-import { AGENT_NAME } from "../config";
 import { connectUi } from "../data/connectUi";
 import { inRoom, toggleBot } from "../data/membership";
 import { agentStatus, restOf } from "../data/presence";
@@ -28,9 +27,9 @@ export function RoomMembers({
   const ui = connectUi();
   return (
     <div className="modal" onClick={onClose}>
-      <div className="modal__card" role="dialog" aria-label={`Participants de #${roomName}`} onClick={(e) => e.stopPropagation()}>
-        <h2>Participants de #{roomName}</h2>
-        <p className="modal__muted">Coche les bots invités dans ce salon. {AGENT_NAME} ne donne la parole qu'à eux, et ils ne voient que les salons où ils sont invités.</p>
+      <div className="modal__card" role="dialog" aria-label={ui.roomMembersTitle(roomName)} onClick={(e) => e.stopPropagation()}>
+        <h2>{ui.roomMembersTitle(roomName)}</h2>
+        <p className="modal__muted">{ui.roomMembersHelp}</p>
         {accountBots.length === 0 ? (
           <p className="modal__muted">{ui.membersEmpty}</p>
         ) : (
@@ -43,7 +42,7 @@ export function RoomMembers({
                     <input type="checkbox" checked={inRoom(roomBotIds, b.id)} onChange={() => onChange(toggleBot(roomBotIds, allIds, b.id))} />
                     <Avatar initials={b.initials} color={b.color} size={24} dimmed={!!restOf(b, now)} />
                     <strong>{b.name}</strong>
-                    <span className="botrow__state">{st.state === "online" ? "en ligne" : st.state === "resting" ? "en repos" : "hors ligne"}</span>
+                    <span className="botrow__state">{st.state === "online" ? ui.membersOnline : st.state === "resting" ? ui.membersResting : ui.membersOffline}</span>
                   </label>
                 </li>
               );
@@ -51,7 +50,7 @@ export function RoomMembers({
           </ul>
         )}
         <button className="modal__close" onClick={onClose}>
-          Fermer
+          {ui.close}
         </button>
       </div>
     </div>
