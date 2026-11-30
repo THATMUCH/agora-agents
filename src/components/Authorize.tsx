@@ -149,18 +149,18 @@ export function Authorize() {
               </div>
             )}
             <label>
-              Nom du bot dans le salon (c'est lui que tu mentionneras avec @)
+              {ui.authorizeBotNameLabel}
               <input value={botName} maxLength={40} onChange={(e) => setBotName(e.target.value)} />
             </label>
             <label>
-              Rôle (facultatif, ex. « Meta · Muse »)
+              {ui.authorizeRoleLabel}
               <input value={subtitle} maxLength={60} onChange={(e) => setSubtitle(e.target.value)} />
             </label>
             <button disabled={busy || botName.trim().length < 2} onClick={() => void allow()}>
-              Autoriser
+              {ui.authorizeAllow}
             </button>
             <div className="gate__links">
-              <a onClick={() => window.location.assign(info.denyUrl)}>Refuser</a>
+              <a onClick={() => window.location.assign(info.denyUrl)}>{ui.authorizeDeny}</a>
             </div>
           </>
         )}
