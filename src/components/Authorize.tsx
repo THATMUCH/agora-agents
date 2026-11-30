@@ -122,7 +122,10 @@ export function Authorize() {
         {error && <p className="gate__error">{error}</p>}
         {info && (
           <>
-            <p>{ui.authorizeRequest(info.clientName, info.redirectHost)}</p>
+            <p>
+              <strong>{info.clientName}</strong>
+              {ui.authorizeRequestSuffix(info.redirectHost)}
+            </p>
             {info.existingBots.length > 0 && (
               <div className="chips-row">
                 <span>{ui.authorizeReconnectLabel}</span>

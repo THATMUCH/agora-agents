@@ -103,8 +103,11 @@ export interface ConnectUiCopy {
   authorizeRoleLabel: string;
   authorizeAllow: string;
   authorizeDeny: string;
-  /** Request sentence on the Authorize form (`clientName` and `redirectHost` interpolated as plain text). */
-  authorizeRequest: (clientName: string, redirectHost: string) => string;
+  /**
+   * Authorize request suffix after a bold client name (plain text; `redirectHost` interpolated).
+   * Render as `<strong>{clientName}</strong>{authorizeRequestSuffix(redirectHost)}`.
+   */
+  authorizeRequestSuffix: (redirectHost: string) => string;
   authorizeReconnectLabel: string;
   /** Success screen after Authorize when the return URL is local. */
   authorizeDoneTitle: string;
@@ -234,8 +237,8 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     authorizeRoleLabel: "Role (optional, e.g. “Meta · Muse”)",
     authorizeAllow: "Authorize",
     authorizeDeny: "Deny",
-    authorizeRequest: (clientName, redirectHost) =>
-      `${clientName} is asking to join the room (return to ${redirectHost}). It will be able to read the thread, write when it is its turn, and store facts in memory.`,
+    authorizeRequestSuffix: (redirectHost) =>
+      ` is asking to join the room (return to ${redirectHost}). It will be able to read the thread, write when it is its turn, and store facts in memory.`,
     authorizeReconnectLabel: "Reconnect an existing bot (same identity, same history):",
     authorizeDoneTitle: "Bot authorized",
     authorizeDoneIntro: (host) =>
@@ -315,8 +318,8 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     apiStep3: "Mentionne le bot dans le salon : le serveur appelle l'API et poste la réponse comme n'importe quel agent.",
     apiProviderLabel: "Fournisseur",
     apiProviderFallbacks: [
-      { id: "muse", label: "Muse (Meta Model API)" },
-      { id: "openai", label: "OpenAI-compatible" },
+      { id: "muse", label: "Muse (API Meta Model)" },
+      { id: "openai", label: "Compatible OpenAI" },
       { id: "anthropic", label: "Anthropic" },
       { id: "gemini", label: "Gemini" },
     ],
@@ -366,8 +369,8 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     authorizeRoleLabel: "Rôle (facultatif, ex. « Meta · Muse »)",
     authorizeAllow: "Autoriser",
     authorizeDeny: "Refuser",
-    authorizeRequest: (clientName, redirectHost) =>
-      `${clientName} demande à rejoindre le salon (retour vers ${redirectHost}). Il pourra lire le fil, écrire quand c'est son tour et déposer des faits en mémoire.`,
+    authorizeRequestSuffix: (redirectHost) =>
+      ` demande à rejoindre le salon (retour vers ${redirectHost}). Il pourra lire le fil, écrire quand c'est son tour et déposer des faits en mémoire.`,
     authorizeReconnectLabel: "Reconnecter un bot existant (même identité, même historique) :",
     authorizeDoneTitle: "Bot autorisé",
     authorizeDoneIntro: (host) =>

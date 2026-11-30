@@ -3,13 +3,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AGENT_NAME } from "../config";
-import { connectUi, connectUiLanguages } from "./connectUi";
+import { connectUi, connectUiLanguages, type ConnectUiCopy } from "./connectUi";
 
 const languages = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../site/i18n/languages.json"), "utf8"),
 ) as { code: string; label: string }[];
 
 const HEADING_JARGON = /\b(MCP|OAuth|Authenticate|next_turn|jeton|Brancher)\b/i;
+
+/** Keys whose EN and FR values are intentionally identical (protocol / product tab labels). */
+const ALLOW_SAME_EN_FR = new Set<keyof ConnectUiCopy>(["mcpTab", "apiTab"]);
 
 describe("connect UI copy", () => {
   it("covers every site language with a non-empty button label", () => {
@@ -102,20 +105,38 @@ describe("connect UI copy", () => {
   });
 
   it("keeps French out of the English ConnectUiCopy (leak test for #92)", () => {
-    const ui = connectUi("en");
-    const blob = collectConnectUiStrings(ui).join("\n");
-    expect(blob).not.toMatch(/[àâçéèêëîïôûùüœ]/);
-    for (const word of ["salon", "autoriser", "refuser", "demande", "fermer", "en ligne"]) {
-      expect(blob.toLowerCase()).not.toMatch(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
+    const en = connectUi("en");
+    const fr = connectUi("fr");
+
+    for (const key of Object.keys(en) as (keyof ConnectUiCopy)[]) {
+      if (ALLOW_SAME_EN_FR.has(key)) continue;
+      const enVal = materializeConnectUiValue(en[key]);
+      const frVal = materializeConnectUiValue(fr[key]);
+      expect(enVal, String(key)).not.toEqual(frVal);
     }
-    expect(ui.authorizeAllow).toBe("Authorize");
-    expect(connectUi("fr").authorizeAllow).toBe("Autoriser");
-    // Sanity: a French Authorize string in EN would fail the checks above.
-    expect(ui.authorizeDoneTitle).toBe("Bot authorized");
-    expect(ui.authorizeRequest("Claude", "127.0.0.1")).toMatch(/is asking to join the room/);
-    expect(ui.authorizeReconnectLabel).toMatch(/^Reconnect an existing bot/);
+
+    const strings = collectConnectUiStrings(en);
+    const blob = strings.join("\n");
+    expect(blob).not.toMatch(/[àâçéèêëîïôûùüœ]/);
+    // French typography puts a space before :;?! — check each string (not a joined blob).
+    for (const text of strings) {
+      expect(text).not.toMatch(/\s[:;?!]/);
+    }
+    expect(en.authorizeAllow).toBe("Authorize");
+    expect(fr.authorizeAllow).toBe("Autoriser");
+    expect(en.authorizeDoneTitle).toBe("Bot authorized");
+    expect(en.authorizeRequestSuffix("127.0.0.1")).toMatch(/^ is asking to join the room/);
+    expect(en.authorizeReconnectLabel).toMatch(/^Reconnect an existing bot/);
   });
 });
+
+/** Call helpers with the same dummy args so EN/FR comparisons stay aligned. */
+function materializeConnectUiValue(value: unknown): unknown {
+  if (typeof value === "function") {
+    return (value as (a: string, b: number) => unknown)("x", 1);
+  }
+  return value;
+}
 
 /** Flatten every English string from ConnectUiCopy, including interpolated helpers. */
 function collectConnectUiStrings(value: unknown, out: string[] = []): string[] {
@@ -124,27 +145,8 @@ function collectConnectUiStrings(value: unknown, out: string[] = []): string[] {
     return out;
   }
   if (typeof value === "function") {
-    const probes: unknown[][] = [
-      ["x"],
-      ["x", "y"],
-      ["x", 1],
-      ["x", undefined],
-      ["muse"],
-      ["openai"],
-      ["anthropic"],
-      ["gemini"],
-      ["other"],
-      ["Claude", "127.0.0.1"],
-      ["room", 3],
-    ];
-    for (const args of probes) {
-      try {
-        const result = (value as (...a: unknown[]) => unknown)(...args);
-        if (typeof result === "string") out.push(result);
-      } catch {
-        /* wrong arity for this helper */
-      }
-    }
+    const result = materializeConnectUiValue(value);
+    if (typeof result === "string") out.push(result);
     return out;
   }
   if (Array.isArray(value)) {
