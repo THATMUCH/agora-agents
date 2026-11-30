@@ -1,11 +1,10 @@
-import { AGENT_NAME } from "../config";
 import { httpsCallable } from "firebase/functions";
 import { Fragment, useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
 import { createApiBot, createLauncherToken, listApiModels, listBotProviders, removeBot, renameBot, type BotProviderInfo } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
-import { connectUi } from "../data/connectUi";
+import { connectUi, type ConnectUiCopy } from "../data/connectUi";
 import { agentStatus } from "../data/presence";
 import { connectOffer, currentLanguage, hostedAction, runtimeMode } from "../data/runtimeMode";
 import { userErrorMessage } from "../data/userError";
@@ -35,7 +34,7 @@ function CopyLine({ text, id, copied, onCopy, copyLabel, copiedLabel }: { text: 
 }
 
 /** Un bot déjà connecté : état en direct, renommer, retirer. */
-function BotRow({ bot, presence, now, messages, roomName, onTest, locked = false, lockReason = "" }: { bot: Agent; presence: RoomState["presence"]; now: number; messages: Message[]; roomName: string; onTest: (text: string) => void; locked?: boolean; lockReason?: string }) {
+function BotRow({ bot, presence, now, messages, roomName, onTest, locked = false, lockReason = "", ui }: { bot: Agent; presence: RoomState["presence"]; now: number; messages: Message[]; roomName: string; onTest: (text: string) => void; locked?: boolean; lockReason?: string; ui: ConnectUiCopy }) {
   const st = agentStatus(bot, presence, now);
   // Test de connexion : un message dans le salon courant, puis on lit le fil pour voir si le bot répond.
   const [testStart, setTestStart] = useState<number | null>(null);
@@ -79,41 +78,41 @@ function BotRow({ bot, presence, now, messages, roomName, onTest, locked = false
       </div>
       {result && (
         <p className={result.state === "ok" ? "botrow__test botrow__test--ok" : result.state === "waiting" ? "botrow__test" : "botrow__test botrow__test--ko"}>
-          {result.state === "waiting" && `Test en cours dans #${roomName}… ${Math.max(0, Math.round((tick - (testStart ?? tick)) / 1000))} s`}
-          {result.state === "ok" && `✓ A répondu en ${result.seconds} s : la connexion fonctionne.`}
+          {result.state === "waiting" && ui.botTestWaiting(roomName, Math.max(0, Math.round((tick - (testStart ?? tick)) / 1000)))}
+          {result.state === "ok" && ui.botTestOk(result.seconds)}
           {result.state === "failed" && `✗ ${result.reason}`}
-          {result.state === "timeout" && "✗ Pas de réponse : la session du bot n'écoute sans doute plus. Ouvre-en une nouvelle et colle le message d'écoute."}
+          {result.state === "timeout" && ui.botTestTimeout}
         </p>
       )}
-      {st.state === "offline" && !editing && <p className="botrow__hint">Hors ligne : sa session n'écoute plus. Clique « Réveiller » sur sa fiche si ton lanceur tourne (bloc Lanceur ci-dessous), ou ouvre une nouvelle session de cette IA et colle le message d'écoute.</p>}
-      {st.state === "resting" && !editing && <p className="botrow__hint">En repos : {AGENT_NAME} ne lui donne pas la parole. Réveille-le depuis sa fiche (barre de gauche) si besoin.</p>}
+      {st.state === "offline" && !editing && <p className="botrow__hint">{ui.botOfflineHint}</p>}
+      {st.state === "resting" && !editing && <p className="botrow__hint">{ui.botRestingHint}</p>}
       <div className="fact__actions">
         {editing ? (
           <>
             <button disabled={busy || name.trim().length < 2} onClick={() => void run(() => renameBot(bot.id, name), () => setEditing(false))}>
-              Enregistrer
+              {ui.botSave}
             </button>
-            <button onClick={() => (setEditing(false), setName(bot.name))}>Annuler</button>
+            <button onClick={() => (setEditing(false), setName(bot.name))}>{ui.cancel}</button>
           </>
         ) : confirming ? (
           <>
             <button className="fact__danger" disabled={busy} onClick={() => void run(() => removeBot(bot.id))}>
-              Retirer définitivement
+              {ui.botRemovePermanently}
             </button>
-            <button onClick={() => setConfirming(false)}>Annuler</button>
+            <button onClick={() => setConfirming(false)}>{ui.cancel}</button>
           </>
         ) : (
           <>
             {locked && <p className="botrow__hint">{lockReason}</p>}
             <button disabled={locked || result?.state === "waiting"} title={lockReason || undefined} onClick={launch}>
-              Tester
+              {ui.botTest}
             </button>
-            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setEditing(true); }}>Renommer</button>
-            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setConfirming(true); }}>Retirer</button>
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setEditing(true); }}>{ui.botRename}</button>
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setConfirming(true); }}>{ui.botRemove}</button>
           </>
         )}
       </div>
-      {confirming && <p className="botrow__hint">Il sera déconnecté tout de suite. Ses anciens messages restent dans le salon.</p>}
+      {confirming && <p className="botrow__hint">{ui.botRemoveConfirmHint}</p>}
       {error && <p className="gate__error">{error}</p>}
     </li>
   );
@@ -396,7 +395,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         ) : (
           <ul className="botlist">
             {bots.map((b) => (
-              <BotRow key={b.id} bot={b} presence={presence} now={now} messages={messages} roomName={roomName} onTest={onTest} locked={!lock.enabled} lockReason={lockReason} />
+              <BotRow key={b.id} bot={b} presence={presence} now={now} messages={messages} roomName={roomName} onTest={onTest} locked={!lock.enabled} lockReason={lockReason} ui={ui} />
             ))}
           </ul>
         )}
