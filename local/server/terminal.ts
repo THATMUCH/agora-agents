@@ -1,24 +1,26 @@
 /**
- * Les commandes proposées par les bots : une file en mémoire et leur exécution (docs/TERMINAL.md).
+ * Bot-proposed commands: an in-memory queue and their execution (docs/TERMINAL.md).
  *
- * Une commande ne démarre que par `run`, que seul le panneau de l'application appellera : rien ici ne lit la base du
- * salon, donc aucune « autorisation » écrite sur le disque ne peut lancer quoi que ce soit. Rien n'est enregistré :
- * à la fermeture, les bots activés et les commandes sont oubliés.
+ * A command starts only through `run`, which only the app panel will call: nothing here reads the
+ * room database, so a stored "allowed" status can never start anything. Settled outcomes are
+ * recorded in memory (including expired and cancelled) so callers can log and relay them; nothing
+ * is written to disk. On close, enabled bots and commands are forgotten.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { commandWarnings } from "../../src/data/approvals.js";
+import { mayRunStatus } from "../../src/data/terminalSecurity.js";
 import { checkCommand, commandEnv, folderWithin, outputForBot, realFolder, type Checked } from "./terminalRules.js";
 
 export interface TerminalLimits {
-  /** Sans clic dans ce délai, la proposition expire. */
+  /** Without a click within this delay, the proposal expires. */
   pendingMs: number;
   runMs: number;
   outputBytes: number;
-  /** Au plus `perWindow` propositions par bot sur `windowMs`. */
+  /** At most `perWindow` proposals per bot over `windowMs`. */
   perWindow: number;
   windowMs: number;
-  /** Délai laissé à une commande arrêtée avant de la tuer, et à sa sortie pour finir d'arriver. */
+  /** Grace after stop before SIGKILL, and for remaining output to arrive. */
   graceMs: number;
 }
 
@@ -31,12 +33,14 @@ export const TERMINAL_LIMITS: TerminalLimits = {
   graceMs: 1000,
 };
 
-/** Éléments terminés gardés pour l'affichage. */
+/** Finished entries kept for display. */
 const HISTORY = 20;
 
 export type CommandStatus = "pending" | "running" | "refused" | "expired" | "cancelled" | "succeeded" | "failed";
 
-/** Ce que voit le panneau : tout. */
+const TERMINAL = new Set<CommandStatus>(["refused", "expired", "cancelled", "succeeded", "failed"]);
+
+/** What the panel sees: everything. */
 export interface PanelCommand {
   id: string;
   botId: string;
@@ -50,15 +54,16 @@ export interface PanelCommand {
   exitCode: number | null;
   output: string;
   truncated: boolean;
-  /** Pourquoi la commande s'est arrêtée, quand ce n'est pas d'elle-même. */
+  /** Why the command stopped, when it did not finish on its own. */
   note: string;
   shared: boolean;
 }
 
-/** Ce que reçoit le bot : le sort de sa commande ; la sortie seulement si l'humain l'a envoyée. */
+/** What the bot receives: the outcome; output only when the human shared it. */
 export interface BotCommand {
   id: string;
   status: CommandStatus;
+  exitCode?: number | null;
   output?: string;
   truncated?: boolean;
 }
@@ -66,12 +71,14 @@ export interface BotCommand {
 interface Entry extends PanelCommand {
   child?: ChildProcess;
   finish?: (reason: string) => void;
+  /** Settled listener already notified for this entry. */
+  reported?: boolean;
 }
 
 export interface TerminalOptions {
-  /** Environnement de départ ; seules quelques variables en sont gardées. */
+  /** Starting environment; only a few variables are kept. */
   env: Record<string, string | undefined>;
-  /** PATH donné aux commandes. */
+  /** PATH candidate for commands (sanitized before use). */
   path: () => string;
   platform?: NodeJS.Platform;
   now?: () => number;
@@ -85,15 +92,18 @@ export class Terminal {
   readonly available: boolean;
   private limits: TerminalLimits;
   private now: () => number;
-  /** Bot activé → chemin réel de son dossier. */
+  /** Enabled bot → real path of its folder. */
   private folders = new Map<string, string>();
   private entries: Entry[] = [];
   private proposed = new Map<string, number[]>();
   private listeners = new Set<() => void>();
+  private settledListeners = new Set<(command: PanelCommand) => void>();
+  /** In-memory audit of every command that reached a terminal state. */
+  private audit: PanelCommand[] = [];
   private timers = new Set<NodeJS.Timeout>();
 
   constructor(private options: TerminalOptions) {
-    // Windows n'a ni `/bin/sh` ni les groupes de processus utilisés ici : la fonction n'y est pas proposée.
+    // Windows has neither `/bin/sh` nor the process groups used here: the feature is not offered.
     this.available = (options.platform ?? process.platform) !== "win32";
     this.limits = { ...TERMINAL_LIMITS, ...options.limits };
     this.now = options.now ?? Date.now;
@@ -102,6 +112,27 @@ export class Terminal {
   onChange(listener: () => void) {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  /** Fired once when a command reaches a terminal state (including expired and cancelled). */
+  onSettled(listener: (command: PanelCommand) => void) {
+    this.settledListeners.add(listener);
+    return () => void this.settledListeners.delete(listener);
+  }
+
+  /** Snapshot of settled commands (for tests and local logging). */
+  settledLog(): PanelCommand[] {
+    this.expire();
+    return this.audit.map((c) => ({ ...c, warnings: [...c.warnings] }));
+  }
+
+  private settle(entry: Entry) {
+    if (entry.reported || !TERMINAL.has(entry.status)) return;
+    entry.reported = true;
+    const copy = view(entry);
+    this.audit.push(copy);
+    if (this.audit.length > HISTORY * 2) this.audit = this.audit.slice(-HISTORY * 2);
+    this.settledListeners.forEach((listener) => listener(copy));
   }
 
   private changed() {
@@ -118,7 +149,7 @@ export class Terminal {
     return timer;
   }
 
-  /** Active un bot dans un dossier, choisi par l'humain. Ses commandes d'avant sont annulées. */
+  /** Enable a bot in a folder chosen by the human. Its earlier commands are cancelled. */
   enable(botId: string, folder: string): Checked<string> {
     if (!this.available) return refused("Les commandes ne sont pas proposées sur ce système.");
     const real = realFolder(folder);
@@ -133,8 +164,10 @@ export class Terminal {
     this.folders.delete(botId);
     for (const entry of this.entries) {
       if (entry.botId !== botId) continue;
-      if (entry.status === "pending") Object.assign(entry, { status: "cancelled", note: "Bot désactivé." });
-      else if (entry.status === "running") entry.finish?.("Bot désactivé.");
+      if (entry.status === "pending") {
+        Object.assign(entry, { status: "cancelled", note: "Bot désactivé." });
+        this.settle(entry);
+      } else if (entry.status === "running") entry.finish?.("Bot désactivé.");
     }
     this.changed();
   }
@@ -149,14 +182,16 @@ export class Terminal {
     for (const entry of this.entries) {
       if (entry.status === "pending" && entry.expiresAt <= now) {
         entry.status = "expired";
+        entry.note ||= "Délai dépassé, rien n'a été lancé.";
+        this.settle(entry);
         any = true;
       }
     }
     if (any) this.changed();
   }
 
-  /** Un bot propose une commande. Elle attend le clic de l'humain ; rien ne démarre ici. */
-  propose(input: { botId: string; botName: string; command: unknown; cwd: unknown }): Checked<string> {
+  /** A bot proposes a command. It waits for the human's click; nothing starts here. */
+  propose(input: { botId: string; botName: string; command: unknown; cwd?: unknown }): Checked<string> {
     this.expire();
     const allowed = this.folders.get(input.botId);
     if (!allowed) return refused("Les commandes ne sont pas activées pour ce bot.");
@@ -192,49 +227,53 @@ export class Terminal {
     return { ok: true, value: entry.id };
   }
 
-  /** Les commandes pour le panneau, la plus ancienne d'abord (copies : le panneau ne peut rien modifier). */
+  /** Commands for the panel, oldest first (copies: the panel cannot mutate them). */
   list(): PanelCommand[] {
     this.expire();
-    return this.entries.map(({ child: _child, finish: _finish, ...view }) => ({ ...view, warnings: [...view.warnings] }));
+    return this.entries.map(view);
   }
 
   statusFor(botId: string, id: string): BotCommand | null {
     this.expire();
     const entry = this.entries.find((e) => e.id === id && e.botId === botId);
     if (!entry) return null;
-    if (!entry.shared) return { id, status: entry.status };
+    const base: BotCommand = { id, status: entry.status, exitCode: entry.exitCode };
+    if (!entry.shared) return base;
     const output = outputForBot(entry.output);
-    return output.ok ? { id, status: entry.status, output: output.value, truncated: entry.truncated } : { id, status: entry.status };
+    return output.ok ? { ...base, output: output.value, truncated: entry.truncated } : base;
   }
 
   private pending(id: string): Checked<Entry> {
     this.expire();
     const entry = this.entries.find((e) => e.id === id);
-    return entry?.status === "pending" ? { ok: true, value: entry } : refused("Cette commande n'est plus en attente.");
+    if (!entry || !mayRunStatus(entry.status)) return refused("Cette commande n'est plus en attente.");
+    return { ok: true, value: entry };
   }
 
   refuse(id: string): Checked<null> {
     const found = this.pending(id);
     if (!found.ok) return found;
     found.value.status = "refused";
+    this.settle(found.value);
     this.changed();
     return { ok: true, value: null };
   }
 
   /**
-   * Le clic de l'humain : lance exactement la chaîne affichée, une seule fois. Le panneau n'envoie qu'un identifiant,
-   * il ne peut pas remplacer la commande ni le dossier.
+   * The human's click: runs exactly the displayed string, once. The panel only sends an id; it
+   * cannot replace the command or the folder. Expired and cancelled never reach here as pending.
    */
   run(id: string): Checked<null> {
     const found = this.pending(id);
     if (!found.ok) return found;
     const entry = found.value;
     if (this.entries.some((e) => e.status === "running")) return refused("Une autre commande tourne : attends sa fin ou arrête-la.");
-    // Revérifié au dernier moment : le dossier a pu être remplacé par un lien depuis la proposition.
+    // Re-checked at the last moment: the folder may have been replaced by a link since the proposal.
     const allowed = this.folders.get(entry.botId);
     const cwd = allowed ? folderWithin(allowed, entry.cwd) : null;
     if (!cwd?.ok || cwd.value !== entry.cwd) {
       Object.assign(entry, { status: "cancelled", note: "Le dossier a changé depuis la proposition." });
+      this.settle(entry);
       this.changed();
       return refused(entry.note);
     }
@@ -243,7 +282,7 @@ export class Terminal {
   }
 
   private start(entry: Entry) {
-    // `sh -c` non interactif ne lit aucun de tes fichiers de démarrage. `detached` : un groupe de processus à elle, qu'on arrête en entier.
+    // Non-interactive `sh -c` reads none of the user's startup files. `detached`: its own process group, stopped as a whole.
     const child = spawn("/bin/sh", ["-c", entry.command], {
       cwd: entry.cwd,
       env: commandEnv(this.options.env, this.options.path()),
@@ -279,7 +318,7 @@ export class Terminal {
       if (entry.status !== "running") return;
       clearTimeout(timeout);
       clearTimeout(forced);
-      // Ce que la commande a laissé tourner derrière elle dans son groupe s'arrête avec elle.
+      // Anything the command left running in its group stops with it.
       signal(child, "SIGKILL");
       child.stdout?.destroy();
       child.stderr?.destroy();
@@ -287,6 +326,7 @@ export class Terminal {
       entry.status = code === 0 && !entry.note ? "succeeded" : "failed";
       delete entry.child;
       delete entry.finish;
+      this.settle(entry);
       this.changed();
     };
     child.on("error", () => {
@@ -294,7 +334,7 @@ export class Terminal {
       end(null);
     });
     child.on("close", (code) => end(code));
-    // Un processus détaché peut garder la sortie ouverte : on ne l'attend pas indéfiniment.
+    // A detached process can keep stdout open: do not wait forever.
     child.on("exit", (code) => void this.later(this.limits.graceMs, () => end(code)));
     this.changed();
   }
@@ -306,7 +346,7 @@ export class Terminal {
     return { ok: true, value: null };
   }
 
-  /** Envoie la sortie d'une commande terminée au bot qui l'a proposée : un geste séparé de l'exécution. */
+  /** Send the output of a finished command to the proposing bot: a separate gesture from running. */
   share(id: string): Checked<null> {
     const entry = this.entries.find((e) => e.id === id);
     if (!entry || (entry.status !== "succeeded" && entry.status !== "failed")) return refused("La sortie s'envoie une fois la commande terminée.");
@@ -317,7 +357,7 @@ export class Terminal {
     return { ok: true, value: null };
   }
 
-  /** Fermeture de l'application : tout ce qui tourne est tué, tout est oublié. */
+  /** App close: kill anything running, forget everything. */
   close() {
     for (const entry of this.entries) if (entry.child) signal(entry.child, "SIGKILL");
     this.timers.forEach(clearTimeout);
@@ -326,10 +366,15 @@ export class Terminal {
     this.folders.clear();
     this.proposed.clear();
     this.listeners.clear();
+    this.settledListeners.clear();
+    this.audit = [];
   }
 }
 
-/** Signal au groupe de processus entier ; sans effet s'il n'en reste rien. */
+/** A copy without the process: what can be shown. */
+const view = ({ child: _child, finish: _finish, reported: _reported, ...shown }: Entry): PanelCommand => ({ ...shown, warnings: [...shown.warnings] });
+
+/** Signal the whole process group; no-op if nothing remains. */
 function signal(child: ChildProcess, name: NodeJS.Signals) {
   if (!child.pid) return;
   try {

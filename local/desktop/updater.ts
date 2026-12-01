@@ -1,6 +1,6 @@
 // Checks GitHub Releases from a packaged app and, on Windows and Linux, swaps the
 // unpacked folder only after the user agrees. Unsigned macOS opens the release page.
-import { app, dialog, shell, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from "electron";
+import { app, dialog, shell, type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from "electron";
 import { spawn } from "node:child_process";
 import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,7 +37,7 @@ import {
 
 const PREFERENCE = "update-check.json";
 
-let getWindow: () => BrowserWindow | null = () => null;
+let getWindow: () => BaseWindow | null = () => null;
 let busy = false;
 let announced: string | null = null;
 let scheduled = false;
@@ -137,7 +137,7 @@ async function stageUpdate(
   workspace: string,
   info: { tag: string; fileName: string; sha512: string; size: number; version: string },
   installDir: string,
-  window: BrowserWindow | null,
+  window: BaseWindow | null,
 ) {
   const executableName = packagedExecutableName(process.platform);
   if (!executableName) throw new Error("executable");
@@ -260,7 +260,7 @@ export function bindUpdaterIpc(ipc: IpcMain, isSettings: (event: IpcMainInvokeEv
   });
 }
 
-export function startUpdater(window: () => BrowserWindow | null): void {
+export function startUpdater(window: () => BaseWindow | null): void {
   getWindow = window;
   if (scheduled || !canCheck(runtime())) return;
   scheduled = true;

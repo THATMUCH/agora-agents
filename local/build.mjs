@@ -26,7 +26,7 @@ const names = { HUMAN_NAME: process.env.HUMAN_NAME ?? "", AGENT_NAME: process.en
 rmSync(out, { recursive: true, force: true });
 await buildUi({ configFile: join(here, "vite.config.ts"), logLevel: "warn" });
 
-const entries = { server: "server/index.ts", cli: "server/cli.ts", main: "desktop/main.ts", preload: "desktop/preload.ts", "preload-connect": "desktop/preload-connect.ts" };
+const entries = { server: "server/index.ts", cli: "server/cli.ts", main: "desktop/main.ts", preload: "desktop/preload.ts", "preload-connect": "desktop/preload-connect.ts", "preload-terminal": "desktop/preload-terminal.ts" };
 const result = await bundle({
   entryPoints: Object.fromEntries(Object.entries(entries).map(([name, file]) => [name, join(here, file)])),
   outdir: out,
@@ -53,7 +53,7 @@ const result = await bundle({
 const leaked = Object.keys(result.metafile.inputs).filter((f) => /node_modules\/(@firebase|firebase|firebase-admin|firebase-functions|@google-cloud)\//.test(f));
 if (leaked.length) throw new Error(`Firebase se retrouve dans la version locale :\n${leaked.slice(0, 5).join("\n")}`);
 
-for (const file of ["settings.html", "settings.js", "connect.html", "connect.js"]) copyFileSync(join(here, "desktop", file), join(out, file));
+for (const file of ["settings.html", "settings.js", "connect.html", "connect.js", "terminal.html", "terminal.js"]) copyFileSync(join(here, "desktop", file), join(out, file));
 copyFileSync(join(root, "tools", "launcher", "salon-launcher.mjs"), join(out, "launcher.mjs"));
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 writeFileSync(join(out, "package.json"), JSON.stringify({ name: "agora-agents", productName: "Agora Agents", version, main: "main.cjs" }, null, 2));

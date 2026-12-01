@@ -2,7 +2,7 @@
  * L'application de bureau : elle démarre le salon sur cette machine, l'affiche dans sa fenêtre, garde la clé d'IA dans le
  * trousseau du système et lance les bots que tu réveilles. Aucun compte, aucun service hébergé.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, session, shell, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
+import { app, BaseWindow, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, session, shell, utilityProcess, WebContentsView, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -10,6 +10,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_PORT, startServer, type LocalServer } from "../server/server.js";
 import type { SettingsInput } from "../server/settings.js";
+import { Terminal } from "../server/terminal.js";
+import { sanitizePath } from "../server/terminalRules.js";
+import { TerminalPanel } from "./terminalPanel.js";
 import { bindUpdaterIpc, startUpdater, updateMenuItem } from "./updater.js";
 import { Connect, type CopyTarget } from "./wizard.js";
 
@@ -18,7 +21,11 @@ const SETTINGS_PAGE = join(__dirname, "settings.html");
 const CONNECT_PAGE = join(__dirname, "connect.html");
 
 let server: LocalServer | null = null;
-let main: BrowserWindow | null = null;
+let main: BaseWindow | null = null;
+/** La page du salon, dans la fenêtre principale. Elle n'a aucun pont vers l'application. */
+let room: WebContentsView | null = null;
+let terminal: Terminal | null = null;
+let panel: TerminalPanel | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let launcher: UtilityProcess | null = null;
 let connect: Connect | null = null;
@@ -31,30 +38,64 @@ const openOutside = (url: string) => {
   if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
 };
 
+/** Le salon occupe la fenêtre ; le panneau des commandes, quand il est ouvert, prend la droite. */
+function layout() {
+  if (!main || !room) return;
+  const { width, height } = main.getContentBounds();
+  room.setBounds({ x: 0, y: 0, width: panel?.place(width, height) ?? width, height });
+}
+
+function createMain(): BaseWindow {
+  const window = new BaseWindow({ width: 1320, height: 860, minWidth: 820, minHeight: 560, title: NAME, show: false, backgroundColor: "#ffffff" });
+  const view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  main = window;
+  room = view;
+  window.contentView.addChildView(view);
+  window.on("resize", layout);
+  window.on("closed", () => {
+    // Les vues d'une fenêtre fermée ne se détruisent pas seules.
+    view.webContents.close();
+    if (main === window) main = room = null;
+  });
+  view.webContents.setWindowOpenHandler(({ url: target }) => {
+    openOutside(target);
+    return { action: "deny" };
+  });
+  // La fenêtre ne quitte jamais le salon. Le retour d'une autorisation (adresse du bot) part dans le navigateur.
+  const keepHome = (event: { preventDefault(): void }, target: string) => {
+    if (new URL(target).origin === server!.origin) return;
+    event.preventDefault();
+    openOutside(target);
+    void view.webContents.loadURL(server!.origin);
+  };
+  view.webContents.on("will-navigate", keepHome);
+  view.webContents.on("will-redirect", keepHome);
+  layout();
+  return window;
+}
+
 function showMain(url?: string) {
   if (!server) return;
   if (!main) {
-    main = new BrowserWindow({ width: 1320, height: 860, minWidth: 820, minHeight: 560, title: NAME, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
-    main.on("closed", () => (main = null));
-    main.webContents.setWindowOpenHandler(({ url: target }) => {
-      openOutside(target);
-      return { action: "deny" };
-    });
-    // La fenêtre ne quitte jamais le salon. Le retour d'une autorisation (adresse du bot) part dans le navigateur.
-    const keepHome = (event: { preventDefault(): void }, target: string) => {
-      if (new URL(target).origin === server!.origin) return;
-      event.preventDefault();
-      openOutside(target);
-      void main?.loadURL(server!.origin);
-    };
-    main.webContents.on("will-navigate", keepHome);
-    main.webContents.on("will-redirect", keepHome);
+    createMain();
     url ??= server.origin;
   }
-  if (url) void main.loadURL(url);
-  if (main.isMinimized()) main.restore();
-  main.show();
-  main.focus();
+  if (url) void room!.webContents.loadURL(url);
+  if (main!.isMinimized()) main!.restore();
+  main!.show();
+  main!.focus();
+  room!.webContents.focus();
+}
+
+/** Ouvre la fenêtre (ou la montre) sans prendre le clavier : pour une proposition de commande. */
+function showQuietly(): BaseWindow | null {
+  if (!server) return null;
+  if (!main) {
+    createMain();
+    void room!.webContents.loadURL(server.origin);
+  }
+  if (!main!.isVisible()) main!.showInactive();
+  return main;
 }
 
 /** Un bot demande à se connecter : l'application passe devant le navigateur pour qu'on voie la demande. */
@@ -163,12 +204,30 @@ function buildMenu() {
   const settingsItem: MenuItemConstructorOptions = { label: "Réglages de l'IA…", accelerator: "CmdOrCtrl+,", click: showSettings };
   const connectItem: MenuItemConstructorOptions = { label: "Connecter une IA…", accelerator: "CmdOrCtrl+J", click: showConnect };
   const updateItem = updateMenuItem();
+  const terminalItem: MenuItemConstructorOptions[] = panel
+    ? [{ label: "Commandes des bots", accelerator: "CmdOrCtrl+Shift+T", click: () => (showMain(), panel!.toggle()) }]
+    : [];
+  // La fenêtre principale contient des vues : les actions d'affichage visent la page du salon.
+  const zoom = (step: number) => room?.webContents.setZoomLevel(step === 0 ? 0 : room.webContents.getZoomLevel() + step);
+  const viewMenu: MenuItemConstructorOptions = {
+    label: "Affichage",
+    submenu: [
+      { label: "Recharger le salon", accelerator: "CmdOrCtrl+R", click: () => room?.webContents.reload() },
+      { label: "Agrandir", accelerator: "CmdOrCtrl+Plus", click: () => void zoom(0.5) },
+      { label: "Réduire", accelerator: "CmdOrCtrl+-", click: () => void zoom(-0.5) },
+      { label: "Taille normale", click: () => void zoom(0) },
+      { type: "separator" },
+      { role: "togglefullscreen" },
+      { label: "Outils de développement", accelerator: mac ? "Alt+Cmd+I" : "Ctrl+Shift+I", click: () => room?.webContents.toggleDevTools() },
+    ],
+  };
   const template: MenuItemConstructorOptions[] = [
     ...(mac ? [{ label: NAME, submenu: [{ role: "about" }, { type: "separator" }, connectItem, settingsItem, updateItem, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { type: "separator" }, { role: "quit" }] } as MenuItemConstructorOptions] : []),
     {
       label: "Salon",
       submenu: [
         { label: "Ouvrir le salon", accelerator: "CmdOrCtrl+0", click: () => showMain(server?.origin) },
+        ...terminalItem,
         ...(mac ? [{ ...connectItem, accelerator: undefined }] : [connectItem, settingsItem, updateItem]),
         { label: "Ouvrir le dossier des données", click: () => void shell.openPath(app.getPath("userData")) },
         { type: "separator" },
@@ -176,7 +235,7 @@ function buildMenu() {
       ],
     },
     { role: "editMenu" },
-    { role: "viewMenu" },
+    viewMenu,
     { role: "windowMenu" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -230,6 +289,13 @@ async function start() {
   });
   ipcMain.handle("connect", connectAction);
 
+  // Bot commands (docs/TERMINAL.md). Not offered on Windows. PATH is a fixed system allow-list.
+  let commandPath: string | null = null;
+  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= sanitizePath(shellPath())) });
+  if (terminal.available) {
+    panel = new TerminalPanel({ terminal, bots: () => server!.agents.localBots(), window: () => main, open: showQuietly, layout });
+  }
+
   buildMenu();
   showMain();
   startUpdater(() => main);
@@ -252,6 +318,7 @@ else {
     if (leaving) return;
     leaving = true;
     launcher?.kill();
+    terminal?.close();
     const done = (async () => {
       await connect?.close();
       await server?.close();
