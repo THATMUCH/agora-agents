@@ -254,8 +254,10 @@ export async function startServer(options: ServerOptions) {
       const fn = functions[name];
       if (fn?.kind !== "request") return json(res, 404, { error: "not_found" });
       const body = req.method === "POST" ? await readBody(req, MAX_BODY) : undefined;
-      // L'accès aux commandes n'est ajouté qu'ici : la porte des bots distants ne le reçoit jamais.
-      return fn.handler(...adapt(req, res, path, body, name === "mcp" && commands ? { commands } : {}));
+      // Commands port only on local desktop MCP: remote door never gets it; cloud never sets AGORA_LOCAL + localDesktop.
+      return fn.handler(
+        ...adapt(req, res, path, body, name === "mcp" && commands ? { commands, localDesktop: true } : {}),
+      );
     }
 
     if (path.startsWith("/api/")) {

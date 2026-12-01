@@ -71,6 +71,7 @@ test("l'outil n'existe que pour un bot que l'humain a activé", async () => {
 test("ni une proposition ni une validation en base ne lancent quoi que ce soit", async () => {
   const proposed = await call(bot, "propose_command", command);
   assert.equal(proposed.status, "pending");
+  assert.equal(proposed.exitCode, null);
   const asked = await call(bot, "request_approval", { room_id: roomId, title: "Toucher", summary: "trace", kind: "command", command: command.command, cwd: project, wait_seconds: 1 });
   await ui("/api/call/resolvePending", { kind: "approval", roomId, id: asked.approvalId, decision: { decision: "allow", optionId: "approve" } });
   assert.equal((await call(bot, "request_approval", { room_id: roomId, approval_id: asked.approvalId })).status, "allowed");
@@ -81,7 +82,7 @@ test("ni une proposition ni une validation en base ne lancent quoi que ce soit",
   panel.shown();
   assert.equal((await panel.act("run", proposed.command_id)).ok, true);
   const done = await call(bot, "propose_command", { command_id: proposed.command_id });
-  assert.deepEqual(done, { ok: true, command_id: proposed.command_id, status: "succeeded" }, "sans envoi, pas de sortie");
+  assert.deepEqual(done, { ok: true, command_id: proposed.command_id, status: "succeeded", exitCode: 0 }, "sans envoi, pas de sortie");
   assert.equal(existsSync(join(project, "trace")), true);
 
   const line = await until("trace dans le salon", async () => (await messages(roomId)).find((m) => m.text.startsWith("Terminal · ")));
@@ -91,7 +92,10 @@ test("ni une proposition ni une validation en base ne lancent quoi que ce soit",
   assert.equal((await messages(roomId)).some((m) => m.text.includes("bonjour\n")), false, "la sortie n'est pas écrite dans le salon");
 
   await panel.act("share", proposed.command_id);
-  assert.equal((await call(bot, "propose_command", { command_id: proposed.command_id })).output, "bonjour\n");
+  const shared = await call(bot, "propose_command", { command_id: proposed.command_id });
+  assert.equal(shared.exitCode, 0);
+  // safeJsonStringify escapes controls (newline → \u000a) so the bot never sees raw C0 bytes.
+  assert.equal(shared.output, "bonjour\\u000a");
 });
 
 test("un salon inconnu est refusé ; un refus laisse une trace", async () => {
@@ -99,7 +103,15 @@ test("un salon inconnu est refusé ; un refus laisse une trace", async () => {
   const proposed = await call(bot, "propose_command", { ...command, command: "false" });
   await panel.act("refuse", proposed.command_id);
   assert.equal((await call(bot, "propose_command", { command_id: proposed.command_id })).status, "refused");
+  assert.equal((await call(bot, "propose_command", { command_id: proposed.command_id })).exitCode, null);
   await until("trace du refus", async () => (await messages(roomId)).some((m) => m.text.endsWith("refusée, rien n'a été lancé")));
+
+  // Optional cwd: omit → allowed folder; escape → refused (same realpath bound as #62).
+  const omitted = await call(bot, "propose_command", { room_id: roomId, command: "true", wait_seconds: 1 });
+  assert.equal(omitted.status, "pending");
+  assert.equal(omitted.exitCode, null);
+  await panel.act("refuse", omitted.command_id);
+  assert.equal((await call(bot, "propose_command", { room_id: roomId, command: "true", cwd: join(project, ".."), wait_seconds: 1 })).ok, false);
 });
 
 test("un bot distant n'a l'outil ni par la porte ni sur cet ordinateur, même activé de force", async () => {
@@ -130,4 +142,6 @@ test("la ligne du journal dit ce qui s'est passé, jamais la sortie", () => {
   const base = { botName: "Atelier", command: "make", cwd: "/w", output: "secret", note: "", exitCode: 2, status: "failed" };
   assert.equal(logLine(base), "Terminal · Atelier : « make » dans /w · échouée (code 2)");
   assert.equal(logLine({ ...base, exitCode: null, note: "Arrêtée à ta demande." }), "Terminal · Atelier : « make » dans /w · échouée : Arrêtée à ta demande.");
+  assert.equal(logLine({ ...base, status: "expired", exitCode: null }), "Terminal · Atelier : « make » dans /w · expirée, rien n'a été lancé");
+  assert.equal(logLine({ ...base, status: "cancelled", exitCode: null }), "Terminal · Atelier : « make » dans /w · annulée, rien n'a été lancé");
 });

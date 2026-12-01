@@ -93,7 +93,8 @@ describe("règles", () => {
       "/home/me/bin:.:/usr/bin:/bin:/tmp/evil:",
     );
     assert.deepEqual(dirty, { HOME: root, USER: "moi", LANG: "C", PATH: "/usr/bin:/bin" });
-    assert.equal(sanitizePath("/opt/homebrew/bin:/usr/local/bin:."), "/usr/local/bin");
+    assert.equal(sanitizePath("/opt/homebrew/bin:/usr/local/bin:."), "/opt/homebrew/bin:/usr/local/bin");
+    assert.equal(sanitizePath("/evil:/opt/homebrew/bin"), "/opt/homebrew/bin");
   });
 
   test("sortie pour le bot : sans séquences de terminal, retenue si elle ressemble à un secret", () => {

@@ -100,13 +100,13 @@ In the desktop app on macOS and Linux, a bot can propose a shell command that th
 4. The output appears in the panel. **Arrêter** stops a running command.
 5. The bot learns whether it succeeded. It receives the output only if you choose **Envoyer le résultat au bot**.
 
-The room keeps one line per command run or refused: bot, command, folder and outcome, not the output.
+The room keeps one line per command that finishes, is refused, expires, or is cancelled: bot, command, folder and outcome, not the output. Optional `cwd` on `propose_command` must stay inside the allowed folder (realpath); omit it to use that folder.
 
 | | |
 | --- | --- |
 | Command | One line, no tab or invisible character, 2000 characters at most. Run with `/bin/sh -c`, without your shell startup files |
 | Folder | Must be inside the one you allowed, links followed. It is where the command starts, not a limit on what it reaches |
-| Environment | `HOME`, `USER`, `LANG`, `TMPDIR`, `SHELL`, and the `PATH` of your login shell |
+| Environment | `HOME`, `USER`, `LANG`, `TMPDIR`, `SHELL`, and a fixed `PATH` (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/opt/homebrew/bin`) |
 | Limits | A proposal expires after 2 minutes. One per bot, 10 per 10 minutes, one running at a time, 2 minutes of run time, 100 KB of output |
 | Memory | Allowed bots and commands are forgotten when you quit |
 

@@ -1,19 +1,24 @@
 /**
- * Les commandes que le salon lance à la place d'un bot, après un clic de l'humain (docs/TERMINAL.md).
- * Seule la version locale avec son panneau fournit cet accès : la version hébergée et la porte des bots distants
- * ne l'ont jamais, et les outils n'y existent donc pas.
+ * Commands the room runs on behalf of a bot after a human click (docs/TERMINAL.md).
+ * Only the local desktop build with its panel provides this port: the hosted version and the
+ * remote-bot door never do, so the tools do not exist there.
  */
 export interface CommandOutcome {
   id: string;
   status: "pending" | "running" | "refused" | "expired" | "cancelled" | "succeeded" | "failed";
-  /** Présent seulement si l'humain l'a envoyée. */
+  /** Always present; null while pending/running or when the process never started. */
+  exitCode: number | null;
+  /** Present only when the human shared it. */
   output?: string;
   truncated?: boolean;
 }
 
 export interface CommandPort {
-  /** Vrai si ce bot peut proposer des commandes : un bot de cet ordinateur, activé par l'humain. */
+  /** True when this bot may propose commands: a bot of this computer, enabled by the human. */
   isEnabled(botId: string): Promise<boolean>;
-  propose(bot: { id: string; name: string }, input: { roomId: string; command: string; cwd: string }): Promise<{ ok: true; value: string } | { ok: false; error: string }>;
+  propose(
+    bot: { id: string; name: string },
+    input: { roomId: string; command: string; cwd?: string },
+  ): Promise<{ ok: true; value: string } | { ok: false; error: string }>;
   status(botId: string, id: string): CommandOutcome | null;
 }

@@ -49,6 +49,8 @@ describe("cwd / workspace path containment", () => {
 
 describe("PATH and secrets sanitization", () => {
   it("keeps only allow-listed absolute system dirs and drops relative, empty, and user prefixes", () => {
+    expect(SAFE_PATH_DIRS).toContain("/opt/homebrew/bin");
+    expect(SAFE_PATH_DIRS).toContain("/usr/local/bin");
     const dirty = ["/home/me/bin", ".", "", "bin", "/tmp/evil", ...SAFE_PATH_DIRS, "/usr/bin", "/opt/homebrew/bin"].join(":");
     expect(sanitizePath(dirty)).toBe(SAFE_PATH_DIRS.join(":"));
     expect(sanitizePath("")).toBe(SAFE_PATH_DIRS.join(":"));
