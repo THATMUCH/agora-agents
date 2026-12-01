@@ -3,7 +3,7 @@
  * `local/desktop/terminalPanel.ts` ne fait que brancher ces décisions à la fenêtre.
  */
 import { revealText, type TextPart } from "../../src/data/approvals.js";
-import { plainOutput } from "./terminalRules.js";
+import { escapeCommandText, safeOutput } from "./terminalRules.js";
 import type { CommandStatus, Terminal } from "./terminal.js";
 
 /** Un bouton « Exécuter » qui vient d'apparaître ne répond pas : un clic déjà parti ne valide rien. */
@@ -86,12 +86,12 @@ export class PanelController {
         bot: revealText(c.botName, true),
         command: revealText(c.command, true),
         cwd: revealText(c.cwd, true),
-        warnings: c.warnings,
+        warnings: c.warnings.map((w) => escapeCommandText(w)),
         status: c.status,
-        output: plainOutput(c.output),
+        output: safeOutput(c.output),
         truncated: c.truncated,
         exitCode: c.exitCode,
-        note: c.note,
+        note: escapeCommandText(c.note),
         shared: c.shared,
         armedIn: this.armedIn(c.createdAt),
       })),

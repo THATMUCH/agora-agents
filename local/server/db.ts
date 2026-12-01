@@ -193,6 +193,16 @@ export class DocDb {
     return Object.assign(writes, { commit: () => this.write(writes.ops) });
   }
 
+  /**
+   * Delete a document and every nested path under it (`rooms/{id}/…`).
+   * Used by `deleteRoom` so local mode matches Firestore recursive delete.
+   */
+  deleteSubtree(path: string): Promise<void> {
+    checkPath(path, "doc");
+    const rows = this.sql.prepare("SELECT path FROM docs WHERE path = ? OR path LIKE ?").all(path, `${path}/%`) as { path: string }[];
+    return this.write(rows.map((row) => ({ type: "delete", path: row.path })));
+  }
+
   /** Une seule écriture ou transaction à la fois : une transaction lit puis écrit sans que rien ne s'intercale. */
   private exclusive<T>(fn: () => Promise<T> | T): Promise<T> {
     const next = this.queue.then(fn);

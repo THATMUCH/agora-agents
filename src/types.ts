@@ -1,7 +1,8 @@
 import type { RoomApproval } from "./data/approvals";
 import type { SharedBoard } from "./data/sharedBoard";
 
-export type AgentMode = "driven" | "mcp";
+/** driven = Maestro; mcp = bot polls MCP; api = server calls a model provider for that bot. */
+export type AgentMode = "driven" | "mcp" | "api";
 export type AgentStatus = "online" | "standby";
 
 /** Repos déclaré d'un bot (voir functions/src/rest.ts) : il ne reçoit plus la parole jusqu'à `until`. */
@@ -22,8 +23,16 @@ export interface Agent {
   initials: string;
   color: string;
   status: AgentStatus;
-  /** driven = Maestro appelle le modèle ; mcp = le bot vient chercher son tour */
+  /** driven = Maestro appelle le modèle ; mcp = le bot vient chercher son tour ; api = le serveur appelle un fournisseur */
   mode: AgentMode;
+  /** Provider id when mode is api (e.g. muse, openai, anthropic, gemini). */
+  provider?: string;
+  /** Model id when mode is api. */
+  model?: string;
+  /** Custom base URL when the provider allows it (OpenAI-compatible). */
+  baseUrl?: string;
+  /** True when a sealed API key is stored server-side (never the key). */
+  hasApiKey?: boolean;
   /** Repos déclaré sur sa fiche (registre) ; absent = pas de repos déclaré */
   rest?: RestInfo | null;
   /** Dernière demande de réveil / d'arrêt faite depuis le chat (le lanceur local y répond) ; absente = aucune. */

@@ -10,6 +10,23 @@ export function cleanCreatedRoomName(raw: unknown): string | null {
   return name || null;
 }
 
+/** Same sentence as `roomNameError` in `src/data/roomName.ts`. */
+export const DUPLICATE_ROOM_MESSAGE = "Un autre salon porte déjà ce nom.";
+
+/**
+ * True when `candidate` matches an existing room after the same cleaning as rename:
+ * trimmed, collapsed spaces, leading # removed, compared without case.
+ */
+export function roomNameTaken(candidate: string, existingNames: readonly unknown[]): boolean {
+  const name = cleanCreatedRoomName(candidate);
+  if (!name) return false;
+  const key = name.toLowerCase();
+  return existingNames.some((raw) => {
+    const other = cleanCreatedRoomName(raw);
+    return other !== null && other.toLowerCase() === key;
+  });
+}
+
 export interface InvitedBots {
   ok: true;
   /** Absent when the caller did not send a list (the room then admits every bot of the account). */

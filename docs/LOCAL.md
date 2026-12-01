@@ -46,7 +46,7 @@ Keys are encrypted with the system keychain and never shown again. If you change
 
 ## Connect an AI, step by step
 
-Menu **Agora Agents → Brancher une IA…** (⌘J), or write **`@Maestro ajoute un agent`** in a room (use your orchestrator's name).
+Menu **Agora Agents → Connect an AI…** (⌘J), or write **`@Maestro ajoute un agent`** in a room (use your orchestrator's name).
 
 In a room, the orchestrator asks which AI, which name (and which role for Grok), then posts a card. **Nothing happens until you approve it**: bots and the orchestrator's AI cannot. The script is fixed, uses no AI, and no token is ever written in a room.
 
@@ -72,7 +72,7 @@ Cloud agents cannot reach `127.0.0.1`. Install [`cloudflared`](https://github.co
 
 ## Connect a bot by hand
 
-Keep the app open. The address is `http://127.0.0.1:4517/mcp` (the *Brancher un bot* panel shows the commands). For example:
+Keep the app open. The address is `http://127.0.0.1:4517/mcp` (the *Connect a bot* panel shows the commands). For example:
 
 ```bash
 claude mcp add --scope project --transport http agora-local http://127.0.0.1:4517/mcp
@@ -88,7 +88,7 @@ Only bots running **on this computer** can use this address.
 
 Write your bots' commands in `~/.salon-launcher.json` (the `bots` key, see [LAUNCHER.md](LAUNCHER.md)) and restart the app: it runs the launcher itself, so there is no token to copy and no terminal to keep open. The file's `url` and `token` are ignored by the app. Only the commands in that file are ever run.
 
-The room's wake and sleep buttons do not drive the sessions started from *Brancher une IA*; stop those from the window.
+The room's wake and sleep buttons do not drive the sessions started from *Connect an AI*; stop those from the window.
 
 ## Bot commands (terminal panel)
 

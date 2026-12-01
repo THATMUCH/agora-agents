@@ -1,11 +1,15 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { evaluateTest, testMessage } from "../data/botTest";
+import { updateApiBotKey } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
+import { connectUi } from "../data/connectUi";
 import { inRoom } from "../data/membership";
 import { activityOf, agentStatus, restLabel, restOf } from "../data/presence";
 import type { Agent, MemoryFact, Message, RoomState, Skill } from "../types";
 import { useEscapeClose } from "./modalHooks";
+import { currentLanguage, hostedAction, runtimeMode } from "../data/runtimeMode";
+import { userErrorMessage } from "../data/userError";
 import { botActivity, cleanBotRename, formatBotDate, hasRenameErrors, MAX_BOT_NAME, MAX_BOT_SUBTITLE, validateBotRename } from "./botProfileLogic";
 import { Avatar } from "./Sidebar";
 import { WakeButton } from "./WakeButton";
@@ -70,18 +74,28 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
   const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [keyEditing, setKeyEditing] = useState(false);
+  const [newApiKey, setNewApiKey] = useState("");
+  const [keyDone, setKeyDone] = useState("");
   const renameErrors = validateBotRename({ name, subtitle }, agents, bot.id);
+  const language = currentLanguage();
+  const ui = connectUi(language);
+  const hosted = hostedAction(runtimeMode(), "test", language);
+  const lockReason = hosted.enabled ? "" : hosted.reason;
+  const locked = lockReason !== "";
+  const isApi = bot.mode === "api";
 
   useEscapeClose(onClose);
 
   const run = async (fn: () => Promise<void>, after?: () => void) => {
+    if (locked) return;
     setBusy(true);
     setError("");
     try {
       await fn();
       after?.();
     } catch (e) {
-      setError((e as Error).message || "Action impossible.");
+      setError(userErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -103,7 +117,7 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           <Avatar initials={bot.initials} color={bot.color} size={44} />
           <div className="botprofile__id">
             <h2>{bot.name}</h2>
-            <p className="modal__muted">{bot.subtitle || "Bot MCP"}</p>
+            <p className="modal__muted">{bot.subtitle || (isApi ? "Bot API" : "Bot MCP")}</p>
           </div>
           <span className="botprofile__state">
             <i className={st.state === "online" ? "dot dot--on" : st.state === "error" ? "dot dot--err" : st.state === "resting" ? "dot dot--rest" : "dot dot--off"} />
@@ -147,7 +161,7 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           )}
           <div>
             <dt>Salon #{roomName}</dt>
-            <dd>{roomBotIds === null ? "Salon sans liste : il y est accueilli comme tous les bots du compte" : member ? "Participant de ce salon" : "Non invité dans ce salon (voir « Participants du salon »)"}</dd>
+            <dd>{roomBotIds === null ? "Salon sans liste : il y est accueilli comme tous les bots du compte" : member ? "Participant de ce salon" : `Non invité dans ce salon (voir « ${connectUi().roomParticipants} »)`}</dd>
           </div>
           <div>
             <dt>Messages dans ce salon</dt>
@@ -227,6 +241,44 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
               </button>
             </div>
           </div>
+        ) : keyEditing ? (
+          <div className="botprofile__edit">
+            <p className="botrow__hint">{ui.replaceKeyHelp}</p>
+            <label className="skill__field">
+              {ui.newApiKeyLabel}
+              <input
+                type="password"
+                autoComplete="off"
+                value={newApiKey}
+                maxLength={500}
+                autoFocus
+                onChange={(e) => setNewApiKey(e.target.value)}
+                placeholder="LLM_…"
+              />
+            </label>
+            <div className="fact__actions">
+              <button
+                disabled={busy || !newApiKey.trim()}
+                onClick={() =>
+                  void run(async () => {
+                    await updateApiBotKey(bot.id, newApiKey.trim());
+                    setNewApiKey("");
+                    setKeyDone(ui.keyReplaced);
+                  }, () => setKeyEditing(false))
+                }
+              >
+                {ui.saveKey}
+              </button>
+              <button
+                onClick={() => {
+                  setKeyEditing(false);
+                  setNewApiKey("");
+                }}
+              >
+                {ui.cancel}
+              </button>
+            </div>
+          </div>
         ) : restEditing ? (
           <div className="botprofile__edit">
             <label className="skill__field">
@@ -263,35 +315,58 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
           </div>
         ) : (
           <div className="fact__actions">
+            {locked && <p className="botrow__hint">{lockReason}</p>}
             <button
-              disabled={result?.state === "waiting"}
+              disabled={locked || result?.state === "waiting"}
+              title={lockReason || undefined}
               onClick={() => {
+                if (locked) return;
                 setTestStart(Date.now());
                 onTest(testMessage(bot.name));
               }}
             >
               Tester
             </button>
-            <button onClick={() => setEditing(true)}>Renommer</button>
-            <WakeButton bot={bot} presence={presence} now={now} variant="profile" />
-            {!rest && <button onClick={() => setRestEditing(true)}>Mettre en repos</button>}
-            <button onClick={() => setConfirming(true)}>Retirer</button>
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setEditing(true); }}>Renommer</button>
+            {isApi && (
+              <button
+                disabled={locked}
+                title={lockReason || undefined}
+                onClick={() => {
+                  if (!locked) {
+                    setKeyDone("");
+                    setKeyEditing(true);
+                  }
+                }}
+              >
+                {ui.replaceKey}
+              </button>
+            )}
+            {!isApi && <WakeButton bot={bot} presence={presence} now={now} variant="profile" />}
+            {!rest && <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setRestEditing(true); }}>Mettre en repos</button>}
+            <button disabled={locked} title={lockReason || undefined} onClick={() => { if (!locked) setConfirming(true); }}>Retirer</button>
           </div>
         )}
         {error && <p className="gate__error">{error}</p>}
+        {keyDone && <p className="botrow__test botrow__test--ok">{keyDone}</p>}
 
+        {!isApi && (
+          <>
         <h3>Remettre ce bot en ligne</h3>
         <p className="modal__muted">
           Un bot n'est « en ligne » que pendant que sa session boucle sur <code>next_turn</code>. Si ton lanceur tourne, le bouton « Réveiller » ci-dessus relance sa session tout seul.
           Sinon, ouvre une nouvelle session de cette IA et colle l'un de ces messages (même nom = même bot, l'historique reste).
         </p>
         <div className="copyline">
-          <button onClick={() => copy(workPrompt(bot.name), "work")}>{copied === "work" ? "Copié" : "Copier le message Équipe"}</button>
-          <button onClick={() => copy(listeningPrompt(bot.name), "prompt")}>{copied === "prompt" ? "Copié" : "Copier le message Écoute"}</button>
+          <button onClick={() => copy(workPrompt(bot.name, undefined, language), "work")}>{copied === "work" ? ui.copied : ui.copyWork}</button>
+          <button onClick={() => copy(listeningPrompt(bot.name, undefined, language), "prompt")}>{copied === "prompt" ? ui.copied : ui.copyListen}</button>
         </div>
+          </>
+        )}
+        {isApi && <p className="modal__muted">{ui.apiBotHint(bot.provider || "muse", bot.model)}</p>}
 
         <button className="modal__close" onClick={onClose}>
-          Fermer
+          {ui.close}
         </button>
       </div>
     </div>

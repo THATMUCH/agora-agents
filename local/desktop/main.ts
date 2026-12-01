@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import { DEFAULT_PORT, startServer, type LocalServer } from "../server/server.js";
 import type { SettingsInput } from "../server/settings.js";
 import { Terminal } from "../server/terminal.js";
+import { sanitizePath } from "../server/terminalRules.js";
 import { TerminalPanel } from "./terminalPanel.js";
 import { bindUpdaterIpc, startUpdater, updateMenuItem } from "./updater.js";
 import { Connect, type CopyTarget } from "./wizard.js";
@@ -129,11 +130,11 @@ function localWindow(page: string, preload: string, title: string, size: { width
 
 function showConnect() {
   if (connectWindow) return connectWindow.focus();
-  connectWindow = localWindow(CONNECT_PAGE, "preload-connect.cjs", "Brancher une IA", { width: 620, height: 760 });
+  connectWindow = localWindow(CONNECT_PAGE, "preload-connect.cjs", "Connecter une IA", { width: 620, height: 760 });
   connectWindow.on("closed", () => (connectWindow = null));
 }
 
-/** Les actions de la fenêtre « Brancher une IA », et elles seules. */
+/** Les actions de la fenêtre « Connecter une IA », et elles seules. */
 function connectAction(event: IpcMainInvokeEvent, action: string, ...args: unknown[]) {
   if (event.senderFrame?.url !== pathToFileURL(CONNECT_PAGE).href || !connect) throw new Error("Accès refusé.");
   const text = (i: number) => String(args[i] ?? "");
@@ -201,7 +202,7 @@ async function startLauncher() {
 function buildMenu() {
   const mac = process.platform === "darwin";
   const settingsItem: MenuItemConstructorOptions = { label: "Réglages de l'IA…", accelerator: "CmdOrCtrl+,", click: showSettings };
-  const connectItem: MenuItemConstructorOptions = { label: "Brancher une IA…", accelerator: "CmdOrCtrl+J", click: showConnect };
+  const connectItem: MenuItemConstructorOptions = { label: "Connecter une IA…", accelerator: "CmdOrCtrl+J", click: showConnect };
   const updateItem = updateMenuItem();
   const terminalItem: MenuItemConstructorOptions[] = panel
     ? [{ label: "Commandes des bots", accelerator: "CmdOrCtrl+Shift+T", click: () => (showMain(), panel!.toggle()) }]
@@ -250,12 +251,12 @@ async function start() {
     decrypt: async (sealed: string) => (await ready(), (await safeStorage.decryptStringAsync(Buffer.from(sealed, "base64"))).result),
   };
   const port = Number(process.env.AGORA_PORT) || DEFAULT_PORT;
-  // Les commandes des bots (docs/TERMINAL.md). Pas proposées sous Windows.
+  // Les commandes des bots (docs/TERMINAL.md). Pas proposées sous Windows. Le PATH est une liste fixe de dossiers système.
   let commandPath: string | null = null;
-  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= shellPath()) });
+  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= sanitizePath(shellPath())) });
   try {
     server = await startServer({ dataDir: app.getPath("userData"), uiDir: join(__dirname, "ui"), port, secretBox: box, onAuthorizeRequest: showAuthorization, terminal,
-      // « @orchestrateur ajoute un agent » : les actions passent par le même chemin que la fenêtre « Brancher une IA ».
+      // « @orchestrateur ajoute un agent » : les actions passent par le même chemin que la fenêtre « Connecter une IA ».
       guide: {
         installed: (ai) => connect!.installed(ai),
         startClaude: (name) => connect!.startFromGuide(name),

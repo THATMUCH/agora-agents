@@ -9,7 +9,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const { Terminal, checkCommand, commandEnv, folderWithin, outputForBot } = createRequire(import.meta.url)(join(here, "..", "dist", "app", "server.cjs"));
+const { Terminal, checkCommand, commandEnv, folderWithin, outputForBot, sanitizePath, escapeCommandText, safeOutput, mayRunStatus, commandFeatureEnabled, safeJsonStringify } = createRequire(import.meta.url)(join(here, "..", "dist", "app", "server.cjs"));
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "salon-terminal-")));
 const project = join(root, "projet");
@@ -73,23 +73,36 @@ describe("règles", () => {
   test("le dossier réel doit être dans celui autorisé", () => {
     assert.deepEqual(folderWithin(project, project), { ok: true, value: project });
     assert.deepEqual(folderWithin(project, join(project, "src", "..", "src")), { ok: true, value: join(project, "src") });
-    for (const bad of [root, outside, join(project, ".."), join(project, "sortie"), "projet", join(project, "absent"), join(project, "fichier.txt"), "", null]) {
+    assert.deepEqual(folderWithin(project, undefined), { ok: true, value: project }, "cwd omitted defaults to the allowed folder");
+    assert.deepEqual(folderWithin(project, null), { ok: true, value: project });
+    assert.deepEqual(folderWithin(project, ""), { ok: true, value: project });
+    for (const bad of [root, outside, join(project, ".."), join(project, "sortie"), "projet", join(project, "absent"), join(project, "fichier.txt"), "/"]) {
       assert.equal(folderWithin(project, bad).ok, false, String(bad));
     }
+    assert.equal(folderWithin("/", project).ok, false, "allowed root `/` is rejected");
     mkdirSync(`${project}-voisin`);
     assert.equal(folderWithin(project, `${project}-voisin`).ok, false, "un nom qui commence pareil n'est pas dedans");
     mkdirSync(join(project, "..cache"));
     assert.equal(folderWithin(project, join(project, "..cache")).ok, true);
   });
 
-  test("environnement : une liste fermée", () => {
+  test("environnement : liste fermée, PATH assaini, secrets exclus", () => {
     assert.deepEqual(commandEnv(BASE_ENV, "/bin"), { HOME: root, USER: "moi", LANG: "C", PATH: "/bin" });
+    const dirty = commandEnv(
+      { ...BASE_ENV, OPENAI_API_KEY: "sk-x", ANTHROPIC_API_KEY: "sk-a", FIREBASE_TOKEN: "fb", MY_SECRET: "nope" },
+      "/home/me/bin:.:/usr/bin:/bin:/tmp/evil:",
+    );
+    assert.deepEqual(dirty, { HOME: root, USER: "moi", LANG: "C", PATH: "/usr/bin:/bin" });
+    assert.equal(sanitizePath("/opt/homebrew/bin:/usr/local/bin:."), "/usr/local/bin");
   });
 
   test("sortie pour le bot : sans séquences de terminal, retenue si elle ressemble à un secret", () => {
     assert.deepEqual(outputForBot("\u001b[32mok\u001b[0m \u001b]0;titre\u0007fin"), { ok: true, value: "ok fin" });
     assert.equal(outputForBot(`clé sk-${"b".repeat(24)}`).ok, false);
     assert.equal(outputForBot(`sk-\u001b[1m${"b".repeat(24)}`).ok, false, "une couleur au milieu ne cache pas la clé");
+    assert.match(safeOutput("\u001b[31mx\u001b[0m\n"), /\\u000a/);
+    assert.equal(escapeCommandText("\\u001b[31mfake"), "\\\\u001b[31mfake");
+    assert.doesNotMatch(safeJsonStringify({ output: "a\u001b[0mb" }), /\u001b/);
   });
 });
 
@@ -126,9 +139,46 @@ describe("rien sans clic", () => {
     pass(2 * 60_000);
     assert.equal(terminal.run(second).ok, false);
     assert.equal(terminal.statusFor("atlas", second).status, "expired");
+    assert.equal(mayRunStatus("expired"), false);
+    assert.equal(mayRunStatus("cancelled"), false);
     const restarted = make().terminal;
     assert.equal(restarted.run(second).ok, false);
     assert.equal(restarted.statusFor("atlas", second), null);
+  });
+
+  test("expired and cancelled never run, are logged, and are relayed with exitCode", () => {
+    const { terminal, pass } = make();
+    const settled = [];
+    terminal.onSettled((c) => settled.push(c.status));
+    const marker = join(project, "ne-doit-pas");
+    const expiredId = ask(terminal, `echo bad >> ${marker}`).value;
+    pass(2 * 60_000);
+    assert.equal(terminal.run(expiredId).ok, false);
+    assert.equal(existsSync(marker), false);
+    assert.deepEqual(terminal.statusFor("atlas", expiredId), { id: expiredId, status: "expired", exitCode: null });
+    assert.ok(terminal.settledLog().some((c) => c.id === expiredId && c.status === "expired"));
+    assert.ok(settled.includes("expired"));
+
+    const cancelledId = ask(terminal, `echo bad >> ${marker}`).value;
+    terminal.disable("atlas");
+    assert.equal(terminal.run(cancelledId).ok, false);
+    assert.equal(existsSync(marker), false);
+    assert.equal(terminal.statusFor("atlas", cancelledId).status, "cancelled");
+    assert.ok(settled.includes("cancelled"));
+    assert.ok(terminal.settledLog().some((c) => c.id === cancelledId && c.status === "cancelled"));
+  });
+
+  test("cwd is optional and defaults to the allowed workspace", () => {
+    const { terminal } = make();
+    const proposed = terminal.propose({ botId: "atlas", botName: "Atlas", command: "pwd" });
+    assert.equal(proposed.ok, true);
+    assert.equal(of(terminal, proposed.value).cwd, project);
+  });
+
+  test("feature gate: cloud and remote MCP stay off", () => {
+    assert.equal(commandFeatureEnabled({ runtime: "cloud", hasPanel: true, commandsPortAttached: true }), false);
+    assert.equal(commandFeatureEnabled({ runtime: "local", hasPanel: true, commandsPortAttached: false }), false);
+    assert.equal(commandFeatureEnabled({ runtime: "local", hasPanel: true, commandsPortAttached: true }), true);
   });
 
   test("une copie modifiée par le panneau ne change rien", async () => {
@@ -208,7 +258,7 @@ describe("exécution et sortie", () => {
     assert.equal(done.exitCode, 3);
     assert.match(done.output, /visible/);
     assert.match(done.output, /erreur/);
-    assert.deepEqual(terminal.statusFor("atlas", done.id), { id: done.id, status: "failed" });
+    assert.deepEqual(terminal.statusFor("atlas", done.id), { id: done.id, status: "failed", exitCode: 3 });
     assert.equal(terminal.share(done.id).ok, true);
     assert.match(terminal.statusFor("atlas", done.id).output, /visible/);
   });

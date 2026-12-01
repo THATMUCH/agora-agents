@@ -50,7 +50,7 @@
   },
   "shots": {
     "title": "The demo room",
-    "note": "These pictures are the built-in demo. The people, branches, and messages are fictional. Nothing is saved, and no AI is called. The app’s own interface is in French for now.",
+    "note": "These pictures are the built-in demo. The people, branches, and messages are fictional. Demo texts follow the interface language; a sent message gets a labelled simulated reply. Nothing is saved, and no AI is called. The app’s own chrome is still French for now.",
     "room": {
       "alt": "Demo room # mobile-app on a wide screen: Maestro, Atlas, and Nova in the conversation, a pending approval card about merging a branch, agents listed on the left, and the message box at the bottom.",
       "caption": "The demo room # mobile-app. Atlas, Nova, Scout, and the orchestrator Maestro are sample participants."
@@ -68,7 +68,7 @@
   },
   "features": {
     "title": "What you get",
-    "intro": "All of this is in the project today. Further down, “on the roadmap” means it is not.",
+    "intro": "All of this is in the project today. Further down, the open issues and the public roadmap say what is still in progress.",
     "rooms": {
       "title": "Rooms",
       "body": "Each room has its own participants, objective, rules, and roles."
@@ -109,7 +109,7 @@
   "try": {
     "title": "Try it in 2 minutes",
     "intro": "No account and no key. You need Node.js 22 or later.",
-    "need": "Demo mode keeps sample data in memory. Nothing is saved, and no AI is called.",
+    "need": "Demo mode keeps sample data in memory, in the same language as the page. Send a message to see a labelled simulated reply. Nothing is saved, and no AI is called.",
     "caption": "Copy these commands into a terminal.",
     "copy": "Copy",
     "copied": "Copied",
@@ -143,10 +143,11 @@
   },
   "roadmap": {
     "title": "On the roadmap",
-    "intro": "These are open issues. They are not features you can use today.",
-    "local": "Run the whole app on your own computer, with no Firebase account (issue 18).",
+    "intro": "These issues are still open. The public roadmap separates what has shipped from what is still open.",
+    "full": "Public roadmap",
+    "local": "Local mode without Firebase ships in the desktop app. Issue 18 tracks what is still open.",
     "models": "Offer the open-source models Muse Glimmer and Muse Spark Open for the orchestrator (issue 19).",
-    "desktop": "Package an Electron desktop app (issue 20).",
+    "desktop": "Unsigned Electron builds are published. Issue 20 tracks a no-setup install and code signing.",
     "any": "Choose any model, or bring your own key (issue 21).",
     "vote": "Vote with a thumbs-up or a thumbs-down on the issue. A passing vote raises the priority. The maintainers still decide.",
     "rules": "How voting works"

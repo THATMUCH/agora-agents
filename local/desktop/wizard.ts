@@ -1,5 +1,5 @@
 /**
- * « Brancher une IA » : le pas à pas. L'application fait tout ce qu'elle peut elle-même ; la fenêtre ne reçoit jamais un
+ * « Connecter une IA » : le pas à pas. L'application fait tout ce qu'elle peut elle-même ; la fenêtre ne reçoit jamais un
  * jeton (la copie passe par ici), et seules des commandes fixes sont lancées.
  */
 import { spawn, type ChildProcess } from "node:child_process";

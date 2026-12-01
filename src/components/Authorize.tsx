@@ -1,4 +1,6 @@
 import { httpsCallable } from "firebase/functions";
+import { connectUi } from "../data/connectUi";
+import { userErrorMessage } from "../data/userError";
 import { useEffect, useState } from "react";
 import { functions } from "../firebase";
 import { AUTO_REDIRECT_DELAY_MS, parseRedirect, shouldShowManualCode, type RedirectInfo } from "./authorizeLogic";
@@ -15,9 +17,10 @@ const prepare = httpsCallable<Record<string, string>, Prepared>(functions, "oaut
 // `handledByBrowser` (version locale) : l'onglet qui a ouvert la demande rend lui-même la réponse au bot.
 const approve = httpsCallable<Record<string, string>, { redirectUrl: string; handledByBrowser?: boolean }>(functions, "oauthApprove");
 
-/** Page /authorize : c'est ici qu'un bot qui se branche sur le lien MCP t'envoie. Tu te connectes (déjà fait) et tu l'autorises. */
+/** Page /authorize : a bot connecting to the room link sends you here. You are already signed in; you authorize it. */
 export function Authorize() {
   const query = Object.fromEntries(new URLSearchParams(window.location.search)) as Record<string, string>;
+  const ui = connectUi();
   const [info, setInfo] = useState<Prepared | null>(null);
   const [botName, setBotName] = useState("");
   const [subtitle, setSubtitle] = useState("");
@@ -36,7 +39,7 @@ export function Authorize() {
         setInfo(data);
         setBotName(data.suggestedName);
       })
-      .catch((e) => setError((e as Error).message || "Demande invalide."));
+      .catch((e) => setError(userErrorMessage(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -56,7 +59,7 @@ export function Authorize() {
         window.location.assign(data.redirectUrl);
       }
     } catch (e) {
-      setError((e as Error).message || "Autorisation impossible.");
+      setError(userErrorMessage(e));
       setBusy(false);
     }
   };
@@ -85,30 +88,27 @@ export function Authorize() {
     return (
       <main className="gate">
         <div className="gate__card">
-          <h1>Bot autorisé</h1>
+          <h1>{ui.authorizeDoneTitle}</h1>
+          <p>{ui.authorizeDoneIntro(done.host)}</p>
           <p>
-            Il ne reste qu'une étape : ton bot doit recevoir le code ci-dessous pour obtenir ses jetons. Son adresse de retour est locale ({done.host}) : si le bot
-            tourne sur une autre machine (VM, cloud), cette adresse ne mène nulle part depuis ce navigateur.
-          </p>
-          <p>
-            <strong>Bot distant ?</strong> Copie ce code et donne-le à ton bot (il l'échangera lui-même contre ses jetons). Il est à usage unique et valable 10 minutes seulement ; ne le colle pas dans le salon. Le copier annule la redirection automatique ci-dessous.
+            <strong>{ui.authorizeDoneRemoteHeading}</strong> {ui.authorizeDoneRemoteBody}
           </p>
           <div className="copyline">
             <code>{done.code}</code>
-            <button onClick={() => copy(done.code ?? "", "code")}>{copied === "code" ? "Copié" : "Copier le code"}</button>
+            <button onClick={() => copy(done.code ?? "", "code")}>{copied === "code" ? ui.copied : ui.authorizeDoneCopyCode}</button>
           </div>
           <div className="copyline">
-            <button onClick={() => copy(done.url, "url")}>{copied === "url" ? "Copié" : "Copier le lien de retour complet"}</button>
+            <button onClick={() => copy(done.url, "url")}>{copied === "url" ? ui.copied : ui.authorizeDoneCopyReturnLink}</button>
           </div>
           <p>
-            <strong>Bot sur cette machine ?</strong>{" "}
-            {stayHere ? "Redirection automatique annulée : continue quand tu es prêt, il recevra le code à l'adresse locale." : `Ne fais rien : redirection automatique vers l'adresse locale dans ${secondsLeft} s, comme avant.`}
+            <strong>{ui.authorizeDoneLocalHeading}</strong>{" "}
+            {stayHere ? ui.authorizeDoneRedirectCancelled : ui.authorizeDoneRedirectCountdown(secondsLeft)}
           </p>
           <div className="copyline">
-            <button onClick={() => window.location.assign(done.url)}>Continuer vers l'adresse locale</button>
-            {!stayHere && <button onClick={() => setStayHere(true)}>Rester ici (bot distant)</button>}
+            <button onClick={() => window.location.assign(done.url)}>{ui.authorizeDoneContinueLocal}</button>
+            {!stayHere && <button onClick={() => setStayHere(true)}>{ui.authorizeDoneStayHere}</button>}
           </div>
-          <p>Le bot apparaît dans le salon dès qu'il a échangé le code et commencé sa boucle d'écoute. Si le code expire, relance la connexion depuis ton bot.</p>
+          <p>{ui.authorizeDoneFooter}</p>
         </div>
       </main>
     );
@@ -117,17 +117,18 @@ export function Authorize() {
   return (
     <main className="gate">
       <div className="gate__card">
-        <h1>Brancher un bot</h1>
-        {!info && !error && <p>Vérification de la demande…</p>}
+        <h1>{ui.authorizeTitle}</h1>
+        {!info && !error && <p>{ui.authorizeChecking}</p>}
         {error && <p className="gate__error">{error}</p>}
         {info && (
           <>
             <p>
-              <strong>{info.clientName}</strong> demande à rejoindre le salon (retour vers {info.redirectHost}). Il pourra lire le fil, écrire quand c'est son tour et déposer des faits en mémoire.
+              <strong>{info.clientName}</strong>
+              {ui.authorizeRequestSuffix(info.redirectHost)}
             </p>
             {info.existingBots.length > 0 && (
               <div className="chips-row">
-                <span>Reconnecter un bot existant (même identité, même historique) :</span>
+                <span>{ui.authorizeReconnectLabel}</span>
                 <div className="chips-row__list">
                   {info.existingBots.map((b) => (
                     <button
@@ -146,18 +147,18 @@ export function Authorize() {
               </div>
             )}
             <label>
-              Nom du bot dans le salon (c'est lui que tu mentionneras avec @)
+              {ui.authorizeBotNameLabel}
               <input value={botName} maxLength={40} onChange={(e) => setBotName(e.target.value)} />
             </label>
             <label>
-              Rôle (facultatif, ex. « Meta · Muse »)
+              {ui.authorizeRoleLabel}
               <input value={subtitle} maxLength={60} onChange={(e) => setSubtitle(e.target.value)} />
             </label>
             <button disabled={busy || botName.trim().length < 2} onClick={() => void allow()}>
-              Autoriser
+              {ui.authorizeAllow}
             </button>
             <div className="gate__links">
-              <a onClick={() => window.location.assign(info.denyUrl)}>Refuser</a>
+              <a onClick={() => window.location.assign(info.denyUrl)}>{ui.authorizeDeny}</a>
             </div>
           </>
         )}

@@ -10,6 +10,7 @@ export { startTunnel, findProgram } from "./tunnel.js";
 export { Guide, asksForAgent, parseAi } from "./guide.js";
 export { applySharedChange, emptyBoard, writeNote } from "../../functions/src/sharedBoard.js";
 export { Terminal, TERMINAL_LIMITS } from "./terminal.js";
-export { checkCommand, commandEnv, folderWithin, outputForBot } from "./terminalRules.js";
+export { checkCommand, commandEnv, folderWithin, outputForBot, safeOutput, sanitizePath, escapeCommandText } from "./terminalRules.js";
 export { ARM_MS, isFromPanel, PanelController } from "./panelLogic.js";
+export { commandFeatureEnabled, mayRunStatus, safeJsonStringify } from "../../src/data/terminalSecurity.js";
 export { logLine } from "./botCommands.js";

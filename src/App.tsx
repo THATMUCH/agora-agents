@@ -1,5 +1,5 @@
 import { signOut, type User } from "firebase/auth";
-import { ComponentProps, lazy, Suspense, useMemo, useState } from "react";
+import { ComponentProps, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSession } from "./auth";
 import { Authorize } from "./components/Authorize";
 const BotProfileLazy = lazy(() => import("./components/BotProfile").then((m) => ({ default: m.BotProfile }))); function BotProfile(props: ComponentProps<typeof BotProfileLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><BotProfileLazy {...props} /></Suspense>); }
@@ -17,14 +17,14 @@ import { Sidebar } from "./components/Sidebar";
 import { auth } from "./firebase";
 import { interruptRoom, resolveProposal, sendHumanMessage } from "./data/actions";
 import { removeBot, renameBot, setBotRest } from "./data/botsApi";
+import { demoRooms, demoStore, sendDemoHumanMessage } from "./data/demo";
 import { FirestoreRoomStore } from "./data/firestoreStore";
-import { createRoom, renameRoom, useRooms, type RoomInfo } from "./data/rooms";
-import { demoRooms, demoStore } from "./data/demo";
+import { archiveRoom, createRoom, deleteRoom, renameRoom, selectableRooms, unarchiveRoom, useRooms, type RoomInfo } from "./data/rooms";
+import { isRoomId, rememberRoom, restoreSelectedRoom, ROOM_STORAGE_KEY } from "./data/selectedRoom";
+import { currentLanguage, demoBanner, runtimeMode } from "./data/runtimeMode";
 import { useRoom, type RoomStore } from "./data/store";
 
 const USE_FIRESTORE = import.meta.env.VITE_USE_FIRESTORE === "true";
-
-const LOCAL_ROOMS: RoomInfo[] = demoRooms;
 
 /** Onglet ouvert au chargement : `?tab=contexte|skills|memoire` (pratique pour partager un lien vers un écran). */
 const initialTab = (): RoomTab => {
@@ -33,29 +33,43 @@ const initialTab = (): RoomTab => {
 };
 
 /** Un salon : store propre (on repart de zéro à chaque changement de salon). */
-function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, account, onSignOut }: {
+function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onArchiveRoom, onUnarchiveRoom, onDeleteRoom, account, onSignOut, banner = null, language }: {
   uid: string | null;
   rooms: RoomInfo[];
   room: RoomInfo;
   onSelectRoom: (id: string) => void;
   onCreateRoom?: (name: string, botIds: string[]) => Promise<void>;
   onRenameRoom?: (roomId: string, name: string) => Promise<void>;
+  onArchiveRoom?: (roomId: string) => Promise<void>;
+  onUnarchiveRoom?: (roomId: string) => Promise<void>;
+  onDeleteRoom?: (roomId: string) => Promise<void>;
   account: string;
   onSignOut?: () => void;
+  /** Demo sentence, or null. No control dismisses it. */
+  banner?: string | null;
+  /** Interface language for the in-memory demo seed and simulated reply. */
+  language?: string;
 }) {
   // Un store par salon. L'orchestrateur ne tourne pas ici : il est côté serveur et réagit aux messages du salon.
-  const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore()), [uid, room.id]);
+  // En mode démo (pas d'uid), le navigateur simule une réponse de Maestro — pas d'appel réseau.
+  const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore(Date.now(), language)), [uid, room.id, language]);
   const state = useRoom(store);
+  const postHuman = (text: string) => (uid ? sendHumanMessage(store, text) : sendDemoHumanMessage(store, text, language));
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const [profileBotId, setProfileBotId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoomTab>(initialTab);
-  const profileBot = state.agents.find((a) => a.id === profileBotId && a.mode === "mcp") ?? null;
+  const profileBot = state.agents.find((a) => a.id === profileBotId && (a.mode === "mcp" || a.mode === "api")) ?? null;
 
   return (
-    <div className="app">
+    <div className={banner ? "app app--demo" : "app"}>
+      {banner && (
+        <p className="demo-banner" role="status">
+          {banner}
+        </p>
+      )}
       <Sidebar
         account={account}
         rooms={rooms}
@@ -63,10 +77,12 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         onSelectRoom={onSelectRoom}
         onCreateRoom={onCreateRoom && ((name) => onCreateRoom(name, state.accountBots.map((b) => b.id)))}
         onRenameRoom={onRenameRoom}
+        onArchiveRoom={onArchiveRoom}
+        onUnarchiveRoom={onUnarchiveRoom}
+        onDeleteRoom={onDeleteRoom}
         agents={state.agents}
         turn={state.turn}
         presence={state.presence}
-        onConnect={() => setConnecting(true)}
         onManageBots={uid ? () => setManaging(true) : undefined}
         onOpenPlan={() => setPlanOpen(true)}
         onOpenRoutines={uid ? () => setRoutinesOpen(true) : undefined}
@@ -77,7 +93,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
       <div className="room-main">
         <RoomHeader room={room} botCount={state.agents.filter((a) => a.id !== "orchestrator").length} tab={tab} onTab={setTab} onConnect={() => setConnecting(true)} />
         <div className="room-tabpanel" role="tabpanel" id={`room-panel-${tab}`} aria-labelledby={`room-tab-${tab}`}>
-          {tab === "conversation" && <Chat room={state} roomName={room.name} onSend={(t) => sendHumanMessage(store, t)} onInterrupt={() => interruptRoom(store)} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
+          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} onSend={postHuman} onInterrupt={() => interruptRoom(store)} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
           {tab === "contexte" && <RoomContextView room={state} onSave={(input) => store.setRoomContext(input)} onSaveNote={(text, version) => store.saveSharedNote(text, version)} />}
           {(tab === "skills" || tab === "memoire") && (
             <SidePanel
@@ -99,7 +115,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         <RoutinesPanel
           roomId={room.id}
           roomName={room.name}
-          bots={state.agents.filter((a) => a.mode === "mcp").map((a) => ({ id: a.id, name: a.name }))}
+          bots={state.agents.filter((a) => a.mode === "mcp" || a.mode === "api").map((a) => ({ id: a.id, name: a.name }))}
           onClose={() => setRoutinesOpen(false)}
         />
       )}
@@ -115,7 +131,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
         />
       )}
       {managing && <RoomMembers roomName={room.name} accountBots={state.accountBots} roomBotIds={state.roomBotIds} presence={state.presence} onChange={(ids) => store.setRoomBots(ids)} onClose={() => setManaging(false)} />}
-      {connecting && <ConnectBot agents={state.agents} presence={state.presence} messages={state.messages} roomName={room.name} onTest={(text) => sendHumanMessage(store, text)} onClose={() => setConnecting(false)} />}
+      {connecting && <ConnectBot agents={state.agents} presence={state.presence} messages={state.messages} roomName={room.name} onTest={postHuman} onClose={() => setConnecting(false)} />}
       {profileBot && (
         <BotProfile
           bot={profileBot}
@@ -126,7 +142,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
           skills={state.skills}
           roomName={room.name}
           roomBotIds={state.roomBotIds}
-          onTest={(text) => sendHumanMessage(store, text)}
+          onTest={postHuman}
           onRename={(botId, name, subtitle) => renameBot(botId, name, subtitle)}
           onRemove={(botId) => removeBot(botId)}
           onRest={(botId, until, reason) => setBotRest(botId, until, reason)}
@@ -137,22 +153,74 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, acc
   );
 }
 
+/** Writes the open room into the URL and local storage. An id that fails the check is removed. */
+function applyRoomLocation(next: { search: string; stored: string | null }) {
+  const url = `${window.location.pathname}${next.search}${window.location.hash}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== url) {
+    window.history.replaceState(null, "", url);
+  }
+  if (next.stored) window.localStorage.setItem(ROOM_STORAGE_KEY, next.stored);
+  else window.localStorage.removeItem(ROOM_STORAGE_KEY);
+}
+
 /** Les salons du compte connecté : choix du salon courant et création. */
 function Workspace({ user }: { user: User }) {
   const rooms = useRooms(user.uid);
   const [roomId, setRoomId] = useState<string | null>(null);
-  if (!rooms) return <main className="gate"><p>Chargement de tes salons…</p></main>;
-  const current = rooms.find((r) => r.id === roomId) ?? rooms[0];
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    if (!rooms || restored) return;
+    const stored = window.localStorage.getItem(ROOM_STORAGE_KEY);
+    const preferred = selectableRooms(rooms);
+    const decision = restoreSelectedRoom(
+      window.location.search,
+      stored,
+      // Prefer an active room on first load; archived rooms stay reachable by id.
+      (preferred.length ? preferred : rooms).map((room) => ({ id: room.id, member: true })),
+    );
+    setRoomId(decision.id);
+    applyRoomLocation(rememberRoom({ search: window.location.search }, decision.id));
+    setRestored(true);
+  }, [rooms, restored]);
+
+  const openRoom = (id: string) => {
+    if (!isRoomId(id)) return;
+    setRoomId(id);
+    applyRoomLocation(rememberRoom({ search: window.location.search }, id));
+  };
+
+  if (!rooms || !restored) return <main className="gate"><p>Chargement de tes salons…</p></main>;
+  const active = selectableRooms(rooms);
+  const current = rooms.find((r) => r.id === roomId) ?? active[0] ?? rooms[0];
   if (!current) return <main className="gate"><p>Préparation de ton premier salon…</p></main>;
+
+  const afterLeave = (leftId: string) => {
+    const next = selectableRooms(rooms.filter((r) => r.id !== leftId))[0] ?? rooms.find((r) => r.id !== leftId);
+    if (next) openRoom(next.id);
+  };
+
   return (
     <Salon
       key={current.id}
       uid={user.uid}
       rooms={rooms}
       room={current}
-      onSelectRoom={setRoomId}
-      onCreateRoom={async (name, botIds) => setRoomId(await createRoom(user.uid, name, botIds))}
+      onSelectRoom={openRoom}
+      onCreateRoom={async (name, botIds) => openRoom(await createRoom(user.uid, name, botIds, rooms.map((room) => room.name)))}
       onRenameRoom={async (roomId, name) => void (await renameRoom(roomId, name, rooms.filter((r) => r.id !== roomId).map((r) => r.name)))}
+      onArchiveRoom={async (id) => {
+        await archiveRoom(id);
+        if (id === current.id) afterLeave(id);
+      }}
+      onUnarchiveRoom={async (id) => {
+        await unarchiveRoom(id);
+        openRoom(id);
+      }}
+      onDeleteRoom={async (id) => {
+        await deleteRoom(id);
+        if (id === current.id) afterLeave(id);
+      }}
       account={user.email ?? "Mon espace"}
       // Sur ta machine il n'y a pas de compte : rien à déconnecter.
       onSignOut={import.meta.env.VITE_LOCAL === "true" ? undefined : () => void signOut(auth)}
@@ -161,7 +229,12 @@ function Workspace({ user }: { user: User }) {
 }
 
 export default function App() {
-  if (!USE_FIRESTORE) return <Salon uid={null} rooms={LOCAL_ROOMS} room={LOCAL_ROOMS[0]} onSelectRoom={() => {}} account="Mode démo (rien n'est enregistré)" />;
+  if (!USE_FIRESTORE) {
+    const language = currentLanguage();
+    const rooms = demoRooms(language);
+    const banner = demoBanner(runtimeMode(), language);
+    return <Salon uid={null} rooms={rooms} room={rooms[0]} onSelectRoom={() => {}} account={banner ?? "Mode démo"} banner={banner} language={language} />;
+  }
   return <Gate />;
 }
 
