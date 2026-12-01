@@ -9,7 +9,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { commandWarnings } from "../../src/data/approvals.js";
-import { mayRunStatus } from "../../src/data/terminalSecurity.js";
+import { mayRunStatus } from "../../functions/src/terminalSecurity.js";
 import { checkCommand, commandEnv, folderWithin, outputForBot, realFolder, type Checked } from "./terminalRules.js";
 
 export interface TerminalLimits {
@@ -63,7 +63,8 @@ export interface PanelCommand {
 export interface BotCommand {
   id: string;
   status: CommandStatus;
-  exitCode?: number | null;
+  /** Always set; null while pending/running or when the process never started. */
+  exitCode: number | null;
   output?: string;
   truncated?: boolean;
 }

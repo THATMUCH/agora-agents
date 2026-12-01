@@ -13,7 +13,7 @@ import {
   pathInside,
   plainSafeOutput,
   sanitizePath,
-} from "../../src/data/terminalSecurity.js";
+} from "../../functions/src/terminalSecurity.js";
 
 /** ANSI and OSC sequences (linear alternatives; no nested backtracking). */
 const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[\s\S])/g;

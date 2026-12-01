@@ -12,4 +12,6 @@ export { applySharedChange, emptyBoard, writeNote } from "../../functions/src/sh
 export { Terminal, TERMINAL_LIMITS } from "./terminal.js";
 export { checkCommand, commandEnv, folderWithin, outputForBot, safeOutput, sanitizePath, escapeCommandText } from "./terminalRules.js";
 export { ARM_MS, isFromPanel, PanelController } from "./panelLogic.js";
-export { commandFeatureEnabled, mayRunStatus, safeJsonStringify } from "../../src/data/terminalSecurity.js";
+export { commandFeatureEnabled, mayRunStatus, safeJsonStringify } from "../../functions/src/terminalSecurity.js";
+export { logLine } from "./botCommands.js";
+export { commandLogLine } from "../../src/data/commandLog.js";

@@ -11,12 +11,14 @@ import { createLauncherToken } from "../../functions/src/launcher.js";
 import { ensureWorkspace, launcherStore, oauthStore } from "../../functions/src/oauthFirestore.js";
 import { useDatabase } from "./admin.js";
 import { Agents } from "./agents.js";
+import { BotCommands } from "./botCommands.js";
 import { DocDb } from "./db.js";
 import { openDoor } from "./door.js";
 import { Guide, type GuideActions } from "./guide.js";
 import { HttpsError, LOCAL_EMAIL, matchPath, useSecrets, type LocalFunction } from "./functionsShim.js";
 import { adapt, json, readBody, readRaw } from "./http.js";
 import { Settings, type SecretBox } from "./settings.js";
+import type { Terminal } from "./terminal.js";
 import { Forbidden, LOCAL_UID, readForUi, writeForUi } from "./uiApi.js";
 
 export const DEFAULT_PORT = 4517;
@@ -34,6 +36,8 @@ export interface ServerOptions {
   onAuthorizeRequest?: (url: string) => void;
   /** Ce que l'application sait brancher : active le branchement guidé (« @Maestro ajoute un agent »). */
   guide?: GuideActions;
+  /** Le moteur des commandes, quand une interface permet de les valider (le panneau de l'application). */
+  terminal?: Terminal;
 }
 
 const TYPES: Record<string, string> = {
@@ -112,6 +116,7 @@ export async function startServer(options: ServerOptions) {
   await ensureWorkspace(LOCAL_UID);
   const agents = new Agents(db, oauthStore());
   await agents.revokeSessions();
+  const commands = options.terminal?.available ? new BotCommands(db, agents, options.terminal) : null;
   const roomActivity = new Set<() => void>();
   const keyReady = () => {
     let timer: NodeJS.Timeout | undefined;
@@ -249,7 +254,10 @@ export async function startServer(options: ServerOptions) {
       const fn = functions[name];
       if (fn?.kind !== "request") return json(res, 404, { error: "not_found" });
       const body = req.method === "POST" ? await readBody(req, MAX_BODY) : undefined;
-      return fn.handler(...adapt(req, res, path, body));
+      // Commands port only on local desktop MCP: remote door never gets it; cloud never sets AGORA_LOCAL + localDesktop.
+      return fn.handler(
+        ...adapt(req, res, path, body, name === "mcp" && commands ? { commands, localDesktop: true } : {}),
+      );
     }
 
     if (path.startsWith("/api/")) {

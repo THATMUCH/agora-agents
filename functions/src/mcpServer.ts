@@ -6,6 +6,8 @@ import { isContextEmpty, roleOf, type RoomContext } from "./roomContext.js";
 import { CHIP_KINDS, checkOutgoing, cleanChips, cleanDetail, containsSecret, type Chip } from "./guards.js";
 import { cleanRestRequest, formatRestLabel, type RestState } from "./rest.js";
 import { registerPendingTools, type PendingToolContext } from "./pending/tools.js";
+import type { CommandPort } from "./commandPort.js";
+import { registerCommandTools } from "./commandTools.js";
 import { applyWork, boardForAgent, rejectedRoomHint, renderLog, resolveSharedPath, writeNote, type BoardUpdate, type SharedBoard } from "./sharedBoard.js";
 
 export interface TurnInfo {
@@ -64,6 +66,10 @@ export interface McpDeps {
   now?: () => number;
   /** Shared pending queue. Omitted only in tests that never ask the human. */
   pending?: PendingToolContext["pending"];
+  /** Commands run by the room: present only for an enabled bot on local desktop. */
+  commands?: CommandPort;
+  /** Result of commandFeatureEnabled for this MCP request (false in cloud/demo / without panel). */
+  commandFeatureEnabled?: boolean;
 }
 
 const POLL_MS = 1500;
@@ -347,6 +353,15 @@ export function buildMcpServer(bot: { id: string; name: string; ownerUid?: strin
   workTool("done", "Termine un travail en cours (done). Sans `work_id`, seulement si tu n'en as qu'un. Ça n'écrit pas dans le fil et ça ne lance pas de tour.");
 
   registerPendingTools(server, { bot, pending: deps.pending, now, sleep });
+  if (deps.commands) {
+    registerCommandTools(server, {
+      bot,
+      commands: deps.commands,
+      now,
+      sleep,
+      featureEnabled: deps.commandFeatureEnabled === true,
+    });
+  }
 
   return server;
 }

@@ -2,12 +2,19 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { onRequest } from "firebase-functions/v2/https";
 import { firestoreGateway } from "./firestoreGateway.js";
 import { buildMcpServer } from "./mcpServer.js";
+import type { CommandPort } from "./commandPort.js";
 import { authenticate, extractToken } from "./oauthCore.js";
 import { oauthStore } from "./oauthFirestore.js";
 import { publicOrigin } from "./oauthHttp.js";
 import { adminDb } from "./admin.js";
 import { PendingBoard } from "./pending/board.js";
 import { docStore, type DbLike } from "./pending/store.js";
+import { commandFeatureEnabled } from "./terminalSecurity.js";
+
+/** True only for the local desktop process; never throws (a cloud misconfig must not break MCP). */
+function localCommandsAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.AGORA_LOCAL === "1" && !env.K_SERVICE && !env.FUNCTION_TARGET;
+}
 
 const jsonRpcError = (code: number, message: string) => ({ jsonrpc: "2.0", error: { code, message }, id: null });
 
@@ -45,7 +52,23 @@ export const mcp = onRequest(
     }
 
     const pending = new PendingBoard(docStore(adminDb() as unknown as DbLike));
-    const server = buildMcpServer(bot, { gateway: firestoreGateway({ uid: bot.ownerUid, botId: bot.id }), pending });
+    // Commands port: only the local desktop process may attach it (localDesktop + AGORA_LOCAL).
+    // Cloud Firebase, remote MCP HTTP, and headless local never set both; forged headers cannot.
+    const localReq = req as { commands?: CommandPort; localDesktop?: boolean };
+    const localDesktop = localCommandsAllowed() && localReq.localDesktop === true;
+    const port = localDesktop ? localReq.commands : undefined;
+    const featureEnabled = commandFeatureEnabled({
+      runtime: localDesktop ? "local" : "cloud",
+      hasPanel: localDesktop && !!port,
+      commandsPortAttached: !!port,
+    });
+    const commands = featureEnabled && port && (await port.isEnabled(bot.id)) ? port : undefined;
+    const server = buildMcpServer(bot, {
+      gateway: firestoreGateway({ uid: bot.ownerUid, botId: bot.id }),
+      pending,
+      commands,
+      commandFeatureEnabled: featureEnabled,
+    });
     // `jsonOnly` (version locale, bots passant par un tunnel) : réponse JSON simple plutôt qu'un flux d'événements.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: (req as { jsonOnly?: boolean }).jsonOnly === true });
     res.on("close", () => {
