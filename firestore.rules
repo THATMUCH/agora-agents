@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Chaque compte ne voit et n'écrit que SES salons et SES bots (ownerUid = uid).
-// Les connexions de bots (oauth_*) ne sont jamais accessibles depuis le navigateur.
+// Les connexions de bots (oauth_*) et les clés API scellées (bot_secrets) ne sont jamais accessibles depuis le navigateur.
 // Sur users/{uid}, le client ne peut modifier que inboxReadIds (éléments déjà lus).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -9,11 +9,19 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function roomOwner(room) {
+      return get(/databases/$(database)/documents/rooms/$(room)).data.ownerUid == request.auth.uid;
+    }
+    function roomIsArchived(room) {
+      return get(/databases/$(database)/documents/rooms/$(room)).data.get('archivedAt', null) is number
+        && get(/databases/$(database)/documents/rooms/$(room)).data.archivedAt > 0;
+    }
+
     match /rooms/{room} {
-      // Création réservée à la fonction createRoom, qui applique le plafond d'admission.
-      allow create: if false;
-      allow read, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
-      // Renommer reste possible, mais ni changer de propriétaire ni vider ou allonger le nom.
+      // Création et suppression : callables createRoom / deleteRoom (plafond d'admission, cascade).
+      allow create, delete: if false;
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      // Renommer / archiver reste possible, mais ni changer de propriétaire ni vider ou allonger le nom.
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.name is string
@@ -22,17 +30,20 @@ service cloud.firestore {
         // Description et étiquette du salon : facultatives, bornées (comme dans src/data/roomMeta.ts).
         && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 120))
         && (!('tag' in request.resource.data) || (request.resource.data.tag is string && request.resource.data.tag.size() <= 20))
+        // archivedAt : horodatage ou null (salon actif). La suppression passe par deleteRoom.
+        && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt == null || (request.resource.data.archivedAt is number && request.resource.data.archivedAt > 0))
         // La note partagée ne s'écrit que par le serveur (transaction avec version).
         && resource.data.get('shared', null) == request.resource.data.get('shared', null);
 
       // messages, mémoire… : réservés au propriétaire du salon.
       // approvals et questions sont lisibles, mais seul le serveur les écrit :
       // le client ne peut pas s'accorder une approbation en modifiant le document.
+      // Un salon archivé est en lecture seule côté client.
       match /{sub}/{id} {
-        allow read: if signedIn()
-          && get(/databases/$(database)/documents/rooms/$(room)).data.ownerUid == request.auth.uid;
+        allow read: if signedIn() && roomOwner(room);
         allow write: if signedIn()
-          && get(/databases/$(database)/documents/rooms/$(room)).data.ownerUid == request.auth.uid
+          && roomOwner(room)
+          && !roomIsArchived(room)
           && sub != "approvals"
           && sub != "questions";
       }

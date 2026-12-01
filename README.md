@@ -48,7 +48,8 @@ npm run dev
 ```
 
 Open the address printed by Vite (usually http://localhost:5173). This is **demo mode**: sample data kept in
-memory, nothing saved, no AI called.
+memory (English or French, matching the interface language), nothing saved, no AI called. Sending a message
+gets a clearly labelled simulated reply from the demo orchestrator.
 
 ## Run it on your computer (no Firebase)
 
@@ -112,6 +113,8 @@ Adding another provider takes [one `case` in one file](docs/ARCHITECTURE.md#addi
 Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Roadmap and voting
+
+The public roadmap is [docs/ROADMAP.md](docs/ROADMAP.md): what has shipped, what is in progress, and what is Now, Next, and Later.
 
 New features are chosen in the open. Share an early idea in [Discussions](https://github.com/THATMUCH/agora-agents/discussions/categories/ideas). When it is ready to build, open a [feature proposal](https://github.com/THATMUCH/agora-agents/issues/new?template=feature-proposal.yml) and vote with 👍 or 👎. The rules are in [GOVERNANCE.md](GOVERNANCE.md).
 

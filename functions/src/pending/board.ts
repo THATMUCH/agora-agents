@@ -1,4 +1,5 @@
 import { inRoom } from "../membership.js";
+import { isRoomArchived } from "../roomsLifecycle.js";
 import {
   type Actor,
   type ApprovalRecord,
@@ -334,7 +335,7 @@ export class PendingBoard {
     const approvals: PublicApproval[] = [];
     const questions: PublicQuestion[] = [];
     for (const room of rooms) {
-      if (!memberUidsOf(room.data).includes(uid)) continue;
+      if (!memberUidsOf(room.data).includes(uid) || isRoomArchived(room.data)) continue;
       await this.sweepRoom(room.id, now);
       for (const item of await this.store.listDocs(`rooms/${room.id}/approvals`)) {
         const record = asApproval(item.data);
@@ -351,7 +352,7 @@ export class PendingBoard {
   private async botRoom(bot: BotCaller, roomId: string): Promise<{ ok: true; name: string } | Fail> {
     if (!isDocId(roomId) || !isDocId(bot.id) || !bot.ownerUid.trim()) return fail("invalid-argument", "Invalid request (roomId).");
     const room = await this.room(roomId);
-    if (!room || room.ownerUid !== bot.ownerUid) return fail("not-found", "Unknown room.");
+    if (!room || room.ownerUid !== bot.ownerUid || isRoomArchived(room)) return fail("not-found", "Unknown room.");
     if (!inRoom(room.botIds, bot.id)) return fail("permission-denied", "This bot is not in the room.");
     const name = bot.name.trim().slice(0, 80);
     if (!name) return fail("invalid-argument", "Invalid request (name).");

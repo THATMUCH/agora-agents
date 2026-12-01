@@ -57,7 +57,7 @@ export class MemoryRoomStore implements RoomStore {
     context: emptyContext(),
     shared: emptyBoard(),
     agents,
-    accountBots: agents.filter((a) => a.mode === "mcp"),
+    accountBots: agents.filter((a) => a.mode === "mcp" || a.mode === "api"),
     roomBotIds: null,
     messages: [],
     memory: SEED_FACTS,
@@ -147,7 +147,7 @@ export class MemoryRoomStore implements RoomStore {
 
   setRoomBots(ids: string[]) {
     const account = this.state.accountBots;
-    this.commit({ ...this.state, roomBotIds: ids, agents: [...roomBots(account, ids), ...this.state.agents.filter((a) => a.mode !== "mcp")] });
+    this.commit({ ...this.state, roomBotIds: ids, agents: [...roomBots(account, ids), ...this.state.agents.filter((a) => a.mode !== "mcp" && a.mode !== "api")] });
   }
 
   updateFactKind(id: string, kind: MemoryFactKind) {

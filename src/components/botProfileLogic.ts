@@ -7,7 +7,7 @@ export const MAX_BOT_NAME = 40;
 export const MAX_BOT_SUBTITLE = 80;
 
 /** Seuls les bots MCP ont une fiche gérable (renommer / retirer / tester) ; Maestro est l'animatrice du salon. */
-export const isManageableBot = (agent: Agent): boolean => agent.mode === "mcp";
+export const isManageableBot = (agent: Agent): boolean => agent.mode === "mcp" || agent.mode === "api";
 
 export interface BotRenameDraft {
   name: string;

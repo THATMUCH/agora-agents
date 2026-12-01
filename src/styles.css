@@ -35,6 +35,10 @@ button, input { font: inherit; }
 
 /* La fenêtre ne défile jamais : sidebar et panneau restent fixes, seul le fil (.chat__scroll) défile. */
 .app { display: grid; grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; }
+.app--demo { grid-template-rows: auto minmax(0, 1fr); }
+.demo-banner { grid-column: 1 / -1; grid-row: 1; margin: 0; padding: 10px 16px; background: #fef1e4; color: #8c4b12; font-size: 13.5px; font-weight: 600; line-height: 18px; text-align: center; }
+.app--demo .sidebar { grid-column: 1; grid-row: 2; }
+.app--demo .room-main { grid-column: 2; grid-row: 2; }
 .sidebar, .chat, .panel { min-height: 0; }
 
 /* Sidebar */
@@ -130,7 +134,7 @@ button, input { font: inherit; }
 .rail-bots { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .rail-bot { display: flex; align-items: center; gap: 10px; }
 .rail-bot--clickable { cursor: pointer; border-radius: 10px; }
-.rail-bot--clickable:hover, .rail-bot--clickable:focus-visible { background: var(--file-bg); outline: none; }
+.rail-bot--clickable:hover, .rail-bot--clickable:focus-visible { background: var(--file-bg); }
 .rail-bot__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .rail-bot__text strong { font-size: 13.5px; font-weight: 600; line-height: 19px; }
 .rail-bot__text span { font-size: 12px; line-height: 17px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -237,7 +241,7 @@ button, input { font: inherit; }
 .mention__name { font-weight: 500; }
 .mention__sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 
-/* ---- Connexion, autorisation d'un bot, panneau « Brancher un bot » ---- */
+/* ---- Connexion, autorisation d'un bot, panneau « Connecter un bot » ---- */
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #f4f4f7; }
 .gate__card { width: min(420px, 100%); background: #fff; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.08); }
 .gate__card h1 { margin: 0; font-size: 22px; }
@@ -273,7 +277,8 @@ button, input { font: inherit; }
 .channel { cursor: pointer; }
 .channel--add { opacity: 0.7; }
 .channel--add:hover { opacity: 1; }
-.channel:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.channel:focus,
+.channel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .room-new { padding: 4px 14px; display: flex; flex-direction: column; gap: 4px; }
 .room-new input { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid #c9c4d6; background: #fff; color: inherit; font-size: 13px; }
 .room-new__error { color: #b42318; font-size: 12px; }
@@ -283,6 +288,14 @@ button, input { font: inherit; }
 .room-rename__actions button, .room-rename__open { padding: 5px 10px; border-radius: 6px; border: 1px solid #c9c4d6; background: #fff; color: #fff; font-size: 12.5px; cursor: pointer; }
 .room-rename__open { margin: -24px 8px 20px; align-self: flex-start; opacity: 0.85; }
 .room-rename__open:hover { opacity: 1; }
+.room-lifecycle { margin: -16px 8px 20px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.room-lifecycle__hint { margin: 0; font-size: 12px; line-height: 16px; color: var(--sidebar-sub); }
+.room-lifecycle__actions { margin: 0; flex-wrap: wrap; }
+.room-lifecycle .room-rename__open { margin: 0; }
+.room-lifecycle .fact__danger { padding: 5px 10px; border-radius: 6px; border: 1px solid #c0392b; background: #c0392b; color: #fff; font-size: 12.5px; cursor: pointer; }
+.room-lifecycle .fact__danger:disabled { opacity: 0.5; cursor: default; }
+.room-lifecycle .room-rename__actions button { padding: 5px 10px; border-radius: 6px; border: 1px solid #c9c4d6; background: #fff; color: #383842; font-size: 12.5px; cursor: pointer; }
+.composer-wrap__archived { margin: 0; padding: 12px 14px; font-size: 13px; line-height: 18px; color: var(--secondary); background: var(--file-bg); border-radius: 10px; }
 
 /* ---- Cartes à valider proposées par l’orchestrateur (colonne « Décision en attente ») ---- */
 .proposal--inline { flex: none; align-self: stretch; border: 2px solid var(--ink); }
@@ -322,7 +335,7 @@ button, input { font: inherit; }
 .facts li .fact__actions { opacity: 0.6; }
 .facts li:hover .fact__actions { opacity: 1; }
 
-/* ---- Brancher un bot : onglets, état des bots, reconnexion ---- */
+/* ---- Connecter un bot : onglets, état des bots, reconnexion ---- */
 .tabs { display: flex; gap: 6px; }
 .modal__card .tab { background: #e9e9ef; color: #1d1d24; }
 .modal__card .tab--active { background: #5c6bf2; color: #fff; }
@@ -382,7 +395,7 @@ button, input { font: inherit; }
 
 /* ---- Fiche d'un bot ---- */
 .agent--clickable { cursor: pointer; }
-.agent--clickable:hover, .agent--clickable:focus-visible { background: var(--channel-active-bg); outline: none; }
+.agent--clickable:hover, .agent--clickable:focus-visible { background: var(--channel-active-bg); }
 .botprofile__head { display: flex; align-items: center; gap: 12px; }
 .botprofile__id { flex: 1; min-width: 0; }
 .botprofile__id h2 { overflow-wrap: anywhere; }
@@ -418,7 +431,7 @@ button, input { font: inherit; }
 .agent .wake--sidebar { order: 3; flex-basis: calc(100% - 38px); margin-left: 38px; }
 .agent__open { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; }
 button.agent__open { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
-button.agent__open:hover, button.agent__open:focus-visible { background: var(--channel-active-bg); outline: none; }
+button.agent__open:hover, button.agent__open:focus-visible { background: var(--channel-active-bg); }
 .agent__text .agent__wake--pending { color: var(--secondary); }
 .agent__text .agent__wake--stale { color: var(--orchestrator-text); font-weight: 600; }
 .agent__text .agent__wake--failed { color: #b42318; font-weight: 600; }
@@ -441,3 +454,20 @@ button.agent__open:hover, button.agent__open:focus-visible { background: var(--c
 .mention-tag--bot { background: #e7ebff; color: #2f3fbf; }
 .mention-tag--orchestrator { background: var(--orchestrator-bg); color: var(--orchestrator-accent); }
 .mention-tag--human { background: #e9e9ef; color: #1d1d24; }
+
+/* Focused buttons, tabs, and inputs keep a visible outline. */
+button:focus,
+button:focus-visible,
+input:focus,
+input:focus-visible,
+select:focus,
+select:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+.tab:focus,
+.tab:focus-visible,
+.room-tab:focus,
+.room-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

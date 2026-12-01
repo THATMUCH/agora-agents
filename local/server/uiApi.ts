@@ -1,6 +1,8 @@
 // Ce que l'interface a le droit de lire et d'écrire : l'équivalent local de `firestore.rules`.
 import { assertCanAdmit } from "../../functions/src/admission/guard.js";
 import type { CounterDb } from "../../functions/src/admission/ledger.js";
+import { cleanCreatedRoomName, DUPLICATE_ROOM_MESSAGE, roomNameTaken } from "../../functions/src/admission/roomDraft.js";
+import { isRoomArchived } from "../../functions/src/roomsLifecycle.js";
 import type { Data, DocDb, Op, QuerySpec } from "./db.js";
 import { checkPath } from "./db.js";
 
@@ -61,7 +63,14 @@ export async function writeForUi(db: DocDb, raw: { op?: unknown; path?: unknown;
     if (op === "set" && (data.ownerUid !== LOCAL_UID || "shared" in data || db.read(path))) deny(path);
     if (op === "update" && Object.keys(data).some((k) => { const head = k.split(".")[0]; return head === "ownerUid" || head === "shared"; })) deny(path);
   } else if (!ROOM_SUB_DOC.test(path) || !db.read(path.split("/").slice(0, 2).join("/"))) deny(path);
+  else if (isRoomArchived(db.read(path.split("/").slice(0, 2).join("/")))) deny(path);
   // A new room is an admission. Updates of a room that already exists are not.
-  if (ROOM.test(path) && op === "set" && !db.read(path)) await assertCanAdmit("room", LOCAL_UID, Date.now(), db as unknown as CounterDb);
+  // A duplicate name is refused before the counter, so a rejected create does not spend a slot.
+  if (ROOM.test(path) && op === "set" && !db.read(path)) {
+    const name = cleanCreatedRoomName(data.name);
+    const taken = name && roomNameTaken(name, db.runQuery("rooms", {}).docs.map((doc) => doc.data()?.name));
+    if (taken) throw Object.assign(new Error(DUPLICATE_ROOM_MESSAGE), { status: 409 });
+    await assertCanAdmit("room", LOCAL_UID, Date.now(), db as unknown as CounterDb);
+  }
   await db.write([{ type: op, path, data } as Op]);
 }

@@ -33,7 +33,7 @@ export interface StatusBadge {
 
 /** Badge en haut à droite de la carte d'un bot (En ligne · activité · En repos jusqu'à… · raison). Maestro : null, sa carte porte la pastille de tour. */
 export function badgeFor(agent: Agent, presence: RoomState["presence"], now: number): StatusBadge | null {
-  if (agent.mode !== "mcp") return null;
+  if (agent.mode !== "mcp" && agent.mode !== "api") return null;
   const st = agentStatus(agent, presence, now);
   if (st.state === "resting") return { tone: "resting", label: st.label };
   if (st.state === "offline") return { tone: "offline", label: "Hors ligne" };
@@ -43,7 +43,7 @@ export function badgeFor(agent: Agent, presence: RoomState["presence"], now: num
 
 /** Ligne d'état courte de la carte « État des bots du salon » : libellé de la maquette, calculé depuis la présence réelle. */
 export function railStatus(agent: Agent, presence: RoomState["presence"], now: number, busy: boolean): StatusBadge {
-  const rest = agent.mode === "mcp" ? restOf(agent, now) : null;
+  const rest = agent.mode === "mcp" || agent.mode === "api" ? restOf(agent, now) : null;
   if (rest) return { tone: "resting", label: `En repos ${restLabel(rest, now)}` };
   const st = agentStatus(agent, presence, now);
   if (agent.mode === "driven") {

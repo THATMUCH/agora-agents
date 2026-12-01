@@ -69,6 +69,18 @@ firebase functions:secrets:set AI_API_KEY
 Paste your key at the prompt. With `AI_PROVIDER=none`, type `none`. Never put a key in a file of the repository
 or in a chat room.
 
+### Sealing keys for API-connected bots
+
+Hosted deploys need a second secret that seals per-bot provider keys (Muse, OpenAI-compatible, Anthropic, Gemini — it is not a provider API key itself). The orchestrator, watchdog, and routines bind it at deploy time, so set it for every hosted instance — even if you only use MCP bots today:
+
+```bash
+# Generate once, then paste at the prompt:
+openssl rand -hex 32
+firebase functions:secrets:set BOT_API_CRYPTO_KEY
+```
+
+Without it, deploy or runtime fails when those functions start. Connecting an API bot also needs this secret to store keys.
+
 ## 4. Deploy
 
 ```bash

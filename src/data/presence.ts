@@ -55,13 +55,19 @@ export interface AgentStatus {
  * Le repos déclaré prime sur la présence : un bot en repos peut continuer à se manifester, il n'est pas disponible.
  */
 export function agentStatus(a: Agent, presence: RoomState["presence"], now: number): AgentStatus {
-  const rest = a.mode === "mcp" ? restOf(a, now) : null;
+  const rest = a.mode === "mcp" || a.mode === "api" ? restOf(a, now) : null;
   if (rest) return { state: "resting", label: `En repos ${restLabel(rest, now)}${rest.reason ? ` · ${rest.reason}` : ""}` };
   const p = presence[a.id];
   if (a.mode === "driven") {
     if (p?.lastError && p.lastError > (p.lastSeen ?? 0)) return { state: "error", label: `IA en erreur : ${p.error ?? "inconnue"}` };
     if (p?.lastSeen) return { state: "online", label: `IA · dernier appel ${ago(now - p.lastSeen)}` };
     return { state: "offline", label: "IA · pas encore sollicitée" };
+  }
+  // API bots stay online while a sealed key is stored; the server calls them when they get the floor.
+  if (a.mode === "api") {
+    if (!a.hasApiKey) return { state: "offline", label: `${a.subtitle} — clé API manquante` };
+    const model = a.model ? ` · ${a.model}` : "";
+    return { state: "online", label: `${a.subtitle}${model}` };
   }
   // Un bot qui annonce son travail (set_status) est « au travail » : en ligne même s'il n'a pas rappelé next_turn depuis plus d'une minute.
   const working = !!p?.activity && now - p.activity.ts < ACTIVITY_TTL_MS;
