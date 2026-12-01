@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import { DEFAULT_PORT, startServer, type LocalServer } from "../server/server.js";
 import type { SettingsInput } from "../server/settings.js";
 import { Terminal } from "../server/terminal.js";
+import { sanitizePath } from "../server/terminalRules.js";
 import { TerminalPanel } from "./terminalPanel.js";
 import { bindUpdaterIpc, startUpdater, updateMenuItem } from "./updater.js";
 import { Connect, type CopyTarget } from "./wizard.js";
@@ -288,9 +289,9 @@ async function start() {
   });
   ipcMain.handle("connect", connectAction);
 
-  // Les commandes des bots (docs/TERMINAL.md). Pas proposées sous Windows.
+  // Bot commands (docs/TERMINAL.md). Not offered on Windows. PATH is a fixed system allow-list.
   let commandPath: string | null = null;
-  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= shellPath()) });
+  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= sanitizePath(shellPath())) });
   if (terminal.available) {
     panel = new TerminalPanel({ terminal, bots: () => server!.agents.localBots(), window: () => main, open: showQuietly, layout });
   }
