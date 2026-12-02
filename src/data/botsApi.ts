@@ -12,6 +12,7 @@ const updateApiKey = httpsCallable<
   { botId: string; apiKey: string; model?: string; baseUrl?: string },
   { botId: string; hasApiKey: true; model: string; baseUrl?: string }
 >(functions, "updateApiBotKey");
+const updateApiModel = httpsCallable<{ botId: string; model: string }, { botId: string; model: string }>(functions, "updateApiBotModel");
 const listModels = httpsCallable<
   { provider: string; apiKey?: string; botId?: string; baseUrl?: string },
   { models: { id: string }[] }
@@ -67,6 +68,11 @@ export async function createApiBot(input: {
 /** Replace the sealed API key of an existing API bot. */
 export async function updateApiBotKey(botId: string, apiKey: string, model?: string, baseUrl?: string): Promise<{ model: string; baseUrl?: string }> {
   return (await updateApiKey({ botId, apiKey, model, baseUrl })).data;
+}
+
+/** Change the model of an existing API bot without re-entering its key. */
+export async function updateApiBotModel(botId: string, model: string): Promise<{ model: string }> {
+  return (await updateApiModel({ botId, model })).data;
 }
 
 /** List models for a provider (fresh key or stored bot key). */

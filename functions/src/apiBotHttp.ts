@@ -1,6 +1,6 @@
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { assertCanAdmit } from "./admission/guard.js";
-import { createApiBot, listApiModels, updateApiBotKey } from "./apiBot.js";
+import { createApiBot, listApiModels, updateApiBotKey, updateApiBotModel } from "./apiBot.js";
 import { allowApiBotKeyOp } from "./apiBotRateLimit.js";
 import { BOT_API_CRYPTO_KEY } from "./botSecrets.js";
 import { OAuthError } from "./oauthCore.js";
@@ -75,6 +75,17 @@ export const updateApiBotKeyCall = onCall(callableOpts, async (request) => {
       model: s(d.model) || undefined,
       baseUrl: d.baseUrl !== undefined ? s(d.baseUrl) : undefined,
     });
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+/** Change the model of an existing API bot (no key needed: the stored key is not touched). */
+export const updateApiBotModelCall = onCall(callableOpts, async (request) => {
+  const uid = requireUser(request);
+  const d = (request.data ?? {}) as Record<string, unknown>;
+  try {
+    return await updateApiBotModel(oauthStore(), uid, s(d.botId), s(d.model));
   } catch (e) {
     return fail(e);
   }

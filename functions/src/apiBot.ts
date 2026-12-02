@@ -245,6 +245,15 @@ export async function updateApiBotKey(
   return { botId, hasApiKey: true, model, ...(baseUrl ? { baseUrl } : {}) };
 }
 
+/** Change the model of an existing API bot. The sealed key is untouched and never read. */
+export async function updateApiBotModel(store: OAuthStore, uid: string, botId: string, modelRaw: string): Promise<{ botId: string; model: string }> {
+  const bot = await store.getBot(botId);
+  if (!bot || bot.ownerUid !== uid || bot.mode !== "api") throw new OAuthError("invalid_request", "Bot API introuvable.");
+  const model = assertSafeModelId(modelRaw);
+  await store.updateBot(botId, { model });
+  return { botId, model };
+}
+
 /** List models for a provider using a fresh key (connect form) or a stored bot key. */
 export async function listApiModels(
   store: OAuthStore,
