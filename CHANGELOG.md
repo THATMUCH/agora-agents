@@ -13,6 +13,7 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- After you validate a decision card, the room now says plainly that it was saved to memory and that no bot was started, and a test pins that validating never gives a bot the floor ([#106](https://github.com/THATMUCH/agora-agents/issues/106)).
 - Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
 
 ### Security
