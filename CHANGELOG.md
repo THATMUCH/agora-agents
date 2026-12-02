@@ -11,6 +11,10 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
 - Grok (xAI) as an API bot provider, with its address fixed to `api.x.ai` so a Grok key cannot be sent to another service by a typo ([#108](https://github.com/THATMUCH/agora-agents/issues/108)).
 
+### Fixed
+
+- Gemini bots no longer answer 404 by default: Google shut down `gemini-2.0-flash` on 2026-06-01, so the default model is now `gemini-3.5-flash`. Gemini bots created earlier keep the old model and need a new one chosen.
+
 ### Changed
 
 - Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
