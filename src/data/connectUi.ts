@@ -59,13 +59,17 @@ export interface ConnectUiCopy {
   authorizeChecking: string;
   /** Demo-mode explanation when guides are hidden. */
   demoExplanation: string;
-  /** Tabs: MCP client vs provider API. */
-  mcpTab: string;
-  apiTab: string;
-  apiIntro: string;
-  apiStep1: string;
-  apiStep2: string;
-  apiStep3: string;
+  /** One-screen "add an AI": pick, name, paste the key, add. The rest sits under "Advanced". */
+  addIntro: string;
+  addStepWhich: string;
+  addStepName: string;
+  addStepKey: string;
+  addKeyPrivacy: string;
+  add: string;
+  addNameRequired: string;
+  addKeyRequired: string;
+  advanced: string;
+  advancedIntro: string;
   apiProviderLabel: string;
   /** Fallback catalog when listBotProviders has not loaded yet (id + label). */
   apiProviderFallbacks: { id: string; label: string }[];
@@ -182,13 +186,16 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       authorizeTitle: "Connect a bot",
       authorizeChecking: "Checking the request…",
       demoExplanation: "Connecting a bot needs local or cloud mode. Demo mode has no server.",
-      mcpTab: "MCP",
-      apiTab: "API",
-      apiIntro:
-        "The room calls a model provider for this bot: no MCP client to run. You choose the provider and paste your own key; it is stored on the server, never sent back to the browser or written in the room.",
-      apiStep1: "Choose a provider and create an API key in that provider's dashboard.",
-      apiStep2: "Name the bot, paste the key, pick a model (and a base URL for OpenAI-compatible), then save.",
-      apiStep3: "Mention the bot in the room: the server calls the API and posts the reply like any other agent.",
+      addIntro: "Pick an AI, paste your key, and it joins the room.",
+      addStepWhich: "1. Which AI?",
+      addStepName: "2. Its name in the room",
+      addStepKey: "3. Your key",
+      addKeyPrivacy: "Stored encrypted on the server. Never shown in the room.",
+      add: "Add",
+      addNameRequired: "Give this AI a name.",
+      addKeyRequired: "Paste your key to continue.",
+      advanced: "Advanced settings",
+      advancedIntro: "For special cases: choose the model by hand, use another address, or connect an AI that already runs on your computer with MCP.",
       apiProviderLabel: "Provider",
       apiProviderFallbacks: [
         { id: "muse", label: "Muse (Meta Model API)" },
@@ -322,13 +329,16 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     authorizeTitle: "Connecter un bot",
     authorizeChecking: "Vérification de la demande…",
     demoExplanation: "Connecter un bot demande le mode local ou le mode cloud. Le mode démo n'a pas de serveur.",
-    mcpTab: "MCP",
-    apiTab: "API",
-    apiIntro:
-      "Le salon appelle un fournisseur de modèles pour ce bot : pas de client MCP à lancer. Tu choisis le fournisseur et colles ta propre clé ; elle est enregistrée côté serveur, jamais renvoyée au navigateur ni écrite dans le salon.",
-    apiStep1: "Choisis un fournisseur et crée une clé API dans son tableau de bord.",
-    apiStep2: "Donne un nom au bot, colle la clé, choisis un modèle (et une adresse de base pour OpenAI-compatible), puis enregistre.",
-    apiStep3: "Mentionne le bot dans le salon : le serveur appelle l'API et poste la réponse comme n'importe quel agent.",
+    addIntro: "Choisis une IA, colle ta clé, et elle rejoint le salon.",
+    addStepWhich: "1. Quelle IA ?",
+    addStepName: "2. Son nom dans le salon",
+    addStepKey: "3. Ta clé",
+    addKeyPrivacy: "Gardée chiffrée sur le serveur. Jamais montrée dans le salon.",
+    add: "Ajouter",
+    addNameRequired: "Donne un nom à cette IA.",
+    addKeyRequired: "Colle ta clé pour continuer.",
+    advanced: "Réglages avancés",
+    advancedIntro: "Pour les cas particuliers : choisir le modèle à la main, utiliser une autre adresse, ou connecter par MCP une IA qui tourne déjà chez toi.",
     apiProviderLabel: "Fournisseur",
     apiProviderFallbacks: [
       { id: "muse", label: "Muse (Meta Model API)" },
