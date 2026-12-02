@@ -1,7 +1,7 @@
 // Le moteur des commandes (docs/TERMINAL.md) : rien ne démarre sans `run`, une seule fois, dans le dossier autorisé,
 // avec un environnement réduit, et la sortie ne repart au bot que sur demande.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const { Terminal, checkCommand, commandEnv, folderWithin, outputForBot, sanitizePath, escapeCommandText, safeOutput, mayRunStatus, commandFeatureEnabled, safeJsonStringify } = createRequire(import.meta.url)(join(here, "..", "dist", "app", "server.cjs"));
+const { ExtraPath, MAX_EXTRA_PATH_DIRS, extraPathDir, Terminal, checkCommand, commandEnv, folderWithin, outputForBot, sanitizePath, escapeCommandText, safeOutput, mayRunStatus, commandFeatureEnabled, safeJsonStringify } = createRequire(import.meta.url)(join(here, "..", "dist", "app", "server.cjs"));
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "salon-terminal-")));
 const project = join(root, "projet");
@@ -310,5 +310,70 @@ describe("exécution et sortie", () => {
     await until("fin du processus", () => !alive(pid));
     assert.deepEqual(terminal.list(), []);
     assert.equal(terminal.folderOf("atlas"), null);
+  });
+});
+
+describe("dossiers d'outils ajoutés au PATH par l'humain", () => {
+  const tools = join(root, "outils");
+  mkdirSync(tools);
+  chmodSync(tools, 0o755);
+  writeFileSync(join(tools, "mon-outil"), "#!/bin/sh\necho outil-trouve\n", { mode: 0o755 });
+
+  test("un dossier doit être absolu, réel, et fermé aux autres comptes", () => {
+    assert.equal(extraPathDir(tools).ok, true);
+    for (const bad of ["", ".", "outils", join(root, "absent"), join(tools, "mon-outil"), "/", 12, null]) assert.equal(extraPathDir(bad).ok, false, String(bad));
+    const open = join(root, "ouvert");
+    mkdirSync(open);
+    chmodSync(open, 0o777);
+    assert.equal(extraPathDir(open).ok, false);
+    const group = join(root, "groupe");
+    mkdirSync(group);
+    chmodSync(group, 0o775);
+    assert.equal(extraPathDir(group).ok, false);
+  });
+
+  test("sans ajout, la commande ne trouve pas l'outil ; avec, elle le trouve, et le reste de l'environnement ne change pas", async () => {
+    const without = make();
+    assert.equal((await execute(without.terminal, "mon-outil")).status, "failed");
+    const extra = new ExtraPath();
+    assert.equal(extra.add(tools).ok, true);
+    const { terminal } = make({ extraPath: () => extra.list() });
+    const done = await execute(terminal, "mon-outil");
+    assert.equal(done.status, "succeeded");
+    assert.match(done.output, /outil-trouve/);
+    const env = commandEnv(BASE_ENV, "/usr/bin:/bin", [tools, join(root, "absent"), "relatif"]);
+    assert.deepEqual(env.PATH.split(":").slice(-1), [tools]);
+    assert.equal(env.AI_API_KEY, undefined);
+    assert.equal(env.GITHUB_TOKEN, undefined);
+  });
+
+  test("un dossier devenu modifiable par d'autres est ignoré au lancement", () => {
+    const later = join(root, "plus-tard");
+    mkdirSync(later);
+    chmodSync(later, 0o755);
+    const extra = new ExtraPath();
+    assert.equal(extra.add(later).ok, true);
+    chmodSync(later, 0o777);
+    assert.equal(commandEnv(BASE_ENV, "/usr/bin:/bin", extra.list()).PATH.includes(later), false);
+  });
+
+  test("la liste : sans doublon, bornée, retrait par position", () => {
+    const extra = new ExtraPath();
+    assert.equal(extra.add(tools).ok, true);
+    assert.equal(extra.add(tools).ok, true);
+    assert.deepEqual(extra.list(), [tools]);
+    extra.remove(5);
+    extra.remove(-1);
+    extra.remove(0.5);
+    assert.deepEqual(extra.list(), [tools]);
+    extra.remove(0);
+    assert.deepEqual(extra.list(), []);
+    for (let i = 0; i < MAX_EXTRA_PATH_DIRS; i++) {
+      const dir = join(root, `lot-${i}`);
+      mkdirSync(dir);
+      chmodSync(dir, 0o755);
+      assert.equal(extra.add(dir).ok, true);
+    }
+    assert.equal(extra.add(tools).ok, false);
   });
 });

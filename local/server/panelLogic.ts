@@ -4,6 +4,7 @@
  */
 import { revealText, type TextPart } from "../../src/data/approvals.js";
 import { escapeCommandText, safeOutput } from "./terminalRules.js";
+import type { ExtraPath } from "./extraPath.js";
 import type { CommandStatus, Terminal } from "./terminal.js";
 
 /** Un bouton « Exécuter » qui vient d'apparaître ne répond pas : un clic déjà parti ne valide rien. */
@@ -15,6 +16,8 @@ export interface PanelBot {
 }
 
 export interface PanelState {
+  /** Folders added to the command PATH by the human, shown in full. */
+  pathDirs: TextPart[][];
   bots: { id: string; name: TextPart[]; folder: TextPart[] | null }[];
   commands: {
     id: string;
@@ -44,6 +47,9 @@ export interface PanelDeps {
   bots: () => Promise<PanelBot[]>;
   /** La fenêtre de choix de dossier du système ; null si l'humain renonce. */
   pickFolder: (botName: string) => Promise<string | null>;
+  /** The extra PATH folders, and the system folder dialog to add one. Both absent: the setting is not offered. */
+  extraPath?: ExtraPath;
+  pickPathFolder?: () => Promise<string | null>;
   now?: () => number;
 }
 
@@ -77,6 +83,7 @@ export class PanelController {
     const { terminal } = this.deps;
     const bots = await this.deps.bots();
     return {
+      pathDirs: (this.deps.extraPath?.list() ?? []).map((dir) => revealText(dir, true)),
       bots: bots.map((bot) => {
         const folder = terminal.folderOf(bot.id);
         return { id: bot.id, name: revealText(bot.name, true), folder: folder ? revealText(folder, true) : null };
@@ -109,6 +116,16 @@ export class PanelController {
         const folder = await this.deps.pickFolder(bot.name);
         return folder ? done(terminal.enable(bot.id, folder)) : { ok: true };
       }
+      case "addPath": {
+        const { extraPath, pickPathFolder } = this.deps;
+        if (!extraPath || !pickPathFolder) return { ok: false, error: "Action inconnue." };
+        const folder = await pickPathFolder();
+        return folder ? done(extraPath.add(folder)) : { ok: true };
+      }
+      case "removePath":
+        if (!this.deps.extraPath || !/^\d{1,2}$/.test(id)) return { ok: false, error: "Action inconnue." };
+        this.deps.extraPath.remove(Number(id));
+        return { ok: true };
       case "disable":
         terminal.disable(id);
         return { ok: true };

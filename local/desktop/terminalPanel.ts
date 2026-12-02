@@ -6,6 +6,7 @@ import { app, dialog, ipcMain, session, WebContentsView, type BaseWindow, type I
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isFromPanel, PanelController, type PanelBot } from "../server/panelLogic.js";
+import type { ExtraPath } from "../server/extraPath.js";
 import type { Terminal } from "../server/terminal.js";
 
 const PAGE = join(__dirname, "terminal.html");
@@ -15,6 +16,7 @@ const REFRESH_MS = 150;
 
 export interface TerminalPanelOptions {
   terminal: Terminal;
+  extraPath: ExtraPath;
   bots: () => Promise<PanelBot[]>;
   /** La fenêtre principale ; avec `open`, elle est créée ou montrée sans prendre le clavier. */
   window: () => BaseWindow | null;
@@ -34,6 +36,13 @@ export class TerminalPanel {
     this.controller = new PanelController({
       terminal: options.terminal,
       bots: options.bots,
+      extraPath: options.extraPath,
+      pickPathFolder: async () => {
+        const parent = options.window();
+        const request = { title: "Dossier d'outils pour les commandes", message: "Les commandes des bots pourront lancer les programmes de ce dossier (par exemple celui de node ou de npm).", buttonLabel: "Ajouter ce dossier", properties: ["openDirectory" as const] };
+        const chosen = parent ? await dialog.showOpenDialog(parent, request) : await dialog.showOpenDialog(request);
+        return chosen.canceled ? null : (chosen.filePaths[0] ?? null);
+      },
       pickFolder: async (botName) => {
         const parent = options.window();
         const request = { title: `Dossier de travail de ${botName}`, message: `Choisis le dossier où ${botName} peut proposer des commandes.`, buttonLabel: "Autoriser ce dossier", properties: ["openDirectory" as const] };
