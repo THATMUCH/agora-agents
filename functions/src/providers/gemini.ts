@@ -9,7 +9,7 @@ import { PROVIDER_TIMEOUT_MS } from "./timeout.js";
 import type { ChatMessage, CompleteOptions, ModelProvider, ProviderModel, StreamOptions } from "./types.js";
 
 export const GEMINI_DEFAULT_BASE = "https://generativelanguage.googleapis.com/v1beta";
-export const GEMINI_DEFAULT_MODEL = "gemini-2.0-flash";
+export const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash";
 
 function baseOf(opts: { baseUrl?: string }): string {
   return (opts.baseUrl || GEMINI_DEFAULT_BASE).trim().replace(/\/+$/, "") || GEMINI_DEFAULT_BASE;

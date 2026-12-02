@@ -89,6 +89,11 @@ export interface ConnectUiCopy {
   newApiKeyLabel: string;
   saveKey: string;
   keyReplaced: string;
+  changeModel: string;
+  changeModelHelp: string;
+  modelLabel: string;
+  saveModel: string;
+  modelChanged: (model: string) => string;
   apiBotHint: (provider: string, model: string | undefined) => string;
   cancel: string;
   // Bot list, Authorize form and room members (#92)
@@ -229,6 +234,11 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       newApiKeyLabel: "New API key",
       saveKey: "Save key",
       keyReplaced: "Key replaced.",
+      changeModel: "Change model",
+      changeModelHelp: "Pick another model for this bot. Its key stays as it is: you don't need to paste it again.",
+      modelLabel: "Model",
+      saveModel: "Save model",
+      modelChanged: (model) => `Model changed to ${model}.`,
       apiBotHint: (provider, model) =>
         `API bot (${provider}${model ? ` · ${model}` : ""}). No MCP session: the server calls the provider when this bot has the floor.`,
       cancel: "Cancel",
@@ -367,6 +377,11 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     newApiKeyLabel: "Nouvelle clé API",
     saveKey: "Enregistrer la clé",
     keyReplaced: "Clé remplacée.",
+    changeModel: "Changer de modèle",
+    changeModelHelp: "Choisis un autre modèle pour ce bot. Sa clé reste telle quelle : pas besoin de la coller à nouveau.",
+    modelLabel: "Modèle",
+    saveModel: "Enregistrer le modèle",
+    modelChanged: (model) => `Modèle changé : ${model}.`,
     apiBotHint: (provider, model) =>
       `Bot API (${provider}${model ? ` · ${model}` : ""}). Pas de session MCP : le serveur appelle le fournisseur quand il a la parole.`,
     cancel: "Annuler",
