@@ -1,7 +1,7 @@
 import { AGENT_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { evaluateTest, testMessage } from "../data/botTest";
-import { updateApiBotKey } from "../data/botsApi";
+import { listApiModels, updateApiBotKey, updateApiBotModel } from "../data/botsApi";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
 import { connectUi } from "../data/connectUi";
 import { inRoom } from "../data/membership";
@@ -77,6 +77,9 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
   const [keyEditing, setKeyEditing] = useState(false);
   const [newApiKey, setNewApiKey] = useState("");
   const [keyDone, setKeyDone] = useState("");
+  const [modelEditing, setModelEditing] = useState(false);
+  const [modelValue, setModelValue] = useState(bot.model ?? "");
+  const [modelChoices, setModelChoices] = useState<string[]>([]);
   const renameErrors = validateBotRename({ name, subtitle }, agents, bot.id);
   const language = currentLanguage();
   const ui = connectUi(language);
@@ -241,6 +244,51 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
               </button>
             </div>
           </div>
+        ) : modelEditing ? (
+          <div className="botprofile__edit">
+            <p className="botrow__hint">{ui.changeModelHelp}</p>
+            <label className="skill__field">
+              {ui.modelLabel}
+              {modelChoices.length > 0 ? (
+                <select value={modelValue} onChange={(e) => setModelValue(e.target.value)}>
+                  {modelChoices.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input value={modelValue} maxLength={80} autoFocus onChange={(e) => setModelValue(e.target.value)} />
+              )}
+            </label>
+            <div className="fact__actions">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const models = await listApiModels({ provider: bot.provider || "muse", botId: bot.id });
+                    const ids = models.map((m) => m.id);
+                    setModelChoices(ids);
+                    if (ids.length && !ids.includes(modelValue)) setModelValue(ids[0]);
+                  })
+                }
+              >
+                {ui.apiListModels}
+              </button>
+              <button
+                disabled={busy || !modelValue.trim() || modelValue.trim() === bot.model}
+                onClick={() =>
+                  void run(async () => {
+                    const done = await updateApiBotModel(bot.id, modelValue.trim());
+                    setKeyDone(ui.modelChanged(done.model));
+                  }, () => setModelEditing(false))
+                }
+              >
+                {ui.saveModel}
+              </button>
+              <button onClick={() => setModelEditing(false)}>{ui.cancel}</button>
+            </div>
+          </div>
         ) : keyEditing ? (
           <div className="botprofile__edit">
             <p className="botrow__hint">{ui.replaceKeyHelp}</p>
@@ -340,6 +388,22 @@ export function BotProfile({ bot, agents, presence, messages, memory, skills, ro
                 }}
               >
                 {ui.replaceKey}
+              </button>
+            )}
+            {isApi && (
+              <button
+                disabled={locked}
+                title={lockReason || undefined}
+                onClick={() => {
+                  if (!locked) {
+                    setKeyDone("");
+                    setModelValue(bot.model ?? "");
+                    setModelChoices([]);
+                    setModelEditing(true);
+                  }
+                }}
+              >
+                {ui.changeModel}
               </button>
             )}
             {!isApi && <WakeButton bot={bot} presence={presence} now={now} variant="profile" />}
