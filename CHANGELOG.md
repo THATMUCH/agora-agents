@@ -6,6 +6,7 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Bot commands: you can add tool folders to their PATH from the panel (for example the folder holding `node` and `npm`). Folders are chosen in a system dialog, must be real directories only you can modify, are shown in full, and are forgotten on quit. A bot cannot change them ([#105](https://github.com/THATMUCH/agora-agents/issues/105)).
 - You can change the model of an API-connected bot from its profile ("Change model"), without pasting its key again. The stored key is not touched.
 - API bots beyond Muse: OpenAI-compatible (configurable base URL — OpenAI, OpenRouter, Ollama / LM Studio), Anthropic Messages API, and Gemini, behind the same provider interface. Connect UI lets you pick provider and model (EN/FR copy). Custom base URLs are SSRF-checked (https; no private addresses in cloud mode; private / loopback allowed in local mode) ([#91](https://github.com/THATMUCH/agora-agents/issues/91)).
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
@@ -19,6 +20,7 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 ### Changed
 
 - When an API-connected AI fails (wrong key, retired model, outage), Maestro now hands the same request to another available bot, once per session, instead of stopping the room. If that one fails too, or nobody else is available, the floor returns to you as before.
+- Connect a bot is now one screen: pick the AI, name it, paste the key, click Add (the model is set for you). The model choice, custom address and MCP connection moved under "Advanced settings" ([#108](https://github.com/THATMUCH/agora-agents/issues/108)).
 - After you validate a decision card, the room now says plainly that it was saved to memory and that no bot was started, and a test pins that validating never gives a bot the floor ([#106](https://github.com/THATMUCH/agora-agents/issues/106)).
 - Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
 

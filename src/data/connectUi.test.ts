@@ -12,7 +12,7 @@ const languages = JSON.parse(
 const HEADING_JARGON = /\b(MCP|OAuth|Authenticate|next_turn|jeton|Brancher)\b/i;
 
 /** Keys whose EN and FR values are intentionally identical (protocol / product labels). */
-const ALLOW_SAME_EN_FR = new Set<keyof ConnectUiCopy>(["mcpTab", "apiTab", "apiProviderFallbacks"]);
+const ALLOW_SAME_EN_FR = new Set<keyof ConnectUiCopy>(["apiProviderFallbacks"]);
 
 describe("connect UI copy", () => {
   it("covers every site language with a non-empty button label", () => {
@@ -92,14 +92,15 @@ describe("connect UI copy", () => {
   });
 
   it("exposes EN/FR API provider picker copy without hard-coding Muse-only wording", () => {
-    expect(connectUi("en").apiTab).toBe("API");
-    expect(connectUi("fr").apiTab).toBe("API");
+    expect(connectUi("en").add).toBe("Add");
+    expect(connectUi("fr").add).toBe("Ajouter");
+    expect(connectUi("fr").advanced).toBe("Réglages avancés");
     expect(connectUi("en").apiProviderLabel).toMatch(/Provider/i);
     expect(connectUi("fr").apiProviderLabel).toMatch(/Fournisseur/i);
     expect(connectUi("en").apiProviderHelp("openai")).toMatch(/OpenAI/);
     expect(connectUi("fr").apiProviderHelp("anthropic")).toMatch(/Anthropic/);
     expect(connectUi("en").apiBaseUrlHelp).toMatch(/https/i);
-    expect(connectUi("en").apiIntro).not.toMatch(/^The room calls Muse Spark/);
+    expect(connectUi("en").addIntro).not.toMatch(/Muse/);
     expect(connectUi("en").apiProviderFallbacks.map((p) => p.id)).toEqual(["muse", "openai", "anthropic", "gemini", "grok"]);
     expect(connectUi("fr").apiProviderFallbacks).toHaveLength(5);
     expect(connectUi("en").apiProviderHelp("grok")).toMatch(/xAI/);
