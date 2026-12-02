@@ -34,18 +34,19 @@ function card(c) {
   const title = el("p", { className: "soft" });
   const command = el("code");
   const cwd = el("div", { className: "cwd" });
+  const reach = el("div", { className: "cwd" });
   const warnings = el("ul");
   const state = el("p", { className: "state" });
   const output = el("pre");
   const row = el("div", { className: "row" });
   const buttons = { run: button("Exécuter", "run", c.id, true), refuse: button("Refuser", "refuse", c.id), stop: button("Arrêter", "stop", c.id), share: button("Envoyer le résultat au bot", "share", c.id) };
   row.append(...Object.values(buttons));
-  root.append(title, command, cwd, warnings, state, output, row);
+  root.append(title, command, cwd, reach, warnings, state, output, row);
   write(title, [...c.bot, { text: " veut lancer", mark: false }]);
   write(command, c.command);
   write(cwd, [{ text: "dans le dossier ", mark: false }, ...c.cwd]);
   warnings.replaceChildren(...c.warnings.map((w) => el("li", { textContent: w })));
-  return { root, state, output, buttons, timer: 0 };
+  return { root, state, output, buttons, reach, timer: 0 };
 }
 
 function update(view, c) {
@@ -84,7 +85,20 @@ function renderBots(bots) {
   );
 }
 
+function renderPaths(dirs) {
+  $("paths").replaceChildren(
+    ...dirs.map((dir, i) => {
+      const row = el("div", { className: "bot" });
+      const text = el("div", { className: "folder" });
+      write(text, dir);
+      row.append(text, button("Retirer", "removePath", String(i)));
+      return row;
+    }),
+  );
+}
+
 let botsShown = "";
+let pathsShown = "";
 
 async function render() {
   const state = await api.state();
@@ -104,6 +118,14 @@ async function render() {
     view.root.remove();
     cards.delete(id);
   }
+  const paths = JSON.stringify(state.pathDirs);
+  if (paths !== pathsShown) {
+    pathsShown = paths;
+    renderPaths(state.pathDirs);
+  }
+  // Chaque carte rappelle, en toutes lettres, les dossiers que la commande peut atteindre en plus du système.
+  const reach = state.pathDirs.length ? "Programmes aussi cherchés dans : " + state.pathDirs.map((d) => d.map((p) => p.text).join("")).join(", ") : "";
+  for (const view of cards.values()) view.reach.textContent = reach;
   const bots = JSON.stringify(state.bots);
   if (bots !== botsShown) {
     botsShown = bots;
@@ -111,6 +133,7 @@ async function render() {
   }
 }
 
+$("addPath").addEventListener("click", () => void act("addPath", ""));
 $("hide").addEventListener("click", () => void api.hide());
 api.onChange(() => void render());
 // Les bots se branchent sans passer par ce panneau : on relit de temps en temps.

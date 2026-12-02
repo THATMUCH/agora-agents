@@ -6,6 +6,7 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Bot commands: you can add tool folders to their PATH from the panel (for example the folder holding `node` and `npm`). Folders are chosen in a system dialog, must be real directories only you can modify, are shown in full, and are forgotten on quit. A bot cannot change them ([#105](https://github.com/THATMUCH/agora-agents/issues/105)).
 - API bots beyond Muse: OpenAI-compatible (configurable base URL — OpenAI, OpenRouter, Ollama / LM Studio), Anthropic Messages API, and Gemini, behind the same provider interface. Connect UI lets you pick provider and model (EN/FR copy). Custom base URLs are SSRF-checked (https; no private addresses in cloud mode; private / loopback allowed in local mode) ([#91](https://github.com/THATMUCH/agora-agents/issues/91)).
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).

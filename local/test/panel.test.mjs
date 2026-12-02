@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const { ARM_MS, isFromPanel, PanelController, Terminal } = createRequire(import.meta.url)(join(here, "..", "dist", "app", "server.cjs"));
+const { ARM_MS, ExtraPath, isFromPanel, PanelController, Terminal } = createRequire(import.meta.url)(join(here, "..", "dist", "app", "server.cjs"));
 
 const project = realpathSync(mkdtempSync(join(tmpdir(), "salon-panneau-")));
 const terminals = [];
@@ -92,4 +92,27 @@ test("l'état montre les caractères cachés et la sortie sans séquences de ter
   assert.deepEqual(state.bots[0].name.map((p) => p.text).join(""), "At⟨U+202E⟩las");
   assert.equal(state.commands[0].bot.some((p) => p.mark), true);
   assert.equal(state.commands[0].output, "rouge");
+});
+
+test("les dossiers d'outils : choisis par l'humain, montrés en entier, retirés par position, jamais par la page", async () => {
+  const extra = new ExtraPath();
+  const terminal = new Terminal({ env: {}, path: () => "/usr/bin:/bin", extraPath: () => extra.list() });
+  terminals.push(terminal);
+  let picked = project;
+  const panel = new PanelController({ terminal, bots: async () => [], pickFolder: async () => null, extraPath: extra, pickPathFolder: async () => picked });
+  assert.deepEqual((await panel.state()).pathDirs, []);
+  assert.equal((await panel.act("addPath", "")).ok, true);
+  assert.equal((await panel.state()).pathDirs.map((d) => d.map((p) => p.text).join("")).join(), project);
+  picked = null; // l'humain renonce
+  assert.equal((await panel.act("addPath", "")).ok, true);
+  assert.equal(extra.list().length, 1);
+  picked = "/chemin/qui/n/existe/pas";
+  assert.equal((await panel.act("addPath", "")).ok, false);
+  for (const bad of ["x", "-1", "999", "../1", "0 "]) assert.equal((await panel.act("removePath", bad)).ok === true && extra.list().length === 0, false, bad);
+  assert.equal((await panel.act("removePath", "0")).ok, true);
+  assert.deepEqual(extra.list(), []);
+  // Sans réglage branché (ancien appel), l'action n'existe pas.
+  const plain = new PanelController({ terminal, bots: async () => [], pickFolder: async () => null });
+  assert.equal((await plain.act("addPath", "")).ok, false);
+  assert.deepEqual((await plain.state()).pathDirs, []);
 });

@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import { DEFAULT_PORT, startServer, type LocalServer } from "../server/server.js";
 import type { SettingsInput } from "../server/settings.js";
 import { Terminal } from "../server/terminal.js";
+import { ExtraPath } from "../server/extraPath.js";
 import { sanitizePath } from "../server/terminalRules.js";
 import { TerminalPanel } from "./terminalPanel.js";
 import { bindUpdaterIpc, startUpdater, updateMenuItem } from "./updater.js";
@@ -253,7 +254,8 @@ async function start() {
   const port = Number(process.env.AGORA_PORT) || DEFAULT_PORT;
   // Les commandes des bots (docs/TERMINAL.md). Pas proposées sous Windows. Le PATH est une liste fixe de dossiers système.
   let commandPath: string | null = null;
-  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= sanitizePath(shellPath())) });
+  const extraPath = new ExtraPath();
+  terminal = new Terminal({ env: process.env, path: () => (commandPath ??= sanitizePath(shellPath())), extraPath: () => extraPath.list() });
   try {
     server = await startServer({ dataDir: app.getPath("userData"), uiDir: join(__dirname, "ui"), port, secretBox: box, onAuthorizeRequest: showAuthorization, terminal,
       // « @orchestrateur ajoute un agent » : les actions passent par le même chemin que la fenêtre « Connecter une IA ».
@@ -293,7 +295,7 @@ async function start() {
   ipcMain.handle("connect", connectAction);
 
   if (terminal.available) {
-    panel = new TerminalPanel({ terminal, bots: () => server!.agents.localBots(), window: () => main, open: showQuietly, layout });
+    panel = new TerminalPanel({ terminal, extraPath, bots: () => server!.agents.localBots(), window: () => main, open: showQuietly, layout });
   }
 
   buildMenu();
