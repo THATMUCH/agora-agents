@@ -190,6 +190,7 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
         { id: "openai", label: "OpenAI-compatible" },
         { id: "anthropic", label: "Anthropic" },
         { id: "gemini", label: "Gemini" },
+        { id: "grok", label: "Grok (xAI)" },
       ],
       apiNamePlaceholder: "Bot name (e.g. Muse Spark)",
       apiKeyPlaceholder: "API key",
@@ -210,6 +211,8 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
             return "Anthropic Messages API. Create a key in the Anthropic console.";
           case "gemini":
             return "Google Gemini (Generative Language API). Create an API key in Google AI Studio.";
+          case "grok":
+            return "Grok from xAI. Create an API key in the xAI console. The address is set for you: the key only goes to api.x.ai.";
           default:
             return "Paste the API key for this provider.";
         }
@@ -322,6 +325,7 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       { id: "openai", label: "OpenAI-compatible" },
       { id: "anthropic", label: "Anthropic" },
       { id: "gemini", label: "Gemini" },
+      { id: "grok", label: "Grok (xAI)" },
     ],
     apiNamePlaceholder: "Nom du bot (ex. Muse Spark)",
     apiKeyPlaceholder: "Clé API",
@@ -342,6 +346,8 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
           return "API Messages d'Anthropic. Crée une clé dans la console Anthropic.";
         case "gemini":
           return "Google Gemini (Generative Language API). Crée une clé dans Google AI Studio.";
+        case "grok":
+          return "Grok de xAI. Crée une clé dans la console xAI. L'adresse est déjà réglée : la clé ne part que vers api.x.ai.";
         default:
           return "Colle la clé API de ce fournisseur.";
       }

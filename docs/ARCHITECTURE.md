@@ -5,7 +5,7 @@
 | Web app | `src/` | React + Vite. `src/components` is the interface, `src/data` the logic and stores. |
 | Orchestrator | `functions/src/engine.ts` | Turn-taking state machine, triggered by new messages; a watchdog runs every minute. |
 | AI adapters | `functions/src/ai.ts` | One request, one text answer, per provider (Maestro only). |
-| Bot providers | `functions/src/providers/` | API-connected bots: send, stream, list models (Muse, OpenAI-compatible, Anthropic, Gemini). |
+| Bot providers | `functions/src/providers/` | API-connected bots: send, stream, list models (Muse, OpenAI-compatible, Anthropic, Gemini, Grok). |
 | Prompt and parsing | `functions/src/decision.ts` | What the orchestrator is told, and how its JSON answer is validated. |
 | MCP server | `functions/src/mcpServer.ts` | The tools MCP bots see. Stateless HTTP. |
 | OAuth | `functions/src/oauthCore.ts` | OAuth 2.1 with dynamic client registration and PKCE. Tokens are stored hashed. |

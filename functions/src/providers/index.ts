@@ -1,5 +1,6 @@
 import { anthropicProvider } from "./anthropic.js";
 import { geminiProvider } from "./gemini.js";
+import { grokProvider } from "./grok.js";
 import { museProvider } from "./muse.js";
 import { openaiProvider } from "./openai.js";
 import { assertAgoraLocalNotInCloud } from "./ssrf.js";
@@ -11,6 +12,7 @@ export { museProvider, MUSE_DEFAULT_BASE, MUSE_DEFAULT_MODEL, museTurnMessages }
 export { openaiProvider, OPENAI_DEFAULT_BASE, OPENAI_DEFAULT_MODEL } from "./openai.js";
 export { anthropicProvider, ANTHROPIC_DEFAULT_BASE, ANTHROPIC_DEFAULT_MODEL } from "./anthropic.js";
 export { geminiProvider, GEMINI_DEFAULT_BASE, GEMINI_DEFAULT_MODEL } from "./gemini.js";
+export { grokProvider, GROK_DEFAULT_BASE, GROK_DEFAULT_MODEL } from "./grok.js";
 export { botTurnMessages } from "./turnMessages.js";
 export { PROVIDER_TIMEOUT_MS } from "./timeout.js";
 export { assertSafeBaseUrl, assertAgoraLocalNotInCloud, isBlockedIp, isLocalRuntime, type LookupFn } from "./ssrf.js";
@@ -27,6 +29,7 @@ export const BOT_PROVIDERS: Record<string, ModelProvider> = {
   openai: openaiProvider,
   anthropic: anthropicProvider,
   gemini: geminiProvider,
+  grok: grokProvider,
 };
 
 export const BOT_PROVIDER_IDS = Object.keys(BOT_PROVIDERS);

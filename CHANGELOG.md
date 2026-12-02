@@ -9,6 +9,7 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 - API bots beyond Muse: OpenAI-compatible (configurable base URL — OpenAI, OpenRouter, Ollama / LM Studio), Anthropic Messages API, and Gemini, behind the same provider interface. Connect UI lets you pick provider and model (EN/FR copy). Custom base URLs are SSRF-checked (https; no private addresses in cloud mode; private / loopback allowed in local mode) ([#91](https://github.com/THATMUCH/agora-agents/issues/91)).
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
+- Grok (xAI) as an API bot provider, with its address fixed to `api.x.ai` so a Grok key cannot be sent to another service by a typo ([#108](https://github.com/THATMUCH/agora-agents/issues/108)).
 
 ### Changed
 

@@ -3,7 +3,7 @@
 You can connect a bot in two ways. Pick one per bot in **Connect a bot**; both keep working side by side.
 
 1. **MCP** (default) — an external client (Claude Code, Muse CLI, …) polls the room over HTTP.
-2. **API** — the server calls a model provider for that bot (Muse, OpenAI-compatible, Anthropic, or Gemini). You paste your own API key; it is sealed on the server and never returned to the browser.
+2. **API** — the server calls a model provider for that bot (Muse, OpenAI-compatible, Anthropic, Gemini, or Grok). You paste your own API key; it is sealed on the server and never returned to the browser.
 
 ## MCP
 
@@ -66,6 +66,7 @@ Use this when you want an AI in the room without running an MCP client. In **Con
 | **OpenAI-compatible** | `https://api.openai.com/v1` | Configurable base URL: OpenAI, OpenRouter, Mistral, Ollama / LM Studio (`…/v1`), etc. |
 | **Anthropic** | `https://api.anthropic.com` | Messages API (`x-api-key`, `anthropic-version`). |
 | **Gemini** | `https://generativelanguage.googleapis.com/v1beta` | Generative Language API (`x-goog-api-key`). |
+| **Grok (xAI)** | `https://api.x.ai/v1` | OpenAI-shaped API from xAI (Bearer key from the xAI console). The address is fixed, so the key cannot be sent elsewhere by a typo. |
 
 Steps:
 
