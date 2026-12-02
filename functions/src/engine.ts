@@ -356,18 +356,40 @@ export class Engine {
    */
   private async runApiDriver(bot: BotInfo, instruction: string | null, epoch: number): Promise<void> {
     if (!this.apiDriver) return;
+    let problem: string;
     try {
       const result = await this.apiDriver.run({ botId: bot.id, instruction, epoch });
-      if (!result.ok) {
-        if (!(await this.current(epoch))) return;
-        await this.note(`${bot.name} : ${result.error} La main est à ${HUMAN_NAME}.`);
-        await this.release(epoch);
-      }
+      if (result.ok) return;
+      problem = `${bot.name} : ${result.error}`;
     } catch {
-      if (!(await this.current(epoch))) return;
-      await this.note(`${bot.name} : appel au fournisseur impossible. La main est à ${HUMAN_NAME}.`);
-      await this.release(epoch);
+      problem = `${bot.name} : appel au fournisseur impossible.`;
     }
+    if (!(await this.current(epoch))) return;
+    // One AI failing (wrong key, retired model, outage) should not stop the room: another available bot takes over, once per session.
+    if (await this.relayAfterFailure(bot, instruction, epoch, problem)) return;
+    await this.note(`${problem} La main est à ${HUMAN_NAME}.`);
+    await this.release(epoch);
+  }
+
+  /** Same rules as the silent-bot relay (checkTimeout): one relay per session, bounded by the turns without a human. */
+  private async relayAfterFailure(failed: BotInfo, instruction: string | null, epoch: number, problem: string): Promise<boolean> {
+    const bots = await this.port.bots();
+    const alreadyRelayed = sessionMessages(await this.port.messages()).some((m) => m.kind === "system" && m.text.includes(RELAY_MARK));
+    if (alreadyRelayed) return false;
+    let relay: BotInfo | null = null;
+    const t = await this.port.update((t) => {
+      if (t.epoch !== epoch || t.state !== "waiting_bot" || t.speakerId !== failed.id) return null;
+      if (t.turnsSinceHuman + 1 >= MAX_TURNS_WITHOUT_HUMAN) return null;
+      relay = bots.find((b) => b.id !== failed.id && this.isAvailable(b)) ?? null;
+      if (!relay) return null;
+      const next: BotInfo = relay;
+      return { state: "waiting_bot", speakerId: next.id, lastSpeakerId: next.id, turnsSinceHuman: t.turnsSinceHuman + 1, instruction: relayInstruction(instruction), epoch: t.epoch + 1, since: this.now() };
+    });
+    const next = relay as BotInfo | null;
+    if (!t || !next) return false;
+    await this.note(`${problem} ${next.name} ${RELAY_MARK} (même demande, reprends depuis le fil).`);
+    if (next.mode === "api") await this.runApiDriver(next, t.instruction, t.epoch);
+    return true;
   }
 
   /** Fin de session : synthèse (déposée en mémoire) si la conversation a compté, sinon simple « tour terminé ». */
