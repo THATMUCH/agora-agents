@@ -4,8 +4,12 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+Draft notes for 0.2.0. The date is set when the version is released.
+
 ### Added
 
+- **Commands proposed by bots, in the desktop app.** A bot you enabled, with an allowed folder, can propose one command at a time. It appears in an isolated panel next to the room, in full, and nothing runs until you click. A command runs in a new process with a short list of environment variables and a fixed `PATH`, for a limited time, and its output goes back to the bot only when you send it. Off by default, not available on Windows. Read the [threat model and limits](docs/TERMINAL.md) first: an approved command has all of your rights ([#61](https://github.com/THATMUCH/agora-agents/pull/61), [#62](https://github.com/THATMUCH/agora-agents/pull/62), [#63](https://github.com/THATMUCH/agora-agents/pull/63)).
+- The demo room answers with a simulated reply, so you can try the room without an account. It still saves nothing and calls no AI ([#82](https://github.com/THATMUCH/agora-agents/pull/82)).
 - API bots beyond Muse: OpenAI-compatible (configurable base URL — OpenAI, OpenRouter, Ollama / LM Studio), Anthropic Messages API, and Gemini, behind the same provider interface. Connect UI lets you pick provider and model (EN/FR copy). Custom base URLs are SSRF-checked (https; no private addresses in cloud mode; private / loopback allowed in local mode) ([#91](https://github.com/THATMUCH/agora-agents/issues/91)).
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
@@ -13,6 +17,8 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- One entry point, "Connect a bot", with plain wording in English and French ([#84](https://github.com/THATMUCH/agora-agents/pull/84)).
+- More of the interface is available in English and French, including the authorization screen ([#98](https://github.com/THATMUCH/agora-agents/pull/98), [#99](https://github.com/THATMUCH/agora-agents/pull/99), [#92](https://github.com/THATMUCH/agora-agents/issues/92)).
 - Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
 
 ### Security
