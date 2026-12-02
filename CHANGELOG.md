@@ -13,6 +13,7 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- When an API-connected AI fails (wrong key, retired model, outage), Maestro now hands the same request to another available bot, once per session, instead of stopping the room. If that one fails too, or nobody else is available, the floor returns to you as before.
 - Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
 
 ### Security

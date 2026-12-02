@@ -750,3 +750,32 @@ test("API bot: driver throw releases the floor to the human", async () => {
   assert.equal(room.state.turn.state, "waiting_human");
   assert.equal(room.state.turn.speakerId, null);
 });
+
+test("API bot: when one AI fails, another available bot takes over; a second failure returns the floor to the human", async () => {
+  const bad: BotInfo = { id: "gemini", name: "Gemini", role: "API", lastSeen: NOW, mode: "api", hasApiKey: true };
+  const good: BotInfo = { id: "spark", name: "Spark", role: "API", lastSeen: NOW, mode: "api", hasApiKey: true };
+  const room = fakePort([bad, good]);
+  const runs: string[] = [];
+  const engine = new Engine(room.port, null, () => NOW, {
+    async run({ botId }) {
+      runs.push(botId);
+      return botId === "gemini" ? { ok: false, error: "Le fournisseur a répondu 404." } : { ok: true };
+    },
+  });
+  await engine.onHuman(room.add("human", "@Gemini salut"));
+  assert.deepEqual(runs, ["gemini", "spark"]);
+  assert.equal(room.state.turn.speakerId, "spark");
+  assert.equal(room.state.turn.state, "waiting_bot");
+  assert.ok(room.state.msgs.some((m) => m.text === "Maestro · Gemini : Le fournisseur a répondu 404. Spark prend le relais (même demande, reprends depuis le fil)."));
+
+  const both = fakePort([bad, { ...good, id: "other", name: "Other" }]);
+  const failing = new Engine(both.port, null, () => NOW, {
+    async run() {
+      return { ok: false, error: "En panne." };
+    },
+  });
+  await failing.onHuman(both.add("human", "@Gemini salut"));
+  assert.equal(both.state.turn.state, "waiting_human");
+  assert.equal(both.state.msgs.filter((m) => m.text.includes("prend le relais")).length, 1);
+  assert.ok(both.state.msgs.some((m) => /Other : En panne\. La main est à Admin\./.test(m.text)));
+});
