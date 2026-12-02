@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apiReplyAllowed, createApiBot, listApiModels, type ApiBotSecretIO } from "./apiBot.js";
+import { apiReplyAllowed, createApiBot, listApiModels, updateApiBotModel, type ApiBotSecretIO } from "./apiBot.js";
 import { botSecretAad, openApiKey, type BotSecretRecord } from "./botSecrets.js";
 import type { BotRecord, OAuthStore } from "./oauthCore.js";
 
@@ -264,4 +264,20 @@ test("listApiModels re-checks a stored base URL that now resolves private", asyn
       ),
     (e: Error) => /privée|locale|private|local/i.test(e.message),
   );
+});
+
+test("updateApiBotModel changes only the model of the owner's API bot and keeps the sealed key", async () => {
+  const { store, bots } = memStore();
+  const secrets = memSecrets();
+  await createApiBot(store, "uid1", { name: "Spark", provider: "muse", apiKey: KEY, model: "muse-spark-1.3" }, 1_000, { cryptoKey: CRYPTO, send: okSend(), secrets, beforeNewBot: async () => {} });
+  const sealedBefore = secrets.sealed.get("spark")!.sealed;
+  const result = await updateApiBotModel(store, "uid1", "spark", "muse-ember-1.0");
+  assert.deepEqual(result, { botId: "spark", model: "muse-ember-1.0" });
+  assert.equal(bots.get("spark")!.model, "muse-ember-1.0");
+  assert.equal(secrets.sealed.get("spark")!.sealed, sealedBefore);
+  await assert.rejects(() => updateApiBotModel(store, "uid2", "spark", "x-model"), /introuvable/);
+  await assert.rejects(() => updateApiBotModel(store, "uid1", "absent", "x-model"), /introuvable/);
+  await assert.rejects(() => updateApiBotModel(store, "uid1", "spark", "../etc/passwd"));
+  await assert.rejects(() => updateApiBotModel(store, "uid1", "spark", ""));
+  assert.equal(bots.get("spark")!.model, "muse-ember-1.0");
 });

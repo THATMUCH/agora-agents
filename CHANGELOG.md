@@ -7,13 +7,19 @@ Notable changes to Agora Agents. The format follows [Keep a Changelog](https://k
 ### Added
 
 - Bot commands: you can add tool folders to their PATH from the panel (for example the folder holding `node` and `npm`). Folders are chosen in a system dialog, must be real directories only you can modify, are shown in full, and are forgotten on quit. A bot cannot change them ([#105](https://github.com/THATMUCH/agora-agents/issues/105)).
+- You can change the model of an API-connected bot from its profile ("Change model"), without pasting its key again. The stored key is not touched.
 - API bots beyond Muse: OpenAI-compatible (configurable base URL — OpenAI, OpenRouter, Ollama / LM Studio), Anthropic Messages API, and Gemini, behind the same provider interface. Connect UI lets you pick provider and model (EN/FR copy). Custom base URLs are SSRF-checked (https; no private addresses in cloud mode; private / loopback allowed in local mode) ([#91](https://github.com/THATMUCH/agora-agents/issues/91)).
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
 - Grok (xAI) as an API bot provider, with its address fixed to `api.x.ai` so a Grok key cannot be sent to another service by a typo ([#108](https://github.com/THATMUCH/agora-agents/issues/108)).
 
+### Fixed
+
+- Gemini bots no longer answer 404 by default: Google shut down `gemini-2.0-flash` on 2026-06-01, so the default model is now `gemini-3.5-flash`. Gemini bots created earlier keep the old model and need a new one chosen.
+
 ### Changed
 
+- After you validate a decision card, the room now says plainly that it was saved to memory and that no bot was started, and a test pins that validating never gives a bot the floor ([#106](https://github.com/THATMUCH/agora-agents/issues/106)).
 - Provider HTTP timeout set to ~75 s (under the 90 s bot turn timeout); `createApiBot` / `updateApiBotKey` / `listApiModels` share a rate limit and callable `maxInstances` / `timeoutSeconds` ([#94](https://github.com/THATMUCH/agora-agents/issues/94)).
 
 ### Security

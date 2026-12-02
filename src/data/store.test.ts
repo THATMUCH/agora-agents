@@ -55,6 +55,14 @@ describe("cartes à valider (Valider / Modifier / Refuser)", () => {
     expect(store.getSnapshot().memory).toEqual([expect.objectContaining({ text: "Décision : Publier jeudi", source: "Admin (validé)" })]);
   });
 
+  it("valider une carte ne donne la main à aucun bot (seul un humain agit)", () => {
+    const store = withCards("Publier jeudi");
+    const before = store.getSnapshot().turn;
+    resolveProposal(store, cards(store)[0].id, "validated");
+    const after = store.getSnapshot().turn;
+    expect([after.state, after.speakerId, after.epoch]).toEqual([before.state, before.speakerId, before.epoch]);
+  });
+
   it("une carte de branchement se valide sans rien ajouter à la mémoire", () => {
     const store = fresh();
     store.postMessage({ authorId: "orchestrator", kind: "proposal", text: "Mettre « Claude » en ligne", status: "pending", setup: true });
