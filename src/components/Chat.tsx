@@ -170,7 +170,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve }: {
     if (m.status === "pending") return <div className="system-note">Décision en attente : « {m.text} »</div>;
     return (
       <div className="system-note">
-        {m.status === "validated" ? (m.setup ? "✓ Branchement validé" : "✓ Décision validée · ajoutée à la mémoire") : m.setup ? "✗ Branchement refusé" : "✗ Décision refusée"} : « {m.text} »
+        {m.status === "validated" ? (m.setup ? "✓ Branchement validé" : "✓ Décision validée · ajoutée à la mémoire. Aucun bot n'a été lancé : mentionne un bot (@nom) pour continuer") : m.setup ? "✗ Branchement refusé" : "✗ Décision refusée"} : « {m.text} »
       </div>
     );
   }
