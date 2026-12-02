@@ -43,7 +43,7 @@ For [the integrated terminal](https://github.com/THATMUCH/agora-agents/issues/48
 2. **Off by default**, enabled bot by bot, with an allowed folder picked in a system dialog. The real folder (links followed) must be inside it. This limits where a command starts, not what it can reach.
 3. **An isolated panel in the window:** a separate Electron view with its own bridge and session, a page shipped with the app, and no navigation. The application menu opens it, so the room page gets no bridge.
 4. **A new process for each command**, never a shell you are using: not your open SSH session, not a password prompt, not your variables. The shell skips your startup files.
-5. **Environment:** `HOME`, `USER`, `LANG`, `TMPDIR`, `SHELL`, and a fixed `PATH` allow-list (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/opt/homebrew/bin`). No AI key and no room token.
+5. **Environment:** `HOME`, `USER`, `LANG`, `TMPDIR`, `SHELL`, and a fixed `PATH` allow-list (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/opt/homebrew/bin`). No AI key and no room token. You can add extra tool folders (for example the one holding `node` and `npm`) in the panel: each is picked in a system dialog, must be a real directory that only you or root can modify, is shown in full in the panel and on every command, is checked again each time a command starts, and is kept in memory only. A bot cannot change the list.
 6. **A log in the room:** bot, command, folder, time, exit code — including expired and cancelled. Not the output. The log is not tamper-proof.
 7. **Output** is shown as plain text in the panel, then sent to the bot when you click.
 

@@ -81,6 +81,8 @@ export interface TerminalOptions {
   env: Record<string, string | undefined>;
   /** PATH candidate for commands (sanitized before use). */
   path: () => string;
+  /** Extra folders the human added (checked again when a command starts). */
+  extraPath?: () => readonly string[];
   platform?: NodeJS.Platform;
   now?: () => number;
   limits?: Partial<TerminalLimits>;
@@ -286,7 +288,7 @@ export class Terminal {
     // Non-interactive `sh -c` reads none of the user's startup files. `detached`: its own process group, stopped as a whole.
     const child = spawn("/bin/sh", ["-c", entry.command], {
       cwd: entry.cwd,
-      env: commandEnv(this.options.env, this.options.path()),
+      env: commandEnv(this.options.env, this.options.path(), this.options.extraPath?.() ?? []),
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });

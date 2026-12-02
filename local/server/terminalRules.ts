@@ -66,9 +66,30 @@ export function folderWithin(allowed: string, requested: unknown): Checked<strin
   return pathInside(allowed, folder.value) ? folder : refuse("Refusé : ce dossier est en dehors de celui autorisé pour ce bot.");
 }
 
-/** Short closed list: no AI key and no room token follow into the command. PATH is sanitized. */
-export function commandEnv(base: Record<string, string | undefined>, path: string): Record<string, string> {
-  return buildCommandEnv(base, path);
+/**
+ * An extra PATH folder the human chose (docs/TERMINAL.md): a real, existing directory that only its owner (or root)
+ * can change. A folder other accounts can write into would let them plant a program that a bot command then runs.
+ */
+export function extraPathDir(raw: unknown): Checked<string> {
+  const folder = realFolder(raw);
+  if (!folder.ok) return folder;
+  const info = statSync(folder.value);
+  if (info.mode & 0o022) return refuse("Refusé : d'autres comptes peuvent modifier ce dossier.");
+  const me = process.getuid?.();
+  if (me !== undefined && info.uid !== me && info.uid !== 0) return refuse("Refusé : ce dossier appartient à un autre compte.");
+  return { ok: true, value: folder.value };
+}
+
+/** Short closed list: no AI key and no room token follow into the command. PATH is sanitized, then the human's extra folders (checked again now) are appended. */
+export function commandEnv(base: Record<string, string | undefined>, path: string, extra: readonly string[] = []): Record<string, string> {
+  const env = buildCommandEnv(base, path);
+  const dirs = env.PATH.split(":");
+  for (const dir of extra) {
+    const checked = extraPathDir(dir);
+    if (checked.ok && !dirs.includes(checked.value)) dirs.push(checked.value);
+  }
+  env.PATH = dirs.join(":");
+  return env;
 }
 
 /** Strip terminal color / control sequences. Keeps newlines for a useful shared result. */
