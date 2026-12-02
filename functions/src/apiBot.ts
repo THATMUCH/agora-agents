@@ -14,7 +14,7 @@ import type { Msg } from "./engine.js";
 import { adminDb } from "./admin.js";
 import { isRoomArchived } from "./roomsLifecycle.js";
 
-export type ApiBotProviderId = "muse" | "openai" | "anthropic" | "gemini";
+export type ApiBotProviderId = "muse" | "openai" | "anthropic" | "gemini" | "grok";
 
 export interface CreateApiBotInput {
   name: string;
