@@ -142,7 +142,6 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   const [launcher, setLauncher] = useState<{ token: string; url: string } | null>(null);
   const [launcherError, setLauncherError] = useState("");
   const [launcherBusy, setLauncherBusy] = useState(false);
-  const [kind, setKind] = useState<"mcp" | "api">("mcp");
   // API bot form: the key stays in this component until save; the server never returns it.
   const [apiProviders, setApiProviders] = useState<BotProviderInfo[]>([]);
   const [apiProvider, setApiProvider] = useState("muse");
@@ -159,7 +158,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
   const needsBaseUrl = !!selectedProvider?.allowsCustomBaseUrl;
 
   useEffect(() => {
-    if (kind !== "api" || !lock.enabled || mode === "demo") return;
+    if (!lock.enabled || mode === "demo") return;
     let cancelled = false;
     void listBotProviders()
       .then((list) => {
@@ -173,7 +172,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
     return () => {
       cancelled = true;
     };
-  }, [kind, lock.enabled, mode]);
+  }, [lock.enabled, mode]);
 
   useEffect(() => {
     const p = apiProviders.find((x) => x.id === apiProvider);
@@ -182,6 +181,16 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
     setApiModels([]);
     setApiBaseUrl(p.allowsCustomBaseUrl ? p.defaultBaseUrl : "");
   }, [apiProvider, apiProviders]);
+
+  const providerList = apiProviders.length ? apiProviders : ui.apiProviderFallbacks;
+  const shortLabel = (id: string) => (providerList.find((p) => p.id === id)?.label ?? id).split(" (")[0];
+  // The name follows the chosen AI until the person types their own.
+  const [nameTouched, setNameTouched] = useState(false);
+  useEffect(() => {
+    if (!nameTouched) setApiName(shortLabel(apiProvider));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiProvider, apiProviders, nameTouched]);
+  const [addError, setAddError] = useState("");
 
   const mcpBots = bots.filter((b) => b.mode !== "api");
 
@@ -240,6 +249,9 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
 
   const saveApiBot = async () => {
     if (!lock.enabled) return;
+    if (apiName.trim().length < 2) return setAddError(ui.addNameRequired);
+    if (!apiKey.trim()) return setAddError(ui.addKeyRequired);
+    setAddError("");
     setApiBusy(true);
     setApiError("");
     setApiDone("");
@@ -252,6 +264,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         ...(needsBaseUrl && apiBaseUrl.trim() ? { baseUrl: apiBaseUrl.trim() } : {}),
       });
       setApiKey("");
+      setNameTouched(false);
       setApiDone(ui.apiSaved(result.name, result.model));
     } catch (e) {
       setApiError(userErrorMessage(e));
@@ -269,52 +282,81 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
 
         {offer.explanation && <p className="modal__muted">{offer.explanation}</p>}
 
-        <div className="tabs">
-          <button className={kind === "mcp" ? "tab tab--active" : "tab"} onClick={() => setKind("mcp")}>
-            {ui.mcpTab}
-          </button>
-          <button className={kind === "api" ? "tab tab--active" : "tab"} onClick={() => setKind("api")}>
-            {ui.apiTab}
-          </button>
+        <p className="modal__muted">{ui.addIntro}</p>
+        {!lock.enabled && <p className="botrow__hint">{lockReason}</p>}
+        <label className="modal__muted">{ui.addStepWhich}</label>
+        <div className="providers" role="group" aria-label={ui.apiProviderLabel}>
+          {providerList.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              disabled={!lock.enabled}
+              aria-pressed={p.id === apiProvider}
+              className={p.id === apiProvider ? "provider provider--active" : "provider"}
+              onClick={() => setApiProvider(p.id)}
+            >
+              {shortLabel(p.id)}
+            </button>
+          ))}
         </div>
+        <p className="botrow__hint">{ui.apiProviderHelp(apiProvider)}</p>
+        <label className="modal__muted">{ui.addStepName}</label>
+        <div className="copyline">
+          <input
+            placeholder={ui.apiNamePlaceholder}
+            value={apiName}
+            maxLength={40}
+            disabled={!lock.enabled}
+            onChange={(e) => (setNameTouched(true), setApiName(e.target.value), setAddError(""))}
+          />
+        </div>
+        <label className="modal__muted">{ui.addStepKey}</label>
+        <div className="copyline">
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder={ui.apiKeyPlaceholder}
+            value={apiKey}
+            disabled={!lock.enabled}
+            onChange={(e) => (setApiKey(e.target.value), setAddError(""))}
+          />
+        </div>
+        <p className="botrow__hint">{ui.addKeyPrivacy}</p>
+        {(addError || apiError) && <p className="gate__error">{addError || apiError}</p>}
+        <button className="provider__add" disabled={!lock.enabled || apiBusy} onClick={() => void saveApiBot()}>
+          {ui.add}
+        </button>
+        {apiDone && <p className="botrow__test botrow__test--ok">{apiDone}</p>}
 
-        {kind === "api" && (
-          <>
-            <p className="modal__muted">{ui.apiIntro}</p>
-            {!lock.enabled && <p className="botrow__hint">{lockReason}</p>}
-            <ol className="steps">
-              <li>{ui.apiStep1}</li>
-              <li>{ui.apiStep2}</li>
-              <li>{ui.apiStep3}</li>
-            </ol>
-            <label className="modal__muted">{ui.apiProviderLabel}</label>
+        <h3>{ui.connectedHeading}</h3>
+        <p className="modal__muted">{ui.connectedHelp}</p>
+        {bots.length === 0 ? (
+          <p className="modal__muted">{ui.waitingFirst}</p>
+        ) : (
+          <ul className="botlist">
+            {bots.map((b) => (
+              <BotRow key={b.id} bot={b} presence={presence} now={now} messages={messages} roomName={roomName} onTest={onTest} locked={!lock.enabled} lockReason={lockReason} ui={ui} />
+            ))}
+          </ul>
+        )}
+
+        <details className="advanced">
+          <summary>{ui.advanced}</summary>
+          <div className="advanced__body">
+            <p className="modal__muted">{ui.advancedIntro}</p>
+            <label className="modal__muted">{ui.apiModelPlaceholder}</label>
             <div className="copyline">
-              <select
-                value={apiProvider}
-                disabled={!lock.enabled}
-                onChange={(e) => setApiProvider(e.target.value)}
-                aria-label={ui.apiProviderLabel}
-              >
-                {(apiProviders.length ? apiProviders : ui.apiProviderFallbacks).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <p className="botrow__hint">{ui.apiProviderHelp(apiProvider)}</p>
-            <div className="copyline">
-              <input placeholder={ui.apiNamePlaceholder} value={apiName} maxLength={40} disabled={!lock.enabled} onChange={(e) => setApiName(e.target.value)} />
-            </div>
-            <div className="copyline">
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder={ui.apiKeyPlaceholder}
-                value={apiKey}
-                disabled={!lock.enabled}
-                onChange={(e) => setApiKey(e.target.value)}
-              />
+              {apiModels.length > 0 ? (
+                <select value={apiModel} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)}>
+                  {apiModels.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input placeholder={ui.apiModelPlaceholder} value={apiModel} maxLength={80} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)} />
+              )}
               <button disabled={!lock.enabled || apiBusy || !apiKey.trim()} onClick={() => void refreshModels()}>
                 {ui.apiListModels}
               </button>
@@ -333,28 +375,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
                 <p className="botrow__hint">{ui.apiBaseUrlHelp}</p>
               </>
             )}
-            <div className="copyline">
-              {apiModels.length > 0 ? (
-                <select value={apiModel} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)}>
-                  {apiModels.map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input placeholder={ui.apiModelPlaceholder} value={apiModel} maxLength={80} disabled={!lock.enabled} onChange={(e) => setApiModel(e.target.value)} />
-              )}
-              <button disabled={!lock.enabled || apiBusy || apiName.trim().length < 2 || !apiKey.trim() || !apiModel.trim()} onClick={() => void saveApiBot()}>
-                {ui.apiSave}
-              </button>
-            </div>
-            {apiError && <p className="gate__error">{apiError}</p>}
-            {apiDone && <p className="botrow__test botrow__test--ok">{apiDone}</p>}
-          </>
-        )}
-
-        {kind === "mcp" && guides && guide && (
+        {guides && guide && (
           <>
             <div className="tabs">
               {guides.map((g) => (
@@ -374,7 +395,7 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </>
         )}
 
-        {kind === "mcp" && (
+        {(
           <>
         <h3 aria-describedby="connect-online-tech">{ui.onlineHeading}</h3>
         <p className="modal__muted">
@@ -388,20 +409,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           </>
         )}
 
-        <h3>{ui.connectedHeading}</h3>
-        <p className="modal__muted">{ui.connectedHelp}</p>
-        {bots.length === 0 ? (
-          <p className="modal__muted">{ui.waitingFirst}</p>
-        ) : (
-          <ul className="botlist">
-            {bots.map((b) => (
-              <BotRow key={b.id} bot={b} presence={presence} now={now} messages={messages} roomName={roomName} onTest={onTest} locked={!lock.enabled} lockReason={lockReason} ui={ui} />
-            ))}
-          </ul>
-        )}
-
-        {kind === "mcp" && mode !== "demo" && <h3 aria-describedby="connect-launcher-tech">{ui.launcherHeading}</h3>}
-        {kind === "mcp" && mode !== "demo" && (<>
+        {mode !== "demo" && <h3 aria-describedby="connect-launcher-tech">{ui.launcherHeading}</h3>}
+        {mode !== "demo" && (<>
         <p className="modal__muted">
           {ui.launcherHelp} <span id="connect-launcher-tech">{ui.launcherTechNote}</span>
         </p>
@@ -444,8 +453,8 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
         </ol>
         </>)}
 
-        {kind === "mcp" && mode !== "demo" && <h3 aria-describedby="connect-remote-tech">{ui.remoteHeading}</h3>}
-        {kind === "mcp" && mode !== "demo" && (<>
+        {mode !== "demo" && <h3 aria-describedby="connect-remote-tech">{ui.remoteHeading}</h3>}
+        {mode !== "demo" && (<>
         <p className="modal__muted">
           {ui.remoteHelp} <span id="connect-remote-tech">{ui.remoteTechNote}</span>
         </p>
@@ -458,6 +467,9 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
           {error && <p className="gate__error">{error}</p>}
           {tokenUrl && copyLine(tokenUrl, "token")}
         </>)}
+
+          </div>
+        </details>
 
         <button className="modal__close" onClick={onClose}>
           {ui.close}
