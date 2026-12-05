@@ -16,6 +16,7 @@ Draft notes for 0.2.0. The date is set when the version is released.
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
 - Grok (xAI) as an API bot provider, with its address fixed to `api.x.ai` so a Grok key cannot be sent to another service by a typo ([#108](https://github.com/THATMUCH/agora-agents/issues/108)).
+- Desktop app hardening: the packaged app can no longer be started as a plain Node.js interpreter (`ELECTRON_RUN_AS_NODE`), cannot be given `NODE_OPTIONS` or `--inspect`, and only loads its code from `app.asar`. This is step 4 of the [terminal plan](docs/TERMINAL.md); details in [docs/RELEASING.md](docs/RELEASING.md#hardening-of-the-released-app).
 
 ### Fixed
 
