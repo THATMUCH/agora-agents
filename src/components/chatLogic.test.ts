@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ORCHESTRATOR, botAgent } from "../data/agents";
 import type { MemoryFact, Message } from "../types";
-import { badgeFor, orchestratorTour, latestFact, parseBlocks, pendingProposals, railStatus } from "./chatLogic";
+import { activeProposal, badgeFor, isQuestion, orchestratorTour, latestFact, parseBlocks, pendingProposals, proposalTarget, railStatus } from "./chatLogic";
 
 const NOW = new Date("2026-11-22T14:00:00").getTime();
 const bot = botAgent("muse", { name: "muse Code", subtitle: "Meta · Muse" });
@@ -107,5 +107,33 @@ describe("pastille « Tour N sur 5 » de la carte de Maestro", () => {
     expect(orchestratorTour(messages, 3)).toEqual({ messageId: "c1", label: "Tour 3 sur 5" });
     expect(orchestratorTour(messages, 0)).toBeNull();
     expect(orchestratorTour([msg({ id: "h", authorId: "human" })], 2)).toBeNull();
+  });
+});
+
+describe("cartes dans le fil : une à la fois", () => {
+  const card = (id: string, text: string, extra: Partial<Message> = {}) => msg({ id, kind: "proposal", status: "pending", authorId: "orchestrator", text, ...extra });
+
+  it("seule la plus ancienne carte en attente est active ; les autres attendent", () => {
+    const messages = [card("a", "Publier jeudi", { status: "validated" }), card("b", "Lancer : page (Atlas)"), card("c", "Autre décision")];
+    expect(activeProposal(messages)?.id).toBe("b");
+    expect(activeProposal([messages[0]])).toBeNull();
+    expect(activeProposal([])).toBeNull();
+  });
+
+  it("une carte qui finit par « ? » est une question ; un branchement ne l'est jamais", () => {
+    expect(isQuestion(card("q", "Quelle langue pour la page ?  "))).toBe(true);
+    expect(isQuestion(card("d", "Publier jeudi"))).toBe(false);
+    expect(isQuestion(card("s", "Mettre « Claude » en ligne ?", { setup: true }))).toBe(false);
+    expect(isQuestion(msg({ id: "t", text: "Tu viens ?" }))).toBe(false);
+  });
+
+  it("le bot proposé est celui nommé dans la décision, jamais Maestro, jamais un nom collé dans un mot", () => {
+    const atlas = botAgent("atlas", { name: "Atlas", subtitle: "Meta · Muse" });
+    const ceo = botAgent("ceo", { name: "CEO", subtitle: "xAI · Grok" });
+    const agents = [ORCHESTRATOR, atlas, ceo];
+    expect(proposalTarget(card("a", "Lancer : page d'accueil (Atlas)"), agents)?.id).toBe("atlas");
+    expect(proposalTarget(card("b", "Valider la fusion dans main"), agents)).toBeNull();
+    expect(proposalTarget(card("c", "Atlasien et ceremonie"), agents)).toBeNull();
+    expect(proposalTarget(card("d", `${ORCHESTRATOR.name} décide`), agents)).toBeNull();
   });
 });

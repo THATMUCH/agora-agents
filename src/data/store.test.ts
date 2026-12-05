@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ORCHESTRATOR, botAgent } from "./agents";
-import { interruptRoom, resolveProposal, sendHumanMessage } from "./actions";
+import { answerProposal, interruptRoom, resolveProposal, sendHumanMessage } from "./actions";
 import { MemoryRoomStore } from "./store";
 
 // Salon de test : deux bots du registre + Maestro (les bots viennent de Firestore en production).
@@ -61,6 +61,18 @@ describe("cartes à valider (Valider / Modifier / Refuser)", () => {
     resolveProposal(store, cards(store)[0].id, "validated");
     const after = store.getSnapshot().turn;
     expect([after.state, after.speakerId, after.epoch]).toEqual([before.state, before.speakerId, before.epoch]);
+  });
+
+  it("répondre à une carte-question : la réponse part comme message d'Admin, la carte est close, rien en mémoire", () => {
+    const store = withCards("Quelle langue pour la page ?");
+    const id = cards(store)[0].id;
+    answerProposal(store, id, "   ");
+    expect(cards(store)[0].status).toBe("pending");
+    answerProposal(store, id, "  Les deux  ");
+    answerProposal(store, id, "Encore"); // déjà close
+    expect(cards(store)[0].status).toBe("validated");
+    expect(store.getSnapshot().memory).toEqual([]);
+    expect(store.getSnapshot().messages.filter((m) => m.authorId === "human").map((m) => m.text)).toEqual(["Les deux"]);
   });
 
   it("une carte de branchement se valide sans rien ajouter à la mémoire", () => {
