@@ -26,6 +26,8 @@ type DemoCopy = {
     novaInstruction: string;
     nova: string;
     proposal: string;
+    /** Messages plus anciens, révélés par « Charger les messages plus anciens ». */
+    archive: [string, string, string, string];
   };
   chips: { atlasBranch: string; atlasCheck: string; novaBranch: string; novaFile: string };
   memory: {
@@ -68,6 +70,12 @@ const COPY: Record<UiLanguage, DemoCopy> = {
       novaInstruction: "Build the sign-in screen on top of Atlas's endpoint.",
       nova: "The screen is ready, with the error states. Scout, please check it on a small phone.",
       proposal: "Approve merging feature/sign-in-api into main",
+      archive: [
+        "Welcome to the room. The goal: ship the first public version.",
+        "Atlas, Nova and Scout are here. Atlas owns the backend, Nova the screens, Scout the tests.",
+        "Rule of the room: one branch per task, and nothing is merged without a check.",
+        "Yesterday's recap: the project skeleton is in place, next up is sign-in.",
+      ],
     },
     chips: {
       atlasBranch: "feature/sign-in-api",
@@ -129,6 +137,12 @@ const COPY: Record<UiLanguage, DemoCopy> = {
       novaInstruction: "Construire l'écran de connexion au-dessus du point de terminaison d'Atlas.",
       nova: "L'écran est prêt, avec les états d'erreur. Scout, vérifie-le sur un petit téléphone.",
       proposal: "Valider la fusion de feature/sign-in-api dans main",
+      archive: [
+        "Bienvenue dans le salon. L'objectif : livrer la première version publique.",
+        "Atlas, Nova et Scout sont là. Atlas s'occupe du backend, Nova des écrans, Scout des tests.",
+        "Règle du salon : une branche par tâche, et rien n'est fusionné sans vérification.",
+        "Récap d'hier : le squelette du projet est en place, la connexion arrive ensuite.",
+      ],
     },
     chips: {
       atlasBranch: "feature/sign-in-api",
@@ -312,7 +326,15 @@ export function demoStore(now = Date.now(), language?: string): MemoryRoomStore 
   const lang = languageOf(language);
   const seed = seedState(now, lang);
   // Agents are also in the seed so subtitles match the language; pass the same list to the constructor.
-  return new MemoryRoomStore(seed.agents ?? [ORCHESTRATOR], seed);
+  const min = 60_000;
+  const [a, b, c, d] = COPY[lang].messages.archive;
+  const archive: Message[] = [
+    { id: "old1", authorId: "orchestrator", kind: "text", text: a, ts: now - 26 * 60 * min },
+    { id: "old2", authorId: "human", kind: "text", text: b, ts: now - 25 * 60 * min },
+    { id: "old3", authorId: "orchestrator", kind: "text", text: c, ts: now - 24 * 60 * min },
+    { id: "old4", authorId: "orchestrator", kind: "text", text: d, ts: now - 23 * 60 * min },
+  ];
+  return new MemoryRoomStore(seed.agents ?? [ORCHESTRATOR], seed, archive);
 }
 
 /**

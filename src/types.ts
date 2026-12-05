@@ -145,6 +145,8 @@ export interface RoomState {
   /** Bots invités dans ce salon ; null = salon sans liste (accueille tous les bots du compte) */
   roomBotIds: string[] | null;
   messages: Message[];
+  /** Vrai s'il reste des messages plus anciens que ceux affichés (bouton « Charger les messages plus anciens »). */
+  hasOlderMessages?: boolean;
   memory: MemoryFact[];
   skills: Skill[];
   /** Plan du projet de ce salon */

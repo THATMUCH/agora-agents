@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ORCHESTRATOR, botAgent } from "./agents";
 import { interruptRoom, resolveProposal, sendHumanMessage } from "./actions";
 import { MemoryRoomStore } from "./store";
+import type { Message } from "../types";
 
 // Salon de test : deux bots du registre + Maestro (les bots viennent de Firestore en production).
 const TEST_AGENTS = [
@@ -176,5 +177,23 @@ describe("lot 1 : types de faits et contexte du salon", () => {
     const secret = await store.saveSharedNote("AIzaSyFAKEfakeFAKEfakeFAKEfakeFAKE12345", 1);
     expect(secret.ok).toBe(false);
     expect(store.getSnapshot().shared.noteVersion).toBe(1);
+  });
+});
+
+describe("MemoryRoomStore : messages plus anciens", () => {
+  const old = (id: string, ts: number): Message => ({ id, authorId: "human", kind: "text", text: id, ts });
+
+  it("sans archive, rien à charger", async () => {
+    const store = new MemoryRoomStore();
+    expect(store.getSnapshot().hasOlderMessages).toBe(false);
+    expect(await store.loadOlderMessages()).toBe(false);
+  });
+
+  it("avec une archive, charge les anciens en tête puis le bouton disparaît", async () => {
+    const store = new MemoryRoomStore(undefined, { messages: [old("c", 30)] }, [old("a", 10), old("b", 20)]);
+    expect(store.getSnapshot().hasOlderMessages).toBe(true);
+    expect(await store.loadOlderMessages()).toBe(false);
+    expect(store.getSnapshot().messages.map((m) => m.id)).toEqual(["a", "b", "c"]);
+    expect(store.getSnapshot().hasOlderMessages).toBe(false);
   });
 });

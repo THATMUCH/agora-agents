@@ -16,6 +16,7 @@ Draft notes for 0.2.0. The date is set when the version is released.
 - Owners can archive a room (hidden, restorable) or delete it after confirmation. Delete cleans messages, memory, skills, tasks, approvals, questions, presence and routines. Owner-only callables in local and cloud mode ([#70](https://github.com/THATMUCH/agora-agents/issues/70)).
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
 - Grok (xAI) as an API bot provider, with its address fixed to `api.x.ai` so a Grok key cannot be sent to another service by a typo ([#108](https://github.com/THATMUCH/agora-agents/issues/108)).
+- "Load older messages" button at the top of a room: long rooms are no longer limited to the latest 200 messages. It works in local mode and in the demo (builds on [#35](https://github.com/THATMUCH/agora-agents/pull/35)). Each click shows 200 more.
 
 ### Fixed
 

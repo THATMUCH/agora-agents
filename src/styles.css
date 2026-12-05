@@ -480,3 +480,7 @@ textarea:focus-visible,
 .advanced { margin-top: 8px; border-top: 1px solid #e3e3ea; padding-top: 10px; }
 .advanced > summary { cursor: pointer; color: #55555f; font-size: 13px; }
 .advanced__body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+/* Bouton en haut du fil : affiche une page de messages plus anciens. */
+.chat__load-older { align-self: center; flex: none; padding: 6px 14px; border: 1px solid var(--line, #d8d8d8); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.chat__load-older:disabled { opacity: 0.6; cursor: default; }

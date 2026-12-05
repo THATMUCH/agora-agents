@@ -6,6 +6,7 @@ import { roomBots } from "./membership";
 import { cleanTask, type TaskInput } from "./plan";
 import { cleanContext, emptyContext, type ContextInput } from "./roomContext";
 import { emptyBoard, writeNote } from "./sharedBoard";
+import { prependOlderMessages } from "./messageWindow";
 import { cleanSkill, type SkillInput } from "./skills";
 
 /**
@@ -43,6 +44,8 @@ export interface RoomStore {
   setTurn(patch: Partial<RoomState["turn"]>): void;
   /** Valider ou refuser la demande d'un bot : réservé à Admin. Échoue si elle n'est plus en attente. */
   resolveApproval(id: string, allow: boolean): Promise<void>;
+  /** Affiche une page de messages plus anciens. Retourne false s'il n'y en a plus. */
+  loadOlderMessages(): Promise<boolean>;
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -70,8 +73,20 @@ export class MemoryRoomStore implements RoomStore {
   private listeners = new Set<() => void>();
 
   /** `seed` : état de départ (mode démo, voir demo.ts). */
-  constructor(agents: Agent[] = [ORCHESTRATOR], seed: Partial<RoomState> = {}) {
-    this.state = { ...this._init(agents), ...seed };
+  /** `archive` : messages plus anciens que ceux affichés, révélés par « Charger les messages plus anciens » (démo). */
+  private archive: Message[];
+
+  constructor(agents: Agent[] = [ORCHESTRATOR], seed: Partial<RoomState> = {}, archive: Message[] = []) {
+    this.archive = archive;
+    this.state = { ...this._init(agents), ...seed, hasOlderMessages: archive.length > 0 };
+  }
+
+  async loadOlderMessages(): Promise<boolean> {
+    if (this.archive.length === 0) return false;
+    const older = this.archive;
+    this.archive = [];
+    this.commit({ ...this.state, messages: prependOlderMessages(this.state.messages, older), hasOlderMessages: false });
+    return false;
   }
 
   subscribe = (l: () => void) => {

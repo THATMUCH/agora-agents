@@ -4,7 +4,7 @@ import type { MemoryFact, MemoryFactKind, Message, RoomState, Skill, Task } from
 import { ORCHESTRATOR, botAgent } from "./agents";
 import { APPROVAL_WINDOW, approvalFromData, type RoomApproval } from "./approvals";
 import { resolveApproval } from "./approvalsApi";
-import { newestFirstToChronological, MESSAGE_WINDOW } from "./messageWindow";
+import { hasMoreMessages, MESSAGE_WINDOW, newestFirstToChronological, nextMessageLimit } from "./messageWindow";
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
@@ -44,6 +44,48 @@ export class FirestoreRoomStore implements RoomStore {
   private allBots: RoomState["accountBots"] = [];
   private botIds: RoomBotIds = null;
 
+  private onError: (e: Error) => void;
+  private messageLimit = MESSAGE_WINDOW;
+  private stopMessages: (() => void) | null = null;
+
+  /**
+   * Les `messageLimit` messages les PLUS RÉCENTS (tri décroissant), remis dans l'ordre chronologique. Trier par ordre
+   * croissant montrait les plus anciens : dans un salon actif, les nouveaux messages devenaient invisibles.
+   * « Charger les messages plus anciens » agrandit simplement la fenêtre : même requête, limite plus grande
+   * (ça marche pareil avec Firestore et avec le salon local, et aucun message n'est sauté).
+   */
+  private watchMessages(onFirst?: () => void, onFail?: () => void) {
+    this.stopMessages?.();
+    const limitNow = this.messageLimit;
+    this.stopMessages = onSnapshot(
+      query(this.messagesCol, orderBy("ts", "desc"), limit(limitNow)),
+      (s) => {
+        // Une réponse arrivée après un nouveau changement de fenêtre est ignorée.
+        if (limitNow !== this.messageLimit) return;
+        this.commit({
+          messages: newestFirstToChronological(s.docs.map((d) => ({ ...(d.data() as Message), id: d.id }))),
+          hasOlderMessages: hasMoreMessages(s.docs.length, limitNow),
+        });
+        onFirst?.();
+      },
+      (e) => {
+        this.onError(e);
+        onFail?.();
+      },
+    );
+  }
+
+  loadOlderMessages(): Promise<boolean> {
+    if (!this.state.hasOlderMessages) return Promise.resolve(false);
+    this.messageLimit = nextMessageLimit(this.messageLimit);
+    return new Promise((resolve) => {
+      this.watchMessages(
+        () => resolve(!!this.state.hasOlderMessages),
+        () => resolve(false),
+      );
+    });
+  }
+
   constructor(uid: string, roomId: string, onError: (e: Error) => void = console.error) {
     this.roomId = roomId;
     this.roomRef = doc(db, "rooms", roomId);
@@ -52,13 +94,8 @@ export class FirestoreRoomStore implements RoomStore {
     this.skillsCol = collection(this.roomRef, "skills");
     this.tasksCol = collection(this.roomRef, "tasks");
     const { roomRef, messagesCol, memoryCol } = this;
-    onSnapshot(
-      // Les 200 messages les PLUS RÉCENTS (tri décroissant), remis dans l'ordre chronologique. Trier par ordre croissant
-      // avec limit(200) montrait les 200 plus anciens : dans un salon actif, les nouveaux messages devenaient invisibles.
-      query(messagesCol, orderBy("ts", "desc"), limit(MESSAGE_WINDOW)),
-      (s) => this.commit({ messages: newestFirstToChronological(s.docs.map((d) => ({ ...(d.data() as Message), id: d.id }))) }),
-      onError,
-    );
+    this.onError = onError;
+    this.watchMessages();
     onSnapshot(
       query(memoryCol, orderBy("ts", "desc"), limit(100)),
       (s) => this.commit({ memory: s.docs.map((d) => ({ ...(d.data() as MemoryFact), id: d.id })) }),

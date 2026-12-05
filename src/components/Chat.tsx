@@ -1,8 +1,7 @@
 import { AGENT_NAME } from "../config";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HUMAN, findAgent } from "../data/agents";
 import { buildThread } from "../data/approvals";
-import { MESSAGE_WINDOW } from "../data/messageWindow";
 import { MAX_TURNS_WITHOUT_HUMAN } from "../data/rules";
 import { activityOf, seenAgo } from "../data/presence";
 import type { Agent, Message, RoomState } from "../types";
@@ -247,6 +246,7 @@ export function Chat({
   archived = false,
   onSend,
   onInterrupt,
+  onLoadOlder,
   onResolveProposal,
   onResolveApproval,
   onOpenMemory,
@@ -258,6 +258,8 @@ export function Chat({
   archived?: boolean;
   onSend: (text: string) => void;
   onInterrupt: () => void;
+  /** Affiche une page de messages plus anciens. */
+  onLoadOlder: () => Promise<boolean>;
   onResolveProposal: Resolve;
   onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
@@ -269,16 +271,51 @@ export function Chat({
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
   const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
-  const { thread, waiting } = buildThread(room.messages, room.approvals, now, room.messages.length >= MESSAGE_WINDOW);
+  const { thread, waiting } = buildThread(room.messages, room.approvals, now, !!room.hasOlderMessages);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  // Quand des messages plus anciens s'ajoutent en haut, on garde l'écran où il était : pas de saut vers le bas.
+  const keepPosition = useRef<{ height: number; top: number } | null>(null);
+
+  const loadOlder = async () => {
+    const box = scrollRef.current;
+    if (!box || loadingOlder) return;
+    setLoadingOlder(true);
+    keepPosition.current = { height: box.scrollHeight, top: box.scrollTop };
+    try {
+      await onLoadOlder();
+    } finally {
+      setLoadingOlder(false);
+      // Rien n'a changé à l'écran (erreur, plus rien à charger) : la consigne ne doit pas bloquer le défilement suivant.
+      requestAnimationFrame(() => (keepPosition.current = null));
+    }
+  };
+
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    const before = keepPosition.current;
+    if (!box || !before) return;
+    box.scrollTop = before.top + (box.scrollHeight - before.height);
+  }, [room.messages[0]?.id]);
 
   useEffect(() => {
+    if (keepPosition.current) {
+      keepPosition.current = null;
+      return;
+    }
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [room.messages.length, waiting.length, turn.state]);
 
   return (
     <div className="conv">
       <main className="chat">
-        <div className="chat__scroll">
+        <div className="chat__scroll" ref={scrollRef}>
+          {room.hasOlderMessages && (
+            <button type="button" className="chat__load-older" onClick={() => void loadOlder()} disabled={loadingOlder}>
+              {loadingOlder ? "Chargement…" : "Charger les messages plus anciens"}
+            </button>
+          )}
           {thread.length === 0 && waiting.length === 0 && (
             <p className="empty">
               Écris un message : {AGENT_NAME} choisit quel bot répond.
