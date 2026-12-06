@@ -66,6 +66,19 @@ There is no setting to opt into nightly. The preference file only stores whether
 
 The checkbox in the AI settings only turns the stable check on or off. `npm run desktop` and `npm run local` are not packaged, so they do not contact GitHub.
 
+## Hardening of the released app
+
+`node local/package.mjs` turns off, with [Electron fuses](https://www.electronjs.org/docs/latest/tutorial/fuses), the ways of making the packaged program do something else:
+
+- `RunAsNode` is off: nobody can start the app's own binary as a plain Node.js interpreter with `ELECTRON_RUN_AS_NODE`. This matters because a command you approve in the terminal panel runs with your rights, and it could otherwise use the app as a free interpreter.
+- `EnableNodeOptionsEnvironmentVariable` and `EnableNodeCliInspectArguments` are off: `NODE_OPTIONS` and `--inspect` cannot inject code.
+- `OnlyLoadAppFromAsar` is on: the app only loads its code from `app.asar`.
+- `EnableEmbeddedAsarIntegrityValidation` is on for a macOS app built on macOS, where packaging writes the digest. It stays off elsewhere, because switching it on without a digest stops the app from starting.
+
+`GrantFileProtocolExtraPrivileges` is left on: the app opens its own settings and panel pages from files, and with it off Electron cannot load them from `app.asar`.
+
+The fuses are burned in before any macOS signature, because they change the program file. They do not apply to `npm run desktop`, which runs the plain Electron binary. See what a build has with `npx @electron/fuses read --app "<path to the app>"`.
+
 ## macOS signing
 
 The archives are unsigned (`node local/package.mjs --unsigned`). macOS may warn before the app opens, and the app cannot install an update on macOS. An ad-hoc signature (`codesign -`, which `npm run desktop:package` uses on your own Mac) is not enough. Installing from the app needs:
