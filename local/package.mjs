@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyFuses } from "./fuses.mjs";
 import { resolvePackageTarget } from "./package-options.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,9 @@ const [folder] = await packager({
   // Seul ce que l'application utilise : pas les doublons destinés au terminal et aux tests.
   ignore: [/^\/(cli|server)\.cjs$/],
 });
+
+// Before any signature: changing the fuses changes the program file.
+await applyFuses(folder, { platform, hostPlatform: process.platform });
 
 if (sign) {
   const app = join(folder, "Agora Agents.app");

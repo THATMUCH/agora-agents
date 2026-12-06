@@ -59,9 +59,33 @@ export function railStatus(agent: Agent, presence: RoomState["presence"], now: n
   return doing ? { tone: "working", label: doing } : { tone: "online", label: "En ligne" };
 }
 
-/** Cartes de Maestro encore en attente : elles vivent dans la colonne « Décision en attente », pas dans le fil. */
+/** Cartes de Maestro encore en attente, de la plus ancienne à la plus récente. */
 export const pendingProposals = (messages: Message[]): Message[] =>
   messages.filter((m) => m.kind === "proposal" && m.status === "pending");
+
+/** Une seule carte se tranche à la fois, dans le fil : la plus ancienne. Les autres attendent leur tour. */
+export const activeProposal = (messages: Message[]): Message | null => pendingProposals(messages)[0] ?? null;
+
+/** Une carte qui se termine par « ? » est une question de Maestro : on y répond, on ne la valide pas. */
+export const isQuestion = (m: Message): boolean => m.kind === "proposal" && !m.setup && /\?\s*$/.test(m.text);
+
+/** Le bot nommé dans une décision (« Lancer : … (Atlas) »), pour proposer de lui demander d'agir. Jamais Maestro ni l'humain. */
+export function proposalTarget(m: Message, agents: Agent[]): Agent | null {
+  const text = m.text.toLowerCase();
+  return (
+    agents.find((a) => {
+      if (a.mode === "driven" || a.id === "orchestrator" || a.id === "human") return false;
+      const name = a.name.trim().toLowerCase();
+      if (name.length < 2) return false;
+      const at = text.indexOf(name);
+      if (at < 0) return false;
+      const before = text[at - 1];
+      const after = text[at + name.length];
+      const isWord = (c: string | undefined) => !!c && /[\p{L}\p{N}_]/u.test(c);
+      return !isWord(before) && !isWord(after);
+    }) ?? null
+  );
+}
 
 /** Fait mis en avant dans la carte « Mémoire du salon » : le plus récemment déposé. */
 export function latestFact(facts: MemoryFact[]): MemoryFact | null {

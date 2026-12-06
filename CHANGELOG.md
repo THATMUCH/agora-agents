@@ -8,6 +8,7 @@ Draft notes for 0.2.0. The date is set when the version is released.
 
 ### Added
 
+- Decision cards now sit in the conversation, one at a time: the oldest waits for your answer and the next ones queue behind it (they were in the right-hand column, several at once). After you validate a decision that names a bot, a button asks that bot to act on it (a message from you). A card that ends with a question mark asks you to reply instead of validate: your reply goes to the room as your message and nothing is written to memory.
 - **Commands proposed by bots, in the desktop app.** A bot you enabled, with an allowed folder, can propose one command at a time. It appears in an isolated panel next to the room, in full, and nothing runs until you click. A command runs in a new process with a short list of environment variables and a fixed `PATH`, for a limited time, and its output goes back to the bot only when you send it. Off by default, not available on Windows. Read the [threat model and limits](docs/TERMINAL.md) first: an approved command has all of your rights ([#61](https://github.com/THATMUCH/agora-agents/pull/61), [#62](https://github.com/THATMUCH/agora-agents/pull/62), [#63](https://github.com/THATMUCH/agora-agents/pull/63)).
 - Bot commands: you can add tool folders to their PATH from the panel (for example the folder holding `node` and `npm`). Folders are chosen in a system dialog, must be real directories only you can modify, are shown in full, and are forgotten on quit. A bot cannot change them ([#105](https://github.com/THATMUCH/agora-agents/issues/105) / [#111](https://github.com/THATMUCH/agora-agents/pull/111)).
 - The demo room answers with a simulated reply, so you can try the room without an account. It still saves nothing and calls no AI ([#82](https://github.com/THATMUCH/agora-agents/pull/82)).
@@ -17,6 +18,7 @@ Draft notes for 0.2.0. The date is set when the version is released.
 - Connect a bot through a model provider API (Muse Spark / Meta Model API first) as an alternative to MCP; keys sealed with `BOT_API_CRYPTO_KEY` ([#81](https://github.com/THATMUCH/agora-agents/issues/81) / [#85](https://github.com/THATMUCH/agora-agents/pull/85)).
 - Grok (xAI) as an API bot provider, with its address fixed to `api.x.ai` so a Grok key cannot be sent to another service by a typo ([#108](https://github.com/THATMUCH/agora-agents/issues/108)).
 - "Load older messages" button at the top of a room: long rooms are no longer limited to the latest 200 messages. It works in local mode and in the demo (builds on [#35](https://github.com/THATMUCH/agora-agents/pull/35)). Each click shows 200 more.
+- Desktop app hardening: the packaged app can no longer be started as a plain Node.js interpreter (`ELECTRON_RUN_AS_NODE`), cannot be given `NODE_OPTIONS` or `--inspect`, and only loads its code from `app.asar`. This is step 4 of the [terminal plan](docs/TERMINAL.md); details in [docs/RELEASING.md](docs/RELEASING.md#hardening-of-the-released-app).
 
 ### Fixed
 

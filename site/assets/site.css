@@ -334,3 +334,10 @@ code { font-family: inherit; }
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* Comparison table: scrolls sideways on a narrow screen instead of overflowing the page. */
+.table-scroll { overflow-x: auto; margin-top: 16px; -webkit-overflow-scrolling: touch; }
+.compare { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.95rem; }
+.compare th, .compare td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.compare th { color: var(--muted); font-weight: 600; }
+.compare a { color: var(--ink); }

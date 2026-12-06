@@ -68,7 +68,7 @@ For [the integrated terminal](https://github.com/THATMUCH/agora-agents/issues/48
 1. Approvals on screen ([done](APPROVALS.md#on-screen)).
 2. This threat model.
 3. Bot commands: isolated panel, approval, single execution, log.
-4. Documentation in [LOCAL.md](LOCAL.md), packaging, and Electron fuses for the released app.
+4. Documentation in [LOCAL.md](LOCAL.md), packaging, and Electron fuses for the released app ([done](RELEASING.md#hardening-of-the-released-app)).
 5. Optional: a terminal you can type in, with `node-pty` and `xterm.js` (both MIT).
 
 Before step 5, check that `node-pty` works with the Electron version in use, what its install script does, packaging on macOS, Windows and Linux, and which links or clipboard access a program's output could trigger.

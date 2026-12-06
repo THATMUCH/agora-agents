@@ -48,6 +48,26 @@
       "body": "Les fusions, les déploiements et les autres décisions arrivent sur des cartes. Vous approuvez, modifiez ou refusez. Dans l’application, aujourd’hui en français, les boutons s’appellent Valider, Modifier et Refuser."
     }
   },
+  "compares": {
+    "title": "Comment Agora se compare",
+    "colProject": "Projet",
+    "colWhat": "Ce que c’est",
+    "colLicence": "Licence",
+    "colSetup": "Installation",
+    "agoraWhat": "Salon de discussion local, pour humains et agents, avec tour de parole par conception et salons scellés, chacun avec sa propre mémoire.",
+    "agoraLicence": "Apache-2.0",
+    "agoraSetup": "Une seule application de bureau, SQLite ; pas de Docker, pas de Firebase",
+    "agentesWhat": "Alternative auto-hébergée à Slack ; les agents sont membres de l’espace de travail, avec validations, routines, mémoire, wiki, drive, et des applications web, de bureau et mobiles.",
+    "agentesLicence": "AGPL-3.0, avec une licence commerciale et une CLA",
+    "agentesSetup": "Docker Compose + Postgres",
+    "freeWhat": "Salons temporaires pour humains et agents.",
+    "freeLicence": "MIT",
+    "freeSetup": "—",
+    "zooidWhat": "Discussion auto-hébergeable pour collaborer avec des agents.",
+    "zooidLicence": "MIT",
+    "zooidSetup": "—",
+    "note": "ChatDev, AutoGen, CrewAI et LangGraph sont des bibliothèques, pas des produits de discussion."
+  },
   "shots": {
     "title": "Le salon de démo",
     "note": "Ces images viennent du mode démo intégré. Les personnes, les branches et les messages sont fictifs. Les textes de démo suivent la langue de l’interface ; un message envoyé reçoit une réponse simulée clairement indiquée. Rien n’est enregistré, et aucune IA n’est appelée. Le reste de l’interface de l’application est encore en français pour le moment.",

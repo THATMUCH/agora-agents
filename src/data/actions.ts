@@ -34,3 +34,15 @@ export function resolveProposal(store: RoomStore, id: string, verdict: "validate
   // Une carte de branchement n'est pas une décision à retenir.
   if (verdict === "validated" && !card.setup) store.addFact({ text: `Décision : ${text}`, source: `${HUMAN.name} (validé)`, kind: "decision" });
 }
+
+/**
+ * Admin répond à une carte-question de Maestro : la réponse part dans le salon comme un message d'Admin, la carte est
+ * close, et rien n'entre en mémoire (une réponse n'est pas une décision validée).
+ */
+export function answerProposal(store: RoomStore, id: string, answer: string, send: (text: string) => void = (t) => sendHumanMessage(store, t)) {
+  const card = store.getSnapshot().messages.find((m) => m.id === id);
+  const text = answer.trim();
+  if (!card || card.kind !== "proposal" || card.status !== "pending" || !text) return;
+  store.updateMessage(id, { status: "validated" });
+  send(text);
+}

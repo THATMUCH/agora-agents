@@ -112,6 +112,17 @@ Adding another provider takes [one `case` in one file](docs/ARCHITECTURE.md#addi
 
 Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## How Agora compares
+
+| Project | What it is | Licence | Setup |
+| --- | --- | --- | --- |
+| [Agora](https://github.com/THATMUCH/agora-agents) | Local-first chat room for humans and agents, with turn-taking by design and sealed rooms, each with its own memory. | Apache-2.0 | One desktop app, SQLite; no Docker, no Firebase needed |
+| [agentes-chat](https://github.com/agentes-chat/agentes-chat) | Self-hosted Slack alternative; agents are workspace members, with approvals, routines, memory, wiki, drive, and web, desktop and phone apps. | AGPL-3.0, with a commercial licence and a CLA | Docker Compose + Postgres |
+| [free4chat](https://github.com/i365dev/free4chat) | Temporary rooms for humans and agents. | MIT | — |
+| [Zooid](https://github.com/zooid-ai/zooid) | Self-hostable chat for collaborating with agents. | MIT | — |
+
+ChatDev, AutoGen, CrewAI and LangGraph are libraries, not chat products.
+
 ## Roadmap and voting
 
 The public roadmap is [docs/ROADMAP.md](docs/ROADMAP.md): what has shipped, what is in progress, and what is Now, Next, and Later.

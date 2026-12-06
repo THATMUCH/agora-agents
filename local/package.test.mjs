@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createArchive } from "./archive-release.mjs";
+import { FuseV1Options } from "@electron/fuses";
+import { fusePlan } from "./fuses.mjs";
 import { archiveCommand, archiveFileName, resolvePackageTarget } from "./package-options.mjs";
 
 const host = { platform: "linux", arch: "x64" };
@@ -103,4 +105,25 @@ test("the release workflow builds three unsigned archives and publishes only for
   const beforeRelease = text.slice(0, text.indexOf("Publish GitHub Release"));
   assert.doesNotMatch(beforeRelease, /contents:\s*write/);
   assert.match(beforeRelease, /node local\/release-plan\.mjs/);
+});
+
+test("released apps cannot be run as Node.js or have code injected", () => {
+  for (const platform of ["darwin", "win32", "linux"]) {
+    const plan = fusePlan({ platform, hostPlatform: "linux" });
+    assert.equal(plan[FuseV1Options.RunAsNode], false, platform);
+    assert.equal(plan[FuseV1Options.EnableNodeOptionsEnvironmentVariable], false, platform);
+    assert.equal(plan[FuseV1Options.EnableNodeCliInspectArguments], false, platform);
+    assert.equal(plan[FuseV1Options.OnlyLoadAppFromAsar], true, platform);
+  }
+});
+
+test("the app's own pages keep loading from app.asar: file protocol rights are not touched", () => {
+  assert.equal(FuseV1Options.GrantFileProtocolExtraPrivileges in fusePlan({ platform: "darwin", hostPlatform: "darwin" }), false);
+});
+
+test("the asar integrity check is on only where packaging writes its digest (a Mac app built on a Mac)", () => {
+  assert.equal(fusePlan({ platform: "darwin", hostPlatform: "darwin" })[FuseV1Options.EnableEmbeddedAsarIntegrityValidation], true);
+  assert.equal(fusePlan({ platform: "darwin", hostPlatform: "linux" })[FuseV1Options.EnableEmbeddedAsarIntegrityValidation], false);
+  assert.equal(fusePlan({ platform: "win32", hostPlatform: "win32" })[FuseV1Options.EnableEmbeddedAsarIntegrityValidation], false);
+  assert.equal(fusePlan({ platform: "linux", hostPlatform: "linux" })[FuseV1Options.EnableEmbeddedAsarIntegrityValidation], false);
 });
