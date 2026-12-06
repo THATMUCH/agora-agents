@@ -300,6 +300,7 @@ button, input { font: inherit; }
 /* ---- Cartes à valider proposées par l’orchestrateur (colonne « Décision en attente ») ---- */
 .proposal--inline { flex: none; align-self: stretch; border: 2px solid var(--ink); }
 .proposal__text { font-size: 15.5px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+.proposal input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 13.5px; }
 .proposal textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 13.5px; resize: vertical; }
 .proposal__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .proposal__actions button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-size: 13px; font-weight: 600; }

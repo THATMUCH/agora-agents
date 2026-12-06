@@ -12,11 +12,12 @@ import { MentionText } from "./MentionText";
 import { Avatar } from "./Sidebar";
 import { currentLanguage } from "../data/runtimeMode";
 import { roomLifecycleUi } from "../data/roomLifecycleUi";
-import { badgeFor, orchestratorTour, latestFact, parseBlocks, pendingProposals, railStatus } from "./chatLogic";
+import { activeProposal, badgeFor, isQuestion, orchestratorTour, latestFact, parseBlocks, proposalTarget, railStatus } from "./chatLogic";
 
 const fmt = (ts: number) => new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 type Resolve = (id: string, verdict: "validated" | "rejected", editedText?: string) => void;
+type Answer = (id: string, answer: string) => void;
 
 /** Heure courante rafraîchie : les badges d'état (présence, repos) expirent sans action de l'utilisateur. */
 function useNow(everyMs: number) {
@@ -57,51 +58,91 @@ function MessageBody({ text, agents }: { text: string; agents: Agent[] }) {
 }
 
 /**
- * Carte à trancher. Colonne de droite : « Décision en attente », Valider (→ mémoire), Modifier puis valider, ou Refuser.
- * Carte de branchement (`m.setup`) : dans la conversation, là où elle est demandée, sans « Modifier » ni mémoire.
+ * Carte à trancher, dans la conversation, une à la fois : Valider (→ mémoire), Modifier puis valider, ou Refuser.
+ * Carte de branchement (`m.setup`) : sans « Modifier » ni mémoire. Carte-question (texte en « ? ») : un champ de
+ * réponse, qui part dans le salon comme un message d'Admin, sans rien écrire en mémoire.
  */
-function ProposalCard({ m, onResolve }: { m: Message; onResolve: Resolve }) {
+function ProposalCard({ m, onResolve, onAnswer }: { m: Message; onResolve: Resolve; onAnswer: Answer }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.text);
+  const [reply, setReply] = useState("");
+  const [missing, setMissing] = useState(false);
+  const question = isQuestion(m);
+  const label = question ? "Question de " + AGENT_NAME : m.setup ? "Branchement à valider" : "Décision en attente";
   return (
-    <section className={m.setup ? "rail-card proposal proposal--inline" : "rail-card proposal"} aria-label={m.setup ? "Branchement à valider" : "Décision en attente"}>
+    <section className="rail-card proposal proposal--inline" aria-label={label}>
       <h3 className="rail-card__title">
         <i className="rail-card__dot" aria-hidden="true" />
-        {m.setup ? "À VALIDER" : "DÉCISION EN ATTENTE"}
+        {question ? `${AGENT_NAME.toUpperCase()} TE POSE UNE QUESTION` : m.setup ? "À VALIDER" : "DÉCISION EN ATTENTE"}
       </h3>
       {editing ? (
         <textarea value={draft} maxLength={220} rows={3} autoFocus onChange={(e) => setDraft(e.target.value)} aria-label="Modifier la décision proposée" />
       ) : (
         <p className="proposal__text">{m.text}</p>
       )}
-      <div className="proposal__actions">
-        <button className="proposal__ok" onClick={() => onResolve(m.id, "validated", editing ? draft : undefined)} disabled={editing && !draft.trim()}>
-          Valider
-        </button>
-        {!m.setup && <button onClick={() => setEditing((e) => !e)}>{editing ? "Annuler" : "Modifier"}</button>}
-        <button onClick={() => onResolve(m.id, "rejected")}>Refuser</button>
-      </div>
+      {question ? (
+        <>
+          <input value={reply} maxLength={500} placeholder="Ta réponse" aria-label="Ta réponse" onChange={(e) => (setReply(e.target.value), setMissing(false))} />
+          {missing && <p className="gate__error">Écris ta réponse pour continuer.</p>}
+          <div className="proposal__actions">
+            <button
+              className="proposal__ok"
+              onClick={() => (reply.trim() ? onAnswer(m.id, reply) : setMissing(true))}
+            >
+              Répondre
+            </button>
+            <button onClick={() => onResolve(m.id, "rejected")}>Passer</button>
+          </div>
+        </>
+      ) : (
+        <div className="proposal__actions">
+          <button className="proposal__ok" onClick={() => onResolve(m.id, "validated", editing ? draft : undefined)} disabled={editing && !draft.trim()}>
+            Valider
+          </button>
+          {!m.setup && <button onClick={() => setEditing((e) => !e)}>{editing ? "Annuler" : "Modifier"}</button>}
+          <button onClick={() => onResolve(m.id, "rejected")}>Refuser</button>
+        </div>
+      )}
     </section>
   );
 }
 
+/** Trace d'une décision validée : ce qui s'est passé, et, si un bot est nommé, un bouton (un clic d'Admin) pour lui demander d'agir. */
+function ValidatedNote({ m, agents, onSend }: { m: Message; agents: Agent[]; onSend: (text: string) => void }) {
+  const [sent, setSent] = useState(false);
+  const bot = !m.setup && !isQuestion(m) ? proposalTarget(m, agents) : null;
+  return (
+    <div className="system-note">
+      {m.setup ? "✓ Branchement validé" : isQuestion(m) ? "✓ Réponse envoyée" : "✓ Décision validée · ajoutée à la mémoire. Aucun bot n'a été lancé : mentionne un bot (@nom) pour continuer"} : « {m.text} »
+      {bot && (
+        <div className="proposal__actions">
+          <button
+            disabled={sent}
+            onClick={() => {
+              setSent(true);
+              onSend(`@${bot.name} peux-tu agir sur cette décision validée : ${m.text}`);
+            }}
+          >
+            {sent ? "Message envoyé" : `Demander à @${bot.name} d'agir là-dessus`}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Colonne de droite de l'écran Conversation : décisions en attente, état réel des bots, dernier fait de mémoire. */
-function Rail({ room, now, busy, onResolve, onOpenMemory, onSelectBot }: {
+function Rail({ room, now, busy, onOpenMemory, onSelectBot }: {
   room: RoomState;
   now: number;
   busy: boolean;
-  onResolve: Resolve;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
 }) {
-  const pending = pendingProposals(room.messages).filter((m) => !m.setup); // les branchements sont dans la conversation
   const fact = latestFact(room.memory);
   return (
     <aside className="rail" aria-label="État du salon">
-      {pending.map((m) => (
-        <ProposalCard key={m.id} m={m} onResolve={onResolve} />
-      ))}
-      <section className="rail-card" aria-label="État des bots du salon">
+            <section className="rail-card" aria-label="État des bots du salon">
         <h3 className="rail-card__title">ÉTAT DES BOTS DU SALON</h3>
         <ul className="rail-bots">
           {room.agents.map((a) => {
@@ -156,8 +197,12 @@ function Rail({ room, now, busy, onResolve, onOpenMemory, onSelectBot }: {
   );
 }
 
-function Item({ m, agents, presence, now, tourLabel, onResolve }: {
+function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active }: {
   onResolve: Resolve;
+  onAnswer: Answer;
+  onSend: (text: string) => void;
+  /** Id de la seule carte à trancher maintenant. */
+  active: string | null;
   m: Message;
   agents: Agent[];
   presence: RoomState["presence"];
@@ -165,14 +210,10 @@ function Item({ m, agents, presence, now, tourLabel, onResolve }: {
   tourLabel?: string;
 }) {
   if (m.kind === "proposal") {
-    // En attente : la carte vit dans la colonne de droite ; le fil garde la trace chronologique, sans dupliquer les boutons.
-    if (m.status === "pending" && m.setup) return <ProposalCard m={m} onResolve={onResolve} />;
-    if (m.status === "pending") return <div className="system-note">Décision en attente : « {m.text} »</div>;
-    return (
-      <div className="system-note">
-        {m.status === "validated" ? (m.setup ? "✓ Branchement validé" : "✓ Décision validée · ajoutée à la mémoire. Aucun bot n'a été lancé : mentionne un bot (@nom) pour continuer") : m.setup ? "✗ Branchement refusé" : "✗ Décision refusée"} : « {m.text} »
-      </div>
-    );
+    // Une seule carte se tranche à la fois, dans le fil : la plus ancienne. Les autres attendent leur tour.
+    if (m.status === "pending") return active === m.id ? <ProposalCard m={m} onResolve={onResolve} onAnswer={onAnswer} /> : <div className="system-note">{isQuestion(m) ? "Question en attente" : "Décision en attente"} (après la précédente) : « {m.text} »</div>;
+    if (m.status === "validated") return <ValidatedNote m={m} agents={agents} onSend={onSend} />;
+    return <div className="system-note">{m.setup ? "✗ Branchement refusé" : isQuestion(m) ? "Question passée" : "✗ Décision refusée"} : « {m.text} »</div>;
   }
   if (m.kind === "system") return <div className="system-note">{m.text}</div>;
 
@@ -248,6 +289,7 @@ export function Chat({
   onSend,
   onInterrupt,
   onResolveProposal,
+  onAnswerProposal,
   onResolveApproval,
   onOpenMemory,
   onSelectBot,
@@ -259,6 +301,7 @@ export function Chat({
   onSend: (text: string) => void;
   onInterrupt: () => void;
   onResolveProposal: Resolve;
+  onAnswerProposal: Answer;
   onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
@@ -269,6 +312,7 @@ export function Chat({
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
   const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
+  const active = activeProposal(room.messages)?.id ?? null;
   const { thread, waiting } = buildThread(room.messages, room.approvals, now, room.messages.length >= MESSAGE_WINDOW);
 
   useEffect(() => {
@@ -289,7 +333,7 @@ export function Chat({
           {thread.map((entry) => {
             if (entry.type === "approval") return <ApprovalTrace key={`approval:${entry.approval.id}`} approval={entry.approval} now={now} />;
             const m = entry.message;
-            return <Item key={m.id} onResolve={onResolveProposal} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />;
+            return <Item key={m.id} onResolve={onResolveProposal} onAnswer={onAnswerProposal} onSend={onSend} active={active} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />;
           })}
           {busy && (
             <div className="typing">
@@ -316,7 +360,7 @@ export function Chat({
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
         />
       </main>
-      <Rail room={room} now={now} busy={busy} onResolve={onResolveProposal} onOpenMemory={onOpenMemory} onSelectBot={onSelectBot} />
+      <Rail room={room} now={now} busy={busy} onOpenMemory={onOpenMemory} onSelectBot={onSelectBot} />
     </div>
   );
 }
