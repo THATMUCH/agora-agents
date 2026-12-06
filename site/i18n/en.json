@@ -48,6 +48,26 @@
       "body": "Merges, deployments, and other decisions arrive as cards. You approve, edit, or reject. In the app, which is in French today, the buttons are Valider, Modifier, and Refuser."
     }
   },
+  "compares": {
+    "title": "How Agora compares",
+    "colProject": "Project",
+    "colWhat": "What it is",
+    "colLicence": "Licence",
+    "colSetup": "Setup",
+    "agoraWhat": "Local-first chat room for humans and agents, with turn-taking by design and sealed rooms, each with its own memory.",
+    "agoraLicence": "Apache-2.0",
+    "agoraSetup": "One desktop app, SQLite; no Docker, no Firebase needed",
+    "agentesWhat": "Self-hosted Slack alternative; agents are workspace members, with approvals, routines, memory, wiki, drive, and web, desktop and phone apps.",
+    "agentesLicence": "AGPL-3.0, with a commercial licence and a CLA",
+    "agentesSetup": "Docker Compose + Postgres",
+    "freeWhat": "Temporary rooms for humans and agents.",
+    "freeLicence": "MIT",
+    "freeSetup": "—",
+    "zooidWhat": "Self-hostable chat for collaborating with agents.",
+    "zooidLicence": "MIT",
+    "zooidSetup": "—",
+    "note": "ChatDev, AutoGen, CrewAI and LangGraph are libraries, not chat products."
+  },
   "shots": {
     "title": "The demo room",
     "note": "These pictures are the built-in demo. The people, branches, and messages are fictional. Demo texts follow the interface language; a sent message gets a labelled simulated reply. Nothing is saved, and no AI is called. The app’s own chrome is still French for now.",
