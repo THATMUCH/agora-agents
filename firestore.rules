@@ -27,9 +27,10 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 60
-        // Description et étiquette du salon : facultatives, bornées (comme dans src/data/roomMeta.ts).
+        // Description, étiquette et projet du salon : facultatifs, bornés (comme dans src/data/roomMeta.ts).
         && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 120))
         && (!('tag' in request.resource.data) || (request.resource.data.tag is string && request.resource.data.tag.size() <= 20))
+        && (!('project' in request.resource.data) || (request.resource.data.project is string && request.resource.data.project.size() <= 120))
         // archivedAt : horodatage ou null (salon actif). La suppression passe par deleteRoom.
         && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt == null || (request.resource.data.archivedAt is number && request.resource.data.archivedAt > 0))
         // La note partagée ne s'écrit que par le serveur (transaction avec version).

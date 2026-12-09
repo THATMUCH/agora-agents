@@ -16,6 +16,8 @@ export interface RoomInfo {
   description: string;
   /** « tests » (à côté du nom dans la liste) ; "" = aucune */
   tag: string;
+  /** Repository name or URL for this room; "" = none (issue #130). */
+  project: string;
   /** When set, the room is hidden from the default list and restorable. */
   archivedAt: number | null;
 }
@@ -77,10 +79,10 @@ export async function renameRoom(roomId: string, rawName: string, otherNames: st
   return name;
 }
 
-/** Change la description et l'étiquette d'un salon (réservé à son propriétaire par `firestore.rules`) ; vide = effacé. */
-export async function updateRoomMeta(roomId: string, input: { description?: string; tag?: string }): Promise<void> {
-  const { description, tag } = cleanRoomMeta(input);
-  await updateDoc(doc(db, "rooms", roomId), { description, tag });
+/** Change description, tag and project (owner-only via `firestore.rules`); empty clears the field. */
+export async function updateRoomMeta(roomId: string, input: { description?: string; tag?: string; project?: string }): Promise<void> {
+  const { description, tag, project } = cleanRoomMeta(input);
+  await updateDoc(doc(db, "rooms", roomId), { description, tag, project });
 }
 
 /** Hide a room from the default list. Owner-only; enforced by the `archiveRoom` callable. */

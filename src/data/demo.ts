@@ -194,7 +194,7 @@ function languageOf(language?: string): UiLanguage {
 /** Demo room list for the sidebar. Description follows the interface language. */
 export function demoRooms(language?: string): RoomInfo[] {
   const copy = COPY[languageOf(language)];
-  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo", archivedAt: null }];
+  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo", project: "acme/mobile-app", archivedAt: null }];
 }
 
 /** Full simulated reply text for the given language (always marked as a demo). */

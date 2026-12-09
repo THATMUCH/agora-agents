@@ -70,6 +70,12 @@ export interface ConnectUiCopy {
   addKeyRequired: string;
   advanced: string;
   advancedIntro: string;
+  /** Section: write the room into the project's AGENTS.md (issue #130). */
+  projectHeading: string;
+  projectHelp: string;
+  projectTechNote: string;
+  copyProjectSection: string;
+  projectCliHint: (origin: string) => string;
   apiProviderLabel: string;
   /** Fallback catalog when listBotProviders has not loaded yet (id + label). */
   apiProviderFallbacks: { id: string; label: string }[];
@@ -196,6 +202,13 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
       addKeyRequired: "Paste your key to continue.",
       advanced: "Advanced settings",
       advancedIntro: "For special cases: choose the model by hand, use another address, or connect an AI that already runs on your computer with MCP.",
+      projectHeading: "One room per project",
+      projectHelp:
+        "Copy a short Agora section into the project's AGENTS.md (or CLAUDE.md). Coding agents that open the repo can find the room address and the join steps. No token is included: a human still authorizes each bot.",
+      projectTechNote: "(technical name: agora-room project)",
+      copyProjectSection: "Copy the AGENTS.md section",
+      projectCliHint: (origin) =>
+        `Or from a clone of Agora Agents: node tools/agora-room/agora-room.mjs project --origin ${origin}. Re-running updates the same block between markers.`,
       apiProviderLabel: "Provider",
       apiProviderFallbacks: [
         { id: "muse", label: "Muse (Meta Model API)" },
@@ -339,6 +352,13 @@ function copyFor(lang: UiLanguage): ConnectUiCopy {
     addKeyRequired: "Colle ta clé pour continuer.",
     advanced: "Réglages avancés",
     advancedIntro: "Pour les cas particuliers : choisir le modèle à la main, utiliser une autre adresse, ou connecter par MCP une IA qui tourne déjà chez toi.",
+    projectHeading: "Un salon par projet",
+    projectHelp:
+      "Copie une courte section Agora dans le AGENTS.md (ou CLAUDE.md) du projet. Les agents de code qui ouvrent le dépôt y trouvent l'adresse du salon et les étapes pour le rejoindre. Aucun jeton n'y figure : un humain autorise encore chaque bot.",
+    projectTechNote: "(nom technique : agora-room project)",
+    copyProjectSection: "Copier la section AGENTS.md",
+    projectCliHint: (origin) =>
+      `Ou depuis un clone d'Agora Agents : node tools/agora-room/agora-room.mjs project --origin ${origin}. Relancer met à jour le même bloc entre marqueurs.`,
     apiProviderLabel: "Fournisseur",
     apiProviderFallbacks: [
       { id: "muse", label: "Muse (Meta Model API)" },

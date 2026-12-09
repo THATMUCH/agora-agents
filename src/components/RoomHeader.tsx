@@ -16,7 +16,7 @@ export function RoomHeader({ room, botCount, tab, onTab, onConnect }: {
   onConnect: () => void;
 }) {
   const refs = useRef(new Map<RoomTab, HTMLButtonElement>());
-  const subtitle = roomSubtitle(room.description, botCount);
+  const subtitle = roomSubtitle(room.description, botCount, undefined, room.project);
   const ui = connectUi();
 
   const move = (key: string) => {
