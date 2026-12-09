@@ -96,11 +96,53 @@ async function loadBotNames(ownerUid: string): Promise<Record<string, string>> {
   return names;
 }
 
+/** How many messages a share view / export loads (newest first). */
+export const SHARE_MESSAGE_LIMIT = 500;
+
+/**
+ * From a newest-first batch (as returned by `orderBy ts desc limit N`), keep
+ * messages at or after `sinceTs` and return them oldest→newest for display.
+ * Local DocDb only supports `==` filters, so the lower bound is applied here.
+ */
+export function finalizeShareMessageWindow(
+  newestFirst: Record<string, unknown>[],
+  sinceTs: number,
+): Record<string, unknown>[] {
+  const kept =
+    sinceTs > 0
+      ? newestFirst.filter((m) => typeof m.ts === "number" && Number.isFinite(m.ts) && m.ts >= sinceTs)
+      : newestFirst;
+  return kept.slice().reverse();
+}
+
+/**
+ * Pure helper for tests: given a full room transcript, apply the same window
+ * the store uses (newest `limit`, then sinceTs, then ascending).
+ */
+export function pickShareMessageWindow(
+  messages: Record<string, unknown>[],
+  sinceTs: number,
+  limit = SHARE_MESSAGE_LIMIT,
+): Record<string, unknown>[] {
+  const newestFirst = [...messages].sort((a, b) => {
+    const ta = typeof a.ts === "number" ? a.ts : 0;
+    const tb = typeof b.ts === "number" ? b.ts : 0;
+    if (tb !== ta) return tb - ta;
+    return String(b.id ?? "").localeCompare(String(a.id ?? ""));
+  }).slice(0, limit);
+  return finalizeShareMessageWindow(newestFirst, sinceTs);
+}
+
 async function loadRoomMessages(roomId: string, sinceTs: number): Promise<Record<string, unknown>[]> {
-  // Bound the window, then filter sinceTs in memory (works on Firestore and local SQLite).
-  const snap = await adminDb().collection(`rooms/${roomId}/messages`).orderBy("ts", "asc").limit(500).get();
+  // Newest window first so long rooms and "from now on" keep recent messages.
+  // (Local DocDb has no `>=` filter; Firestore could use one, but this path is shared.)
+  const snap = await adminDb()
+    .collection(`rooms/${roomId}/messages`)
+    .orderBy("ts", "desc")
+    .limit(SHARE_MESSAGE_LIMIT)
+    .get();
   const rows: Record<string, unknown>[] = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }));
-  return rows.filter((m) => sinceTs <= 0 || (typeof m.ts === "number" && m.ts >= sinceTs));
+  return finalizeShareMessageWindow(rows, sinceTs);
 }
 
 async function loadRoomApprovals(roomId: string, sinceTs: number): Promise<Record<string, unknown>[]> {

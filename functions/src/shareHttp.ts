@@ -4,7 +4,7 @@
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { requireUser } from "./oauthHttp.js";
 import { renderShareHtml } from "./shareExport.js";
-import { allowShareRead } from "./shareRateLimit.js";
+import { allowShareRead, shareClientIp } from "./shareRateLimit.js";
 import {
   disableRoomShareFor,
   enableRoomShareFor,
@@ -30,14 +30,6 @@ type ShareRes = {
   setHeader(name: string, value: string): void;
   end(body?: string): void;
 };
-
-function clientIp(req: ShareReq): string {
-  const forwarded = req.headers?.["x-forwarded-for"];
-  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  if (typeof raw === "string" && raw.trim()) return raw.split(",")[0]!.trim().slice(0, 64);
-  if (typeof req.ip === "string" && req.ip) return req.ip.slice(0, 64);
-  return "unknown";
-}
 
 function tokenFromPath(path: string): string {
   const parts = path.split("?")[0]!.split("/").filter(Boolean);
@@ -143,7 +135,7 @@ export const roomShare = onRequest(
       return;
     }
 
-    if (!allowShareRead(clientIp(request))) {
+    if (!allowShareRead(shareClientIp(request))) {
       emptyShareResponse(response);
       return;
     }

@@ -120,3 +120,49 @@ test("export projects a sample room; live link is revocable and empty for unknow
   await ui("/api/call/archiveRoom", { roomId });
   assert.equal((await fetch(`${server.origin}/share/${again.body.data.token}`)).status, 404);
 });
+
+test("long rooms keep the newest messages; from-now scope ignores older backlog", async () => {
+  const created = await ui("/api/call/createRoom", { name: "Long Share" });
+  assert.equal(created.status, 200);
+  const roomId = created.body.data.id;
+
+  // More than the 500-message share window. Seed as non-human so the
+  // orchestrator does not append a reply per write and crowd out the window.
+  const ops = [];
+  for (let i = 0; i < 520; i++) {
+    ops.push({
+      type: "set",
+      path: `rooms/${roomId}/messages/old${i}`,
+      data: { authorId: "seed-bot", kind: "text", text: `old-${i}`, ts: i + 1 },
+    });
+  }
+  await server.db.write(ops);
+
+  const whole = await ui("/api/call/exportRoomShare", { roomId, format: "html", scope: "whole" });
+  assert.equal(whole.status, 200);
+  const wholeHtml = whole.body.data.content;
+  assert.match(wholeHtml, /<pre>old-519<\/pre>/);
+  assert.match(wholeHtml, /<pre>old-20<\/pre>/);
+  assert.doesNotMatch(wholeHtml, /<pre>old-0<\/pre>/);
+  assert.doesNotMatch(wholeHtml, /<pre>old-19<\/pre>/);
+
+  const enabled = await ui("/api/call/enableRoomShare", { roomId, scope: "fromNow" });
+  assert.equal(enabled.status, 200);
+  const token = enabled.body.data.token;
+  const sinceTs = enabled.body.data.share.sinceTs;
+  assert.ok(sinceTs > 0);
+
+  await server.db.doc(`rooms/${roomId}/messages/fresh1`).set({
+    authorId: "seed-bot",
+    kind: "text",
+    text: "fresh-after-share",
+    ts: sinceTs + 10,
+  });
+
+  const live = await fetch(`${server.origin}/share/${token}`);
+  assert.equal(live.status, 200);
+  const liveHtml = await live.text();
+  assert.match(liveHtml, /fresh-after-share/);
+  assert.ok(!liveHtml.includes("old-519"));
+  assert.ok(!liveHtml.includes("old-0"));
+});

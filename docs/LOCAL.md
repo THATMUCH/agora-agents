@@ -94,9 +94,11 @@ The export uses the same redaction as the hosted share page:
 - Messages and proposal outcomes; approval titles and statuses (never command text, cwd, or terminal output)
 - Optional shared note and memory, if you include them
 - Secrets matching the server filter are replaced with `[redacted]`; control and bidi characters are made visible
-- No member emails, bot keys, Connect UI, or write controls
+- No member uids, bot keys, Connect UI, or write controls
+- Free text is only filtered for secrets — emails or names typed into the room still appear in the file
 
-Hosted live links (`/share/<token>`) are documented in [SETUP.md](SETUP.md#7-read-only-share-link). The local
+Hosted live links (`/share/<token>`) are documented in [SETUP.md](SETUP.md#7-read-only-share-link). They do not
+expire until you stop sharing or rotate the token; the token is in the URL and can appear in logs. The local
 server still implements that route for tests; do not expose it through the remote MCP door.
 
 ## Wake a bot

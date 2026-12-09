@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { containsSecret } from "./guards.js";
 import { projectRoomShare, redactShareText, revealHiddenChars } from "./shareProjection.js";
-import { renderShareHtml, renderShareMarkdown } from "./shareExport.js";
+import { escapeMdInline, markdownFence, renderShareHtml, renderShareMarkdown } from "./shareExport.js";
 import { hashShareToken, isShareToken, newShareToken, SHARE_TOKEN_RE } from "./shareTokens.js";
-import { allowShareRead, resetShareReadLimit } from "./shareRateLimit.js";
+import { allowShareRead, resetShareReadLimit, shareClientIp, shareReadLimitKeyCount } from "./shareRateLimit.js";
+import { pickShareMessageWindow, SHARE_MESSAGE_LIMIT } from "./shareStore.js";
 
 describe("share tokens", () => {
   it("mint unguessable shr_ tokens and hash them", () => {
@@ -27,6 +28,55 @@ describe("share rate limit", () => {
     for (let i = 0; i < 60; i++) assert.equal(allowShareRead("1.2.3.4", now + i), true);
     assert.equal(allowShareRead("1.2.3.4", now + 61), false);
     assert.equal(allowShareRead("9.9.9.9", now + 61), true);
+  });
+
+  it("prefers platform ip and the last X-Forwarded-For hop", () => {
+    assert.equal(shareClientIp({ ip: "10.0.0.8", headers: { "x-forwarded-for": "1.1.1.1, 2.2.2.2" } }), "10.0.0.8");
+    assert.equal(shareClientIp({ headers: { "x-forwarded-for": "1.1.1.1, 9.9.9.9" } }), "9.9.9.9");
+    assert.equal(shareClientIp({ headers: { "x-forwarded-for": ["8.8.8.8", "7.7.7.7"] } }), "7.7.7.7");
+    assert.equal(shareClientIp({}), "unknown");
+  });
+
+  it("caps distinct keys so forged identities cannot grow the map forever", () => {
+    resetShareReadLimit();
+    const now = 2_000_000;
+    for (let i = 0; i < 10_050; i++) allowShareRead(`ip-${i}`, now);
+    assert.ok(shareReadLimitKeyCount() <= 10_000);
+  });
+});
+
+describe("pickShareMessageWindow", () => {
+  it("keeps the newest messages for whole-room scope when more than the limit exist", () => {
+    const messages = Array.from({ length: SHARE_MESSAGE_LIMIT + 20 }, (_, i) => ({
+      id: `m${i}`,
+      authorId: "human",
+      kind: "text",
+      text: `msg-${i}`,
+      ts: i + 1,
+    }));
+    const window = pickShareMessageWindow(messages, 0);
+    assert.equal(window.length, SHARE_MESSAGE_LIMIT);
+    assert.equal(window[0]!.text, `msg-20`);
+    assert.equal(window.at(-1)!.text, `msg-${SHARE_MESSAGE_LIMIT + 19}`);
+    assert.ok(!window.some((m) => m.text === "msg-0"));
+  });
+
+  it("from-now scope keeps recent messages even when hundreds of older ones exist", () => {
+    const sinceTs = 1_000;
+    const old = Array.from({ length: SHARE_MESSAGE_LIMIT + 10 }, (_, i) => ({
+      id: `old${i}`,
+      text: `old-${i}`,
+      ts: i + 1,
+    }));
+    const recent = [
+      { id: "new1", text: "fresh-a", ts: sinceTs },
+      { id: "new2", text: "fresh-b", ts: sinceTs + 5 },
+    ];
+    const window = pickShareMessageWindow([...old, ...recent], sinceTs);
+    assert.deepEqual(
+      window.map((m) => m.text),
+      ["fresh-a", "fresh-b"],
+    );
   });
 });
 
@@ -176,5 +226,37 @@ describe("share export rendering", () => {
     const md = renderShareMarkdown(view);
     assert.match(md, /Read-only export/);
     assert.ok(md.includes("<script>alert(1)</script>"));
+  });
+
+  it("uses a long enough fence and escapes inline markdown specials", () => {
+    assert.equal(markdownFence("plain"), "```");
+    assert.equal(markdownFence("has ``` inside"), "````");
+    assert.equal(markdownFence("has ```` four"), "`````");
+    assert.equal(escapeMdInline("# [Hi]_`<x>`*"), "\\# \\[Hi\\]\\_\\`\\<x\\>\\`\\*");
+
+    const view = projectRoomShare(
+      { name: "#Evil", description: "[click](https://evil.example)" },
+      [
+        {
+          authorId: "human",
+          kind: "text",
+          text: "before\n```\n# injected\n[x](https://evil.example)\n```\nafter",
+          ts: 1,
+        },
+      ],
+      [],
+      [{ text: "memory #1 with [link](https://evil.example)", kind: "fact" }],
+      { sinceTs: 0, includeNote: false, includeMemory: true },
+    );
+    const md = renderShareMarkdown(view);
+    assert.match(md, /^# \\#Evil/m);
+    assert.ok(md.includes("\\[click\\]"));
+    // Fence is longer than the inner ``` run, so the block stays closed.
+    assert.ok(md.includes("````\nbefore\n```\n# injected"));
+    assert.ok(md.includes("after\n````"));
+    assert.equal((md.match(/^````$/gm) || []).length, 2);
+    assert.ok(md.indexOf("````") < md.indexOf("# injected"));
+    assert.ok(md.lastIndexOf("````") > md.indexOf("after"));
+    assert.ok(md.includes("memory \\#1 with \\[link\\]"));
   });
 });

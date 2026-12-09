@@ -12,7 +12,36 @@ const escapeHtml = (value: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-const escapeMd = (value: string): string => value.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\*/g, "\\*");
+/**
+ * Escape inline Markdown so titles, authors and memory lines cannot introduce
+ * headings, links, emphasis, or raw HTML.
+ */
+export function escapeMdInline(value: string): string {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/`/g, "\\`")
+    .replace(/\*/g, "\\*")
+    .replace(/_/g, "\\_")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/</g, "\\<")
+    .replace(/>/g, "\\>")
+    .replace(/#/g, "\\#")
+    .replace(/!/g, "\\!")
+    .replace(/\|/g, "\\|");
+}
+
+/** Fence longer than any backtick run in `text`, so the block cannot close early. */
+export function markdownFence(text: string): string {
+  const runs = text.match(/`+/g);
+  const longest = runs ? Math.max(...runs.map((run) => run.length)) : 0;
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
+const fenced = (text: string): string[] => {
+  const fence = markdownFence(text);
+  return [fence, text, fence];
+};
 
 const formatTs = (ts: number): string => {
   if (!ts) return "";
@@ -85,25 +114,25 @@ ${memory}
 
 /** Markdown export of the same projection. */
 export function renderShareMarkdown(view: ShareRoomView): string {
-  const lines: string[] = [`# ${escapeMd(view.roomName)}`, "", "> Read-only export. Posting, approvals, and Connect are not included.", ""];
+  const lines: string[] = [`# ${escapeMdInline(view.roomName)}`, "", "> Read-only export. Posting, approvals, and Connect are not included.", ""];
   if (view.description) {
-    lines.push(escapeMd(view.description), "");
+    lines.push(escapeMdInline(view.description), "");
   }
   for (const m of view.messages) {
     const status = m.status ? ` (${m.status})` : "";
-    lines.push(`## ${escapeMd(m.author)}${status}`, "", "```", m.text, "```", "");
+    lines.push(`## ${escapeMdInline(m.author)}${status}`, "", ...fenced(m.text), "");
   }
   for (const a of view.approvals) {
-    lines.push(`### Approval · ${a.kind} · ${a.status}`, "", `**${escapeMd(a.title)}** — ${escapeMd(a.agentName)}`, "");
-    if (a.summary) lines.push("```", a.summary, "```", "");
+    lines.push(`### Approval · ${a.kind} · ${a.status}`, "", `**${escapeMdInline(a.title)}** — ${escapeMdInline(a.agentName)}`, "");
+    if (a.summary) lines.push(...fenced(a.summary), "");
   }
   if (view.note !== null) {
-    lines.push("## Shared note", "", "```", view.note, "```", "");
+    lines.push("## Shared note", "", ...fenced(view.note), "");
   }
   if (view.memory !== null) {
     lines.push("## Memory", "");
     for (const f of view.memory) {
-      lines.push(`- ${f.kind ? `\`${escapeMd(f.kind)}\` ` : ""}${escapeMd(f.text)}`);
+      lines.push(`- ${f.kind ? `\`${escapeMdInline(f.kind)}\` ` : ""}${escapeMdInline(f.text)}`);
     }
     lines.push("");
   }
