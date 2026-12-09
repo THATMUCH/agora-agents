@@ -33,7 +33,9 @@ service cloud.firestore {
         // archivedAt : horodatage ou null (salon actif). La suppression passe par deleteRoom.
         && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt == null || (request.resource.data.archivedAt is number && request.resource.data.archivedAt > 0))
         // La note partagée ne s'écrit que par le serveur (transaction avec version).
-        && resource.data.get('shared', null) == request.resource.data.get('shared', null);
+        && resource.data.get('shared', null) == request.resource.data.get('shared', null)
+        // Read-only share link metadata is owner-managed via callables only.
+        && resource.data.get('share', null) == request.resource.data.get('share', null);
 
       // messages, mémoire… : réservés au propriétaire du salon.
       // approvals et questions sont lisibles, mais seul le serveur les écrit :
@@ -71,6 +73,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /routineDeliveries/{delivery} {
+      allow read, write: if false;
+    }
+
+    // Share-link token index: hashed token → room. Public reads go through roomShare HTTP.
+    match /room_shares/{hash} {
       allow read, write: if false;
     }
 

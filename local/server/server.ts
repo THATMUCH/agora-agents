@@ -69,6 +69,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 /** Les mêmes adresses que les réécritures de `firebase.json`. */
 function route(path: string): string | null {
   if (path.startsWith("/routines/hook/")) return "routineWebhook";
+  if (path.startsWith("/share/")) return "roomShare";
   if (path === "/mcp" || path.startsWith("/mcp/")) return "mcp";
   if (path.startsWith("/launcher/")) return "launcher";
   if (path.startsWith("/.well-known/") || path === "/register" || path === "/token") return "oauth";

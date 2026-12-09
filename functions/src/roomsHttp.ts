@@ -3,7 +3,7 @@ import { assertCanAdmit } from "./admission/guard.js";
 import { cleanCreatedRoomName, cleanInvitedBots, DUPLICATE_ROOM_MESSAGE, roomNameTaken } from "./admission/roomDraft.js";
 import { adminDb } from "./admin.js";
 import { requireUser } from "./oauthHttp.js";
-import { deleteRoomFor, setRoomArchivedFor } from "./roomsLifecycle.js";
+import { deleteRoomFor, loadOwnedRoom, roomShareTokenHash, setRoomArchivedFor } from "./roomsLifecycle.js";
 
 const callableOpts = { region: "europe-west1", invoker: "public" as const, cors: true, maxInstances: 3, timeoutSeconds: 30 };
 /** Delete may cascade large subcollections; allow a long run on both backends. */
@@ -60,5 +60,9 @@ export const unarchiveRoomCall = onCall(callableOpts, async (request) => {
 export const deleteRoomCall = onCall(deleteOpts, async (request) => {
   const uid = requireUser(request);
   const roomId = typeof request.data?.roomId === "string" ? request.data.roomId : "";
+  // Drop the share index before the cascade so a deleted room never stays reachable by token.
+  const owned = await loadOwnedRoom(uid, roomId);
+  const tokenHash = roomShareTokenHash(owned.data);
+  if (tokenHash) await adminDb().doc(`room_shares/${tokenHash}`).delete().catch(() => undefined);
   return deleteRoomFor(uid, roomId);
 });

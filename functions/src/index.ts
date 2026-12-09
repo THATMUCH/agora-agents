@@ -7,3 +7,11 @@ export { createApiBotCall as createApiBot, updateApiBotKeyCall as updateApiBotKe
 export { archiveRoomCall as archiveRoom, createRoomCall as createRoom, deleteRoomCall as deleteRoom, unarchiveRoomCall as unarchiveRoom } from "./roomsHttp.js";
 export { listPending, resolvePending } from "./pendingHttp.js";
 export { saveSharedNote } from "./sharedHttp.js";
+export {
+  disableRoomShareCall as disableRoomShare,
+  enableRoomShareCall as enableRoomShare,
+  exportRoomShareCall as exportRoomShare,
+  getRoomShareStatusCall as getRoomShareStatus,
+  roomShare,
+  rotateRoomShareCall as rotateRoomShare,
+} from "./shareHttp.js";

@@ -10,6 +10,7 @@ import { prepareRoomCreation } from "../data/roomName";
 import { partitionRooms, type RoomInfo } from "../data/rooms";
 import { roomLifecycleUi } from "../data/roomLifecycleUi";
 import { prepareRename } from "./renameRoomLogic";
+import { SharePanel } from "./SharePanel";
 import { WakeButton } from "./WakeButton";
 import { wakeLabel } from "./wakeLogic";
 
@@ -306,6 +307,8 @@ export function Sidebar({
           {actionError && <span className="room-new__error" role="alert">{actionError}</span>}
         </div>
       )}
+
+      {currentRoom && <SharePanel roomId={currentRoom.id} archived={currentArchived} />}
 
       <h2 className="eyebrow eyebrow--dark">AGENTS DE CE SALON</h2>
       <ul className="agents">
