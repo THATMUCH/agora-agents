@@ -3,12 +3,22 @@ import { HUMAN } from "./agents";
 import { takeAddressedBotIds } from "./agentMentions";
 import type { RoomStore } from "./store";
 
-/** Admin écrit dans le salon. Maestro (côté serveur) réagit à ce message : le navigateur ne pilote plus rien. */
-export function sendHumanMessage(store: RoomStore, text: string) {
+/**
+ * Admin écrit dans le salon. Maestro (côté serveur) réagit à ce message : le navigateur ne pilote plus rien.
+ * Optional `threadId` starts or continues a reply thread under that root message (bots cannot invent one).
+ */
+export function sendHumanMessage(store: RoomStore, text: string, threadId?: string) {
   const targets = takeAddressedBotIds();
   const clean = text.trim();
   if (!clean) return;
-  store.postMessage({ authorId: "human", kind: "text", text: clean, ...(targets ? { targets } : {}) });
+  const root = threadId?.trim();
+  store.postMessage({
+    authorId: "human",
+    kind: "text",
+    text: clean,
+    ...(targets ? { targets } : {}),
+    ...(root ? { threadId: root } : {}),
+  });
 }
 
 /**

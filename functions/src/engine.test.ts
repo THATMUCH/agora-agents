@@ -9,8 +9,8 @@ const NOW = 10_000_000;
 /** Salon en mémoire : mêmes garanties que la transaction Firestore (mise à jour conditionnelle du tour). */
 function fakePort(bots: BotInfo[]) {
   const state = { context: null as RoomContext | null, sharedNote: "", rules: [] as string[], turn: { ...IDLE_TURN } as Turn, tasks: [] as PlanTask[], msgs: [] as Msg[], facts: [] as { text: string; source: string }[], bots, seq: 0 };
-  const add = (authorId: string, text: string, kind = "text"): Msg => {
-    const m: Msg = { id: `m${++state.seq}`, authorId, kind, text, ts: NOW + state.seq };
+  const add = (authorId: string, text: string, kind = "text", threadId?: string): Msg => {
+    const m: Msg = { id: `m${++state.seq}`, authorId, kind, text, ts: NOW + state.seq, ...(threadId ? { threadId } : {}) };
     state.msgs.push(m);
     return m;
   };
@@ -31,7 +31,8 @@ function fakePort(bots: BotInfo[]) {
       return state.bots;
     },
     async post(m) {
-      state.msgs.push({ id: `m${++state.seq}`, authorId: "orchestrator", kind: m.kind, text: m.text, ts: NOW + state.seq });
+      const threadId = m.threadId || state.turn.threadId || undefined;
+      state.msgs.push({ id: `m${++state.seq}`, authorId: "orchestrator", kind: m.kind, text: m.text, ts: NOW + state.seq, ...(threadId ? { threadId } : {}) });
       if (m.status) (state.msgs[state.msgs.length - 1] as Msg & { status?: string }).status = m.status;
     },
     async addFact(f) {
@@ -778,4 +779,72 @@ test("API bot: when one AI fails, another available bot takes over; a second fai
   assert.equal(both.state.turn.state, "waiting_human");
   assert.equal(both.state.msgs.filter((m) => m.text.includes("prend le relais")).length, 1);
   assert.ok(both.state.msgs.some((m) => /Other : En panne\. La main est à Admin\./.test(m.text)));
+});
+
+test("reply threads: floor and 5-turn limit stay per room across two threads", async () => {
+  const t = setup(two(), [{ next: "atlas" }, { next: "ceo" }, { next: "atlas" }, { next: "ceo" }, { next: "atlas" }, { next: null, summary: "Done." }]);
+  const rootA = t.add("atlas", "Root A answer");
+  const rootB = t.add("atlas", "Root B answer");
+  await t.engine.onHuman(t.add("human", "@Atlas detail on A?", "text", rootA.id));
+  assert.equal(t.state.turn.threadId, rootA.id);
+  assert.equal(t.state.turn.speakerId, "atlas");
+  // One room floor: a second thread cannot start a parallel speaker while the first holds it.
+  assert.equal(t.state.turn.state, "waiting_bot");
+  const replyA = t.add("atlas", "Detail for A", "text", rootA.id);
+  t.state.turn = { ...t.state.turn, speakerId: null };
+  await t.engine.onBotReply(replyA);
+  assert.equal(t.state.turn.turnsSinceHuman, 1);
+  // Switching threads still uses the same room turn counter/epoch rules.
+  await t.engine.onHuman(t.add("human", "@CEO detail on B?", "text", rootB.id));
+  assert.equal(t.state.turn.threadId, rootB.id);
+  assert.equal(t.state.turn.turnsSinceHuman, 0);
+  assert.equal(t.state.turn.speakerId, "ceo");
+  const before = t.spoken().length;
+  for (let i = 0; i < 12; i++) {
+    const { state, speakerId } = t.state.turn;
+    if (state !== "waiting_bot" || !speakerId || speakerId === "orchestrator") break;
+    const m = t.add(speakerId, `thread-B-${i}`, "text", rootB.id);
+    t.state.turn = { ...t.state.turn, speakerId: null };
+    await t.engine.onBotReply(m);
+  }
+  assert.equal(t.spoken().length - before, MAX_TURNS_WITHOUT_HUMAN);
+  assert.equal(t.state.turn.state, "waiting_human");
+  assert.equal(t.state.turn.threadId, null);
+});
+
+test("reply threads: watchdog still acts on the room floor when turn.threadId is set", async () => {
+  const room = fakePort(two());
+  let now = NOW;
+  const engine = new Engine(room.port, null, () => now);
+  room.state.turn = {
+    ...IDLE_TURN,
+    state: "waiting_bot",
+    speakerId: "atlas",
+    lastSpeakerId: "atlas",
+    turnsSinceHuman: 1,
+    epoch: 2,
+    since: now,
+    threadId: "root-1",
+  };
+  now += BOT_TIMEOUT_MS + 1;
+  room.state.bots = room.state.bots.map((b) => ({ ...b, lastSeen: now - 1000 }));
+  assert.equal(await engine.checkTimeout(), true);
+  // With another bot online the watchdog relays (still one room floor); threadId does not add a second floor.
+  assert.equal(room.state.turn.state, "waiting_bot");
+  assert.equal(room.state.turn.speakerId, "ceo");
+  assert.equal(room.state.turn.turnsSinceHuman, 2);
+  assert.ok(room.state.msgs.some((m) => m.text.includes("prend le relais")));
+});
+
+test("reply threads: human message without threadId clears turn.threadId", async () => {
+  const t = setup([bot("atlas", "Atlas")], null);
+  const root = t.add("atlas", "Earlier answer");
+  await t.engine.onHuman(t.add("human", "@Atlas follow-up", "text", root.id));
+  assert.equal(t.state.turn.threadId, root.id);
+  const reply = t.add("atlas", "ok", "text", root.id);
+  t.state.turn = { ...t.state.turn, speakerId: null };
+  await t.engine.onBotReply(reply);
+  await t.engine.onHuman(t.add("human", "@Atlas main timeline"));
+  assert.equal(t.state.turn.threadId, null);
+  assert.equal(t.state.turn.speakerId, "atlas");
 });

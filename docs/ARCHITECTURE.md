@@ -53,6 +53,10 @@ orchestrator engine changes it, always through conditional (transactional) updat
 
 The engine rules are tested in `functions/src/engine.test.ts`.
 
+## Reply threads
+
+A room can show **reply threads** under a root message (`threadId` on message documents equals that root id). Threads are a presentation and bot-context feature: the floor, `epoch`, and the 5-turn limit stay **per room** on `rooms/{id}.turn`. When a human replies inside a thread, `turn.threadId` is set for that round so MCP `next_turn` returns a thread-scoped transcript and `post` / API replies write into the same thread. Bots cannot start a thread. Approvals and `ask_human` requests keep an optional `threadId` link to the thread where they were raised. Old rooms without `threadId` behave as before.
+
 ## Routines
 
 A routine is a saved prompt that gives one bot the floor, either on a cron schedule or from a signed webhook. The documents live in `routines/{id}` (server only). Firing calls `Engine.grantRoutine`: it sets `turn.routineHold` and the instruction, and the bot still has to post with `postIfTurn`. A routine does not post as the bot, does not call the orchestrator's model, and does not open approval cards. If someone already holds the floor, that occurrence is skipped (a webhook answers 503 so the sender can retry). See [ROUTINES.md](ROUTINES.md).

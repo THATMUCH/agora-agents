@@ -20,7 +20,17 @@ function Revealed({ text, newlines = false }: { text: string; newlines?: boolean
 }
 
 /** Demande en attente : le bot, l'action, la commande exacte et son dossier ; seuls deux boutons la tranchent. */
-export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomApproval; now: number; onResolve: (id: string, allow: boolean) => Promise<void> }) {
+export function ApprovalCard({
+  approval: a,
+  now,
+  onResolve,
+  onOpenThread,
+}: {
+  approval: RoomApproval;
+  now: number;
+  onResolve: (id: string, allow: boolean) => Promise<void>;
+  onOpenThread?: (threadId: string) => void;
+}) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const warnings = a.command ? commandWarnings(a.command, a.cwd) : [];
@@ -79,6 +89,19 @@ export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomAp
             <li key={w}>{w}</li>
           ))}
         </ul>
+      )}
+      {a.threadId && (
+        <p className="approval__meta">
+          Demandée dans un fil de réponses
+          {onOpenThread ? (
+            <>
+              {" · "}
+              <button type="button" className="thread-link" onClick={() => onOpenThread(a.threadId!)}>
+                Ouvrir le fil
+              </button>
+            </>
+          ) : null}
+        </p>
       )}
       <p className="approval__meta">Valider donne le feu vert au bot, qui agit de son côté : le salon n'exécute rien.</p>
       <div className="proposal__actions">

@@ -32,6 +32,7 @@ export function apiBotDriver(roomId: string, uid: string, cryptoKey = botCryptoK
         messages: await port.messages(),
         context,
         names,
+        threadId: turn.threadId || null,
         cryptoKey,
       });
     },

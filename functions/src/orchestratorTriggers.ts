@@ -50,7 +50,16 @@ export const orchestratorOnMessage = onDocumentCreated(
     }
     const engine = new Engine(roomPort(roomId, uid), brain, Date.now, apiBotDriver(roomId, uid, readBotCryptoSecret()));
     const targets = readMessageTargets(data.targets);
-    const msg: Msg = { id: msgId, authorId: String(data.authorId), kind: "text", text: String(data.text ?? ""), ts: Number(data.ts) || Date.now(), ...(targets ? { targets } : {}) };
+    const threadId = typeof data.threadId === "string" && data.threadId ? data.threadId : undefined;
+    const msg: Msg = {
+      id: msgId,
+      authorId: String(data.authorId),
+      kind: "text",
+      text: String(data.text ?? ""),
+      ts: Number(data.ts) || Date.now(),
+      ...(targets ? { targets } : {}),
+      ...(threadId ? { threadId } : {}),
+    };
     try {
       if (msg.authorId === "human") await engine.onHuman(msg);
       else await engine.onBotReply(msg);

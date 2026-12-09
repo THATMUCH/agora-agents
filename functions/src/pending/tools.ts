@@ -20,6 +20,8 @@ export interface PendingToolContext {
   pending?: PendingBoard;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /** Active reply-thread root when the bot holds a threaded room turn. */
+  activeThreadId?: () => Promise<string | null>;
 }
 
 function caller(ctx: PendingToolContext): { ok: true; board: PendingBoard; bot: { id: string; name: string; ownerUid: string } } | { ok: false; error: string } {
@@ -54,6 +56,7 @@ export function registerPendingTools(server: McpServer, ctx: PendingToolContext)
       let approvalId = args.approval_id;
       if (!approvalId) {
         if (!args.title || !args.summary || !args.kind) return reply({ ok: false, error: "Invalid request (title)." }, true);
+        const threadId = (await ctx.activeThreadId?.().catch(() => null)) || null;
         const opened = await ready.board.requestApproval(
           ready.bot,
           {
@@ -65,6 +68,7 @@ export function registerPendingTools(server: McpServer, ctx: PendingToolContext)
             ...(args.cwd ? { cwd: args.cwd } : {}),
             ...(args.timeout_ms ? { timeoutMs: args.timeout_ms } : {}),
             ...(args.session_id ? { sessionId: args.session_id } : {}),
+            ...(threadId ? { threadId } : {}),
           },
           ctx.now(),
         );
@@ -129,6 +133,7 @@ export function registerPendingTools(server: McpServer, ctx: PendingToolContext)
       let questionId = args.question_id;
       if (!questionId) {
         if (!args.message || !args.fields) return reply({ ok: false, error: "Invalid request (message)." }, true);
+        const threadId = (await ctx.activeThreadId?.().catch(() => null)) || null;
         const opened = await ready.board.requestQuestion(
           ready.bot,
           {
@@ -137,6 +142,7 @@ export function registerPendingTools(server: McpServer, ctx: PendingToolContext)
             fields: args.fields,
             ...(args.timeout_ms ? { timeoutMs: args.timeout_ms } : {}),
             ...(args.session_id ? { sessionId: args.session_id } : {}),
+            ...(threadId ? { threadId } : {}),
           },
           ctx.now(),
         );

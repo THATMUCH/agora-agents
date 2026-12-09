@@ -36,6 +36,7 @@ service cloud.firestore {
         && resource.data.get('shared', null) == request.resource.data.get('shared', null);
 
       // messages, mémoire… : réservés au propriétaire du salon.
+      // Optional message field `threadId` (root message id) groups reply threads; bots inherit it from the room turn server-side.
       // approvals et questions sont lisibles, mais seul le serveur les écrit :
       // le client ne peut pas s'accorder une approbation en modifiant le document.
       // Un salon archivé est en lecture seule côté client.

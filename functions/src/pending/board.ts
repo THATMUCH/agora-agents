@@ -50,6 +50,7 @@ export type PublicApproval = {
   decision?: ApprovalRecord["decision"];
   createdAt: number;
   expiresAt: number;
+  threadId?: string;
 };
 
 export type PublicQuestion = {
@@ -65,6 +66,7 @@ export type PublicQuestion = {
   reason?: string;
   createdAt: number;
   expiresAt: number;
+  threadId?: string;
 };
 
 const fail = (code: Fail["code"], error: string): Fail => ({ ok: false, code, error });
@@ -152,6 +154,7 @@ export function publishApproval(record: ApprovalRecord): PublicApproval {
     ...(record.decision ? { decision: structuredClone(record.decision) } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
+    ...(record.threadId ? { threadId: record.threadId } : {}),
   };
 }
 
@@ -167,6 +170,7 @@ export function publishQuestion(record: QuestionRecord): PublicQuestion {
     state: record.state,
     ...(record.content ? { content: structuredClone(record.content) } : {}),
     ...(record.reason ? { reason: record.reason } : {}),
+    ...(record.threadId ? { threadId: record.threadId } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
   };
@@ -191,6 +195,7 @@ export class PendingBoard {
         title: parsed.value.title,
         action: { kind: parsed.value.kind, summary: parsed.value.summary, ...(parsed.value.command ? { command: parsed.value.command } : {}), ...(parsed.value.cwd ? { cwd: parsed.value.cwd } : {}) },
         timeoutMs: parsed.value.timeoutMs,
+        ...(parsed.value.threadId ? { threadId: parsed.value.threadId } : {}),
       },
       now,
     );
@@ -215,6 +220,7 @@ export class PendingBoard {
         message: parsed.value.message,
         fields: parsed.value.fields,
         timeoutMs: parsed.value.timeoutMs,
+        ...(parsed.value.threadId ? { threadId: parsed.value.threadId } : {}),
       },
       now,
     );

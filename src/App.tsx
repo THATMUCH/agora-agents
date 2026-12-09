@@ -54,7 +54,8 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
   // En mode démo (pas d'uid), le navigateur simule une réponse de Maestro — pas d'appel réseau.
   const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore(Date.now(), language)), [uid, room.id, language]);
   const state = useRoom(store);
-  const postHuman = (text: string) => (uid ? sendHumanMessage(store, text) : sendDemoHumanMessage(store, text, language));
+  const postHuman = (text: string, threadId?: string) =>
+    uid ? sendHumanMessage(store, text, threadId) : sendDemoHumanMessage(store, text, language, threadId);
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);

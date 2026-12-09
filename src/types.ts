@@ -73,6 +73,11 @@ export interface Message {
   ts: number;
   /** Bot ids chosen in the mention picker. Routing only: it does not grant a permission. */
   targets?: string[];
+  /**
+   * Reply-thread root message id. Absent on main-timeline messages and on the root itself.
+   * Old rooms without this field stay unchanged.
+   */
+  threadId?: string;
 }
 
 /** rule = règle durable · decision = décision validée · fact = fait · state = état (statut, synthèse). Absent sur les anciens faits : voir `kindOf`. */
@@ -163,5 +168,10 @@ export interface RoomState {
     instruction?: string | null;
     /** Compteur de session côté serveur : une interruption l'augmente pour périmer les étapes en cours */
     epoch?: number;
+    /**
+     * Active reply thread for this room turn (root message id), or null/absent on the main timeline.
+     * Floor, epoch and the 5-turn limit stay per room — never per thread.
+     */
+    threadId?: string | null;
   };
 }

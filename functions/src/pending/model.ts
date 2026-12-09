@@ -61,6 +61,8 @@ export interface ApprovalRecord {
   createdAt: number;
   expiresAt: number;
   resolvedAt?: number;
+  /** Reply-thread root id when the ask was raised inside a thread. */
+  threadId?: string;
 }
 
 export interface QuestionField {
@@ -92,6 +94,8 @@ export interface QuestionRecord {
   createdAt: number;
   expiresAt: number;
   resolvedAt?: number;
+  /** Reply-thread root id when the ask was raised inside a thread. */
+  threadId?: string;
 }
 
 export const approvalRequestSchema = z
@@ -104,6 +108,7 @@ export const approvalRequestSchema = z
     cwd: z.string().min(1).max(500).optional(),
     timeoutMs: z.number().int().min(MIN_PENDING_TIMEOUT_MS).max(MAX_PENDING_TIMEOUT_MS).optional(),
     sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
+    threadId: z.string().regex(ID_RE).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.kind === "command") {
@@ -128,6 +133,7 @@ export const questionRequestSchema = z
     fields: z.array(questionFieldSchema).min(1).max(12),
     timeoutMs: z.number().int().min(MIN_PENDING_TIMEOUT_MS).max(MAX_PENDING_TIMEOUT_MS).optional(),
     sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
+    threadId: z.string().regex(ID_RE).optional(),
   })
   .superRefine((value, ctx) => {
     const seen = new Set<string>();
@@ -244,6 +250,7 @@ export interface BuiltApproval {
   title: string;
   action: ApprovalAction;
   timeoutMs?: number;
+  threadId?: string;
 }
 
 export function buildApprovalRecord(input: BuiltApproval, now: number, id = randomUUID()): ApprovalRecord {
@@ -261,6 +268,7 @@ export function buildApprovalRecord(input: BuiltApproval, now: number, id = rand
     status: "pending",
     createdAt: now,
     expiresAt: now + timeout,
+    ...(input.threadId ? { threadId: input.threadId } : {}),
   };
 }
 
@@ -273,6 +281,7 @@ export interface BuiltQuestion {
   message: string;
   fields: QuestionField[];
   timeoutMs?: number;
+  threadId?: string;
 }
 
 export function buildQuestionRecord(input: BuiltQuestion, now: number, id = randomUUID()): QuestionRecord {
@@ -290,6 +299,7 @@ export function buildQuestionRecord(input: BuiltQuestion, now: number, id = rand
     state: "pending",
     createdAt: now,
     expiresAt: now + timeout,
+    ...(input.threadId ? { threadId: input.threadId } : {}),
   };
 }
 

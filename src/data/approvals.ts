@@ -23,6 +23,8 @@ export interface RoomApproval {
   timedOut?: boolean;
   createdAt: number;
   expiresAt: number;
+  /** Reply-thread root id when the ask was raised inside a thread. */
+  threadId?: string;
 }
 
 /** Ce qu'on affiche : une demande en attente dont le délai est passé est refusée, même si le serveur ne l'a pas encore écrit. */
@@ -51,6 +53,7 @@ export function approvalFromData(id: string, data: Record<string, unknown>): Roo
   const cwd = text(action.cwd);
   if (!agentId || !title || (kind === "command" && !command)) return null;
   const decision = (data.decision && typeof data.decision === "object" ? data.decision : {}) as Record<string, unknown>;
+  const threadId = text(data.threadId);
   return {
     id,
     agentId,
@@ -64,6 +67,7 @@ export function approvalFromData(id: string, data: Record<string, unknown>): Roo
     ...(decision.reason === "timeout" ? { timedOut: true } : {}),
     createdAt,
     expiresAt,
+    ...(threadId ? { threadId } : {}),
   };
 }
 

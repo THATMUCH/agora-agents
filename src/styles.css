@@ -485,3 +485,13 @@ textarea:focus-visible,
 /* Bouton en haut du fil : affiche une page de messages plus anciens. */
 .chat__load-older { align-self: center; flex: none; padding: 6px 14px; border: 1px solid var(--line, #d8d8d8); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .chat__load-older:disabled { opacity: 0.6; cursor: default; }
+
+.msg-card__thread { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
+.thread-summary, .thread-reply, .thread-link {
+  border: 0; background: transparent; color: var(--accent, #5c6bf2); font: inherit; font-size: 13px; cursor: pointer; padding: 0;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.thread-summary { color: var(--muted, #55555f); text-decoration: none; }
+.thread-summary:hover, .thread-reply:hover, .thread-link:hover { color: var(--accent, #5c6bf2); }
+.modal__card.thread-panel { width: min(720px, 100%); gap: 12px; }
+.thread-panel__scroll { flex: 1; min-height: 120px; max-height: 50dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 0 8px; }
