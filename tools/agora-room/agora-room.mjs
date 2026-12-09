@@ -10,7 +10,14 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { applyAgoraSection, formatAgoraProjectSection, wrapAgoraSection } from "./section.mjs";
+import {
+  applyAgoraSection,
+  formatAgoraProjectSection,
+  isLoopbackHostname,
+  parseRoomOrigin,
+  parseServerName,
+  wrapAgoraSection,
+} from "./section.mjs";
 
 const HELP = `Usage:
   agora-room project [options]
@@ -81,26 +88,26 @@ function main() {
   }
   if (args._ !== "project") fail(`Unknown command "${args._}". Only "project" is supported.\n\n${HELP}`);
 
-  const origin = typeof args.origin === "string" ? args.origin.trim() : "";
-  if (!origin) fail("Missing --origin (e.g. https://my-project.web.app or http://127.0.0.1:4517).");
+  const rawOrigin = typeof args.origin === "string" ? args.origin : "";
+  const parsed = parseRoomOrigin(rawOrigin);
+  if (!parsed.ok) fail(parsed.error);
 
-  // Refuse origins that already look like a secret token link.
-  if (/\/mcp\/sa[bcr]_[0-9a-f]{20,}/i.test(origin) || /sa[bcr]_[0-9a-f]{32,}/i.test(origin)) {
-    fail("Refusing to write a token or secret link. Use the public /mcp address only.");
-  }
+  const serverArg = typeof args.server === "string" ? args.server : undefined;
+  const serverParsed = parseServerName(serverArg);
+  if (!serverParsed.ok) fail(serverParsed.error);
 
-  const local = args.local === true || /127\.0\.0\.1|localhost/i.test(origin);
+  const local = args.local === true || isLoopbackHostname(parsed.hostname);
   const mode = local ? "local" : "cloud";
   const cwdName = process.cwd().split(/[/\\]/).filter(Boolean).pop() || "project";
   const roomName = typeof args.name === "string" ? args.name : cwdName;
   const project = typeof args.project === "string" ? args.project : "";
   const description = typeof args.description === "string" ? args.description : "";
   const language = args.lang === "fr" ? "fr" : "en";
-  const serverName = typeof args.server === "string" ? args.server : undefined;
+  const serverName = serverParsed.name || undefined;
 
   const body = formatAgoraProjectSection({
     roomName,
-    origin,
+    origin: parsed.origin,
     mode,
     project,
     description,

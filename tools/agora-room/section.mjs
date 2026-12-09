@@ -10,6 +10,8 @@ export const AGORA_SECTION_END = "<!-- agora-room:end -->";
 const MAX_ROOM_NAME = 60;
 const MAX_DESCRIPTION = 120;
 const MAX_PROJECT = 120;
+const SERVER_NAME_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const MARKER_RE = /<!--\s*agora-room:(?:start|end)\s*-->/gi;
 
 /** @param {string} origin */
 export function mcpUrl(origin) {
@@ -22,11 +24,27 @@ export function serverNameForMode(mode) {
 }
 
 /**
+ * Strip every Agora marker occurrence (global). Used before writing body text.
+ * @param {string} text
+ */
+export function stripAgoraMarkers(text) {
+  return String(text ?? "").replace(MARKER_RE, "");
+}
+
+/**
+ * Neutralise characters that would break markdown, HTML comments, or inline code.
  * @param {unknown} value
  * @param {number} max
  */
 function oneLine(value, max) {
-  return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : "";
+  if (typeof value !== "string") return "";
+  return value
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/<!--/g, "")
+    .replace(/-->/g, "")
+    .replace(/[<>`]/g, "")
+    .slice(0, max);
 }
 
 /**
@@ -36,6 +54,76 @@ function oneLine(value, max) {
 function languageOf(language) {
   if (language === "en" || language === "fr") return language;
   return "en";
+}
+
+/**
+ * Parse and accept a public room origin for shell commands in the section.
+ * http/https only, no credentials, no query/hash, path `/` or `/mcp` (optional trailing slash).
+ * Returns the canonical `url.origin` (scheme + host + port).
+ * @param {string} raw
+ * @returns {{ ok: true, origin: string, hostname: string } | { ok: false, error: string }}
+ */
+export function parseRoomOrigin(raw) {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) return { ok: false, error: "Missing origin (e.g. https://my-project.web.app or http://127.0.0.1:4517)." };
+  // WHATWG URL parsers may ignore embedded newlines; reject any whitespace so a fence cannot break out.
+  if (/\s/.test(trimmed)) {
+    return { ok: false, error: "Origin must not contain whitespace." };
+  }
+
+  let url;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { ok: false, error: "Invalid origin URL." };
+  }
+
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { ok: false, error: "Origin must use http or https." };
+  }
+  if (url.username || url.password) {
+    return { ok: false, error: "Origin must not include credentials." };
+  }
+  if (url.search || url.hash) {
+    return { ok: false, error: "Origin must not include a query or hash." };
+  }
+
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (path !== "/" && path !== "/mcp") {
+    return { ok: false, error: "Origin path must be / or /mcp only (no token link)." };
+  }
+
+  // Token-like path segments are already rejected by the path check; keep a belt for odd hosts.
+  if (/sa[bclr]_[0-9a-f]{20,}/i.test(trimmed)) {
+    return { ok: false, error: "Refusing to write a token or secret link. Use the public /mcp address only." };
+  }
+
+  return { ok: true, origin: url.origin, hostname: url.hostname };
+}
+
+/**
+ * True when the hostname is loopback (local mode address).
+ * @param {string} hostname
+ */
+export function isLoopbackHostname(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
+/**
+ * Accept an MCP server name safe to paste into a bash command line.
+ * @param {unknown} value
+ * @returns {{ ok: true, name: string } | { ok: false, error: string }}
+ */
+export function parseServerName(value) {
+  if (value === undefined || value === null || value === "") {
+    return { ok: true, name: "" };
+  }
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!SERVER_NAME_RE.test(name)) {
+    return { ok: false, error: "Server name must match ^[A-Za-z0-9_-]{1,40}$." };
+  }
+  return { ok: true, name };
 }
 
 /**
@@ -59,8 +147,18 @@ export function formatAgoraProjectSection(input) {
   const description = oneLine(input.description, MAX_DESCRIPTION);
   const project = oneLine(input.project, MAX_PROJECT);
   const mode = input.mode === "local" ? "local" : "cloud";
-  const server = oneLine(input.serverName, 40) || serverNameForMode(mode);
-  const url = mcpUrl(input.origin);
+
+  const parsedServer = parseServerName(input.serverName);
+  const server = (parsedServer.ok && parsedServer.name) || serverNameForMode(mode);
+
+  // Never paste an unvalidated origin into the bash fence (CLI validates first; UI uses window.location.origin).
+  const parsedOrigin = parseRoomOrigin(input.origin);
+  if (!parsedOrigin.ok) {
+    return lang === "fr"
+      ? "Impossible de générer la section Agora : origine invalide.\n"
+      : "Cannot generate the Agora section: invalid origin.\n";
+  }
+  const url = mcpUrl(parsedOrigin.origin);
   const claudeCmd = `claude mcp add --scope project --transport http ${server} ${url}`;
   const museCmd = `muse mcp add ${server} --url ${url}`;
 
@@ -175,7 +273,7 @@ function formatFrench(ctx) {
  * @param {string} body
  */
 export function wrapAgoraSection(body) {
-  const trimmed = String(body || "").replace(/^\n+|\n+$/g, "");
+  const trimmed = stripAgoraMarkers(String(body || "")).replace(/^\n+|\n+$/g, "");
   return `${AGORA_SECTION_START}\n${trimmed}\n${AGORA_SECTION_END}\n`;
 }
 
@@ -186,10 +284,7 @@ export function wrapAgoraSection(body) {
  */
 export function applyAgoraSection(fileText, sectionBody) {
   const raw = String(fileText ?? "");
-  const body = String(sectionBody ?? "")
-    .replace(AGORA_SECTION_START, "")
-    .replace(AGORA_SECTION_END, "")
-    .replace(/^\n+|\n+$/g, "");
+  const body = stripAgoraMarkers(String(sectionBody ?? "")).replace(/^\n+|\n+$/g, "");
   const block = wrapAgoraSection(body);
   const start = raw.indexOf(AGORA_SECTION_START);
   const end = raw.indexOf(AGORA_SECTION_END);

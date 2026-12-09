@@ -13,11 +13,20 @@ export type AgoraProjectSectionInput = {
   serverName?: string;
 };
 
+type ParseOriginOk = { ok: true; origin: string; hostname: string };
+type ParseOriginErr = { ok: false; error: string };
+type ParseServerOk = { ok: true; name: string };
+type ParseServerErr = { ok: false; error: string };
+
 type SectionModule = {
   AGORA_SECTION_START: string;
   AGORA_SECTION_END: string;
   mcpUrl: (origin: string) => string;
   serverNameForMode: (mode: "local" | "cloud") => string;
+  stripAgoraMarkers: (text: string) => string;
+  parseRoomOrigin: (raw: string) => ParseOriginOk | ParseOriginErr;
+  isLoopbackHostname: (hostname: string) => boolean;
+  parseServerName: (value: unknown) => ParseServerOk | ParseServerErr;
   formatAgoraProjectSection: (input: AgoraProjectSectionInput) => string;
   wrapAgoraSection: (body: string) => string;
   applyAgoraSection: (fileText: string, sectionBody: string) => string;
@@ -33,6 +42,10 @@ export const AGORA_SECTION_START = section.AGORA_SECTION_START;
 export const AGORA_SECTION_END = section.AGORA_SECTION_END;
 export const mcpUrl = section.mcpUrl;
 export const serverNameForMode = section.serverNameForMode;
+export const stripAgoraMarkers = section.stripAgoraMarkers;
+export const parseRoomOrigin = section.parseRoomOrigin;
+export const isLoopbackHostname = section.isLoopbackHostname;
+export const parseServerName = section.parseServerName;
 export const formatAgoraProjectSection = section.formatAgoraProjectSection;
 export const wrapAgoraSection = section.wrapAgoraSection;
 export const applyAgoraSection = section.applyAgoraSection;

@@ -79,10 +79,19 @@ export async function renameRoom(roomId: string, rawName: string, otherNames: st
   return name;
 }
 
-/** Change description, tag and project (owner-only via `firestore.rules`); empty clears the field. */
+/**
+ * Change description, tag and/or project (owner-only via `firestore.rules`).
+ * Only keys present on `input` are written; omit a key to leave it unchanged.
+ * Pass an empty string to clear that field.
+ */
 export async function updateRoomMeta(roomId: string, input: { description?: string; tag?: string; project?: string }): Promise<void> {
-  const { description, tag, project } = cleanRoomMeta(input);
-  await updateDoc(doc(db, "rooms", roomId), { description, tag, project });
+  const cleaned = cleanRoomMeta(input);
+  const patch: { description?: string; tag?: string; project?: string } = {};
+  if ("description" in input) patch.description = cleaned.description;
+  if ("tag" in input) patch.tag = cleaned.tag;
+  if ("project" in input) patch.project = cleaned.project;
+  if (Object.keys(patch).length === 0) return;
+  await updateDoc(doc(db, "rooms", roomId), patch);
 }
 
 /** Hide a room from the default list. Owner-only; enforced by the `archiveRoom` callable. */
