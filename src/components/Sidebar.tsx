@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { HUMAN } from "../data/agents";
 import { connectUi } from "../data/connectUi";
 import { currentLanguage, demoAccountLabel, runtimeMode } from "../data/runtimeMode";
+import { searchUi } from "../data/searchUi";
 import { userErrorMessage } from "../data/userError";
 import { agentStatus, restOf } from "../data/presence";
 import type { Agent, RoomState } from "../types";
@@ -61,6 +62,8 @@ interface SidebarProps {
   taskCount?: number;
   /** Ouvrir la fiche d'un bot (bots MCP uniquement) */
   onSelectBot?: (id: string) => void;
+  /** Cross-room search panel (issue #133). */
+  onOpenSearch?: () => void;
   onSignOut?: () => void;
 }
 
@@ -82,9 +85,11 @@ export function Sidebar({
   onOpenRoutines,
   taskCount,
   onSelectBot,
+  onOpenSearch,
   onSignOut,
 }: SidebarProps) {
   const now = useNow(5_000);
+  const searchCopy = searchUi(currentLanguage());
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [error, setError] = useState("");
@@ -188,6 +193,12 @@ export function Sidebar({
         <span className="sidebar__logo" aria-hidden="true">S</span>
         <h1>Salon des agents</h1>
       </div>
+      {onOpenSearch && (
+        <button type="button" className="sidebar__search" onClick={onOpenSearch} title={searchCopy.shortcutHint}>
+          {searchCopy.button}
+          <kbd>{searchCopy.shortcutHint}</kbd>
+        </button>
+      )}
 
       <h2 className="eyebrow eyebrow--dark">SALONS</h2>
       <nav className="channels">

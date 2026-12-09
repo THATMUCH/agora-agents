@@ -196,7 +196,7 @@ function Rail({ room, now, busy, onOpenMemory, onSelectBot }: {
   );
 }
 
-function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active }: {
+function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active, focused }: {
   onResolve: Resolve;
   onAnswer: Answer;
   onSend: (text: string) => void;
@@ -207,14 +207,37 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
   presence: RoomState["presence"];
   now: number;
   tourLabel?: string;
+  /** Highlighted after opening a search hit. */
+  focused?: boolean;
 }) {
+  const focusClass = focused ? " msg--focus" : "";
   if (m.kind === "proposal") {
     // Une seule carte se tranche à la fois, dans le fil : la plus ancienne. Les autres attendent leur tour.
-    if (m.status === "pending") return active === m.id ? <ProposalCard m={m} onResolve={onResolve} onAnswer={onAnswer} /> : <div className="system-note">{isQuestion(m) ? "Question en attente" : "Décision en attente"} (après la précédente) : « {m.text} »</div>;
-    if (m.status === "validated") return <ValidatedNote m={m} agents={agents} onSend={onSend} />;
-    return <div className="system-note">{m.setup ? "✗ Branchement refusé" : isQuestion(m) ? "Question passée" : "✗ Décision refusée"} : « {m.text} »</div>;
+    if (m.status === "pending") {
+      return active === m.id ? (
+        <div id={`msg-${m.id}`} className={focused ? "msg--focus" : undefined}>
+          <ProposalCard m={m} onResolve={onResolve} onAnswer={onAnswer} />
+        </div>
+      ) : (
+        <div id={`msg-${m.id}`} className={`system-note${focusClass}`}>
+          {isQuestion(m) ? "Question en attente" : "Décision en attente"} (après la précédente) : « {m.text} »
+        </div>
+      );
+    }
+    if (m.status === "validated") {
+      return (
+        <div id={`msg-${m.id}`} className={focused ? "msg--focus" : undefined}>
+          <ValidatedNote m={m} agents={agents} onSend={onSend} />
+        </div>
+      );
+    }
+    return (
+      <div id={`msg-${m.id}`} className={`system-note${focusClass}`}>
+        {m.setup ? "✗ Branchement refusé" : isQuestion(m) ? "Question passée" : "✗ Décision refusée"} : « {m.text} »
+      </div>
+    );
   }
-  if (m.kind === "system") return <div className="system-note">{m.text}</div>;
+  if (m.kind === "system") return <div id={`msg-${m.id}`} className={`system-note${focusClass}`}>{m.text}</div>;
 
   const agent = findAgent(agents, m.authorId);
   // Auteur inconnu (ex. bot retiré de la liste) : on l'affiche tel quel, jamais sous le nom de l'humain.
@@ -225,7 +248,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
 
   if (agent?.id === "orchestrator") {
     return (
-      <article className="orchestrator-card">
+      <article id={`msg-${m.id}`} className={`orchestrator-card${focusClass}`}>
         <header className="msg-card__head">
           <Avatar initials={author.initials} color={author.color} size={34} />
           <span className="msg-card__id">
@@ -241,7 +264,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
 
   const badge = agent ? badgeFor(agent, presence, now) : null;
   return (
-    <article className="msg-card">
+    <article id={`msg-${m.id}`} className={`msg-card${focusClass}`}>
       <header className="msg-card__head">
         <Avatar initials={author.initials} color={author.color} size={38} />
         <span className="msg-card__id">
@@ -293,6 +316,8 @@ export function Chat({
   onResolveApproval,
   onOpenMemory,
   onSelectBot,
+  focusMessageId = null,
+  onFocusMessageHandled,
 }: {
   room: RoomState;
   roomName: string;
@@ -307,6 +332,9 @@ export function Chat({
   onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
+  /** Scroll to this message id after a search hit (issue #133). */
+  focusMessageId?: string | null;
+  onFocusMessageHandled?: () => void;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const now = useNow(10_000);
@@ -344,12 +372,28 @@ export function Chat({
   }, [room.messages[0]?.id]);
 
   useEffect(() => {
+    if (focusMessageId) return;
     if (keepPosition.current) {
       keepPosition.current = null;
       return;
     }
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [room.messages.length, waiting.length, turn.state]);
+  }, [room.messages.length, waiting.length, turn.state, focusMessageId]);
+
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const el = document.getElementById(`msg-${focusMessageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const timer = window.setTimeout(() => onFocusMessageHandled?.(), 1600);
+      return () => window.clearTimeout(timer);
+    }
+    if (room.hasOlderMessages && !loadingOlder) {
+      void loadOlder();
+      return;
+    }
+    onFocusMessageHandled?.();
+  }, [focusMessageId, room.messages, room.hasOlderMessages, loadingOlder]);
 
   return (
     <div className="conv">
@@ -370,7 +414,7 @@ export function Chat({
           {thread.map((entry) => {
             if (entry.type === "approval") return <ApprovalTrace key={`approval:${entry.approval.id}`} approval={entry.approval} now={now} />;
             const m = entry.message;
-            return <Item key={m.id} onResolve={onResolveProposal} onAnswer={onAnswerProposal} onSend={onSend} active={active} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />;
+            return <Item key={m.id} onResolve={onResolveProposal} onAnswer={onAnswerProposal} onSend={onSend} active={active} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} focused={focusMessageId === m.id} />;
           })}
           {busy && (
             <div className="typing">
