@@ -38,11 +38,11 @@ export function stripAgoraMarkers(text) {
  */
 function oneLine(value, max) {
   if (typeof value !== "string") return "";
+  // Strip HTML/markdown metacharacters in one pass. A separate <!-- / --> replace
+  // is redundant and trips CodeQL (incomplete multi-character sanitization).
   return value
     .trim()
     .replace(/\s+/g, " ")
-    .replace(/<!--/g, "")
-    .replace(/-->/g, "")
     .replace(/[<>`]/g, "")
     .slice(0, max);
 }
