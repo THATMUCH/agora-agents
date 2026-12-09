@@ -7,7 +7,7 @@ import { authenticate, extractToken } from "./oauthCore.js";
 import { oauthStore } from "./oauthFirestore.js";
 import { publicOrigin } from "./oauthHttp.js";
 import { adminDb } from "./admin.js";
-import { PendingBoard } from "./pending/board.js";
+import { bridgePendingHook, PendingBoard } from "./pending/board.js";
 import { docStore, type DbLike } from "./pending/store.js";
 import { commandFeatureEnabled } from "./terminalSecurity.js";
 
@@ -51,7 +51,7 @@ export const mcp = onRequest(
       return;
     }
 
-    const pending = new PendingBoard(docStore(adminDb() as unknown as DbLike));
+    const pending = new PendingBoard(docStore(adminDb() as unknown as DbLike), bridgePendingHook);
     // Commands port: only the local desktop process may attach it (localDesktop + AGORA_LOCAL).
     // Cloud Firebase, remote MCP HTTP, and headless local never set both; forged headers cannot.
     const localReq = req as { commands?: CommandPort; localDesktop?: boolean };

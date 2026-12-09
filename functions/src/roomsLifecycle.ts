@@ -1,5 +1,6 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import { adminDb } from "./admin.js";
+import { deleteBridgeForRoom, disableBridgeOnArchive } from "./bridge/store.js";
 import { IDLE_TURN } from "./engine.js";
 import { safeRoomId } from "./sharedBoard.js";
 
@@ -49,6 +50,7 @@ export async function setRoomArchivedFor(uid: string, roomId: string, archived: 
   const patch: Record<string, unknown> = { archivedAt };
   if (archived) patch.turn = { ...IDLE_TURN, since: now };
   await adminDb().doc(`rooms/${roomId}`).update(patch);
+  if (archived) await disableBridgeOnArchive(roomId);
   return { id: roomId, archivedAt };
 }
 
@@ -155,6 +157,7 @@ export async function deleteRoomFor(uid: string, roomId: string): Promise<{ id: 
   }
 
   await deleteRoutinesForRoom(uid, roomId);
+  await deleteBridgeForRoom(roomId);
   await assertDeletable(uid, roomId, peerIds);
   await wipeRoomTree(roomId);
   return { id: roomId };

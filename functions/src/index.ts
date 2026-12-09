@@ -7,3 +7,10 @@ export { createApiBotCall as createApiBot, updateApiBotKeyCall as updateApiBotKe
 export { archiveRoomCall as archiveRoom, createRoomCall as createRoom, deleteRoomCall as deleteRoom, unarchiveRoomCall as unarchiveRoom } from "./roomsHttp.js";
 export { listPending, resolvePending } from "./pendingHttp.js";
 export { saveSharedNote } from "./sharedHttp.js";
+export {
+  clearRoomBridge,
+  configureRoomBridge,
+  getRoomBridge,
+  setRoomBridgeEnabled,
+  telegramBridgeWebhook,
+} from "./bridgeHttp.js";

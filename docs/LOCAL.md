@@ -136,6 +136,8 @@ The database is not encrypted: it is protected by file permissions (you only). M
 
 The **Routines** button in the sidebar saves a prompt for one bot in the open room. A schedule runs while this app is open (the local server checks every minute). A webhook is an address on `127.0.0.1` unless you expose the server yourself. The same functions run in the hosted version. How to create one, and the signature rules: [ROUTINES.md](ROUTINES.md).
 
+The **Bridge Telegram** button configures an opt-in link to one Telegram chat for approval and question notices. Outbound works locally (the server needs egress). Inbound webhooks need a reachable HTTPS URL; on `127.0.0.1` Agora skips `setWebhook`. Tunnel limits match the experimental remote door ([#31](https://github.com/THATMUCH/agora-agents/issues/31)). Details: [BRIDGE.md](BRIDGE.md).
+
 ## Check it
 
 ```bash

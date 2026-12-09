@@ -45,6 +45,10 @@ An approval opened in a room appears at the bottom of that room's conversation, 
 - Allowing does not run anything. The bot receives the answer and acts on its side.
 - The interface shows the 50 most recent approvals of the open room. Requests in other rooms are not signalled yet, and questions (`ask_human`) have no screen yet.
 
+## Telegram bridge
+
+When a room has the opt-in Telegram bridge enabled, opening an approval or question also sends a short notice to the configured chat. Answering still happens in Agora (or, for terminal commands, only in the desktop panel). Setup and threat model: [BRIDGE.md](BRIDGE.md).
+
 ## Inbox
 
 `buildInbox` in `src/data/inbox.ts` groups, across rooms:

@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Chaque compte ne voit et n'écrit que SES salons et SES bots (ownerUid = uid).
-// Les connexions de bots (oauth_*) et les clés API scellées (bot_secrets) ne sont jamais accessibles depuis le navigateur.
+// Les connexions de bots (oauth_*), les clés API scellées (bot_secrets) et les jetons de bridge (bridge_secrets)
+// ne sont jamais accessibles depuis le navigateur. Le champ rooms/{id}.bridge est écrit uniquement par le serveur.
 // Sur users/{uid}, le client ne peut modifier que inboxReadIds (éléments déjà lus).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -33,7 +34,9 @@ service cloud.firestore {
         // archivedAt : horodatage ou null (salon actif). La suppression passe par deleteRoom.
         && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt == null || (request.resource.data.archivedAt is number && request.resource.data.archivedAt > 0))
         // La note partagée ne s'écrit que par le serveur (transaction avec version).
-        && resource.data.get('shared', null) == request.resource.data.get('shared', null);
+        && resource.data.get('shared', null) == request.resource.data.get('shared', null)
+        // Bridge config (token flags, allow-list) is server-only, like shared.
+        && resource.data.get('bridge', null) == request.resource.data.get('bridge', null);
 
       // messages, mémoire… : réservés au propriétaire du salon.
       // approvals et questions sont lisibles, mais seul le serveur les écrit :
