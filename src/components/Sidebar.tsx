@@ -43,6 +43,8 @@ interface SidebarProps {
   onSelectRoom: (id: string) => void;
   /** undefined = création impossible (mode local) */
   onCreateRoom?: (name: string) => Promise<void>;
+  /** Open the template / import dialog (new room only). */
+  onCreateFromSetup?: () => void;
   /** Renommer un salon ; undefined = indisponible (mode local) */
   onRenameRoom?: (roomId: string, name: string) => Promise<void>;
   /** Archiver / restaurer / supprimer ; undefined = indisponible (mode démo) */
@@ -70,6 +72,7 @@ export function Sidebar({
   currentRoomId,
   onSelectRoom,
   onCreateRoom,
+  onCreateFromSetup,
   onRenameRoom,
   onArchiveRoom,
   onUnarchiveRoom,
@@ -205,9 +208,22 @@ export function Sidebar({
               {error && <span className="room-new__error" role="alert">{error}</span>}
             </form>
           ) : (
-            <a className="channel channel--add" role="button" tabIndex={0} onClick={() => setAdding(true)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setAdding(true))}>
-              + Créer un salon
-            </a>
+            <>
+              <a className="channel channel--add" role="button" tabIndex={0} onClick={() => setAdding(true)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setAdding(true))}>
+                + Créer un salon
+              </a>
+              {onCreateFromSetup && (
+                <a
+                  className="channel channel--add"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onCreateFromSetup()}
+                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onCreateFromSetup())}
+                >
+                  + Modèle ou import…
+                </a>
+              )}
+            </>
           ))}
       </nav>
 

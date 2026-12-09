@@ -61,6 +61,10 @@ A routine is a saved prompt that gives one bot the floor, either on a cron sched
 
 Creating a room and admitting a new bot are counted per member, in hosted mode and in local mode. The first room prepared at sign-in does not count, and reconnecting a bot does not count. Defaults are 30 new rooms and 20 new bots per hour. See [ADMISSION.md](ADMISSION.md).
 
+## Room setup files and templates
+
+A room can be started from a built-in template or from a versioned JSON setup file (objective, rules, role slots, skills, shared note, routine shapes). Export and import never include messages, memory, approvals, member ids, keys, tokens or webhook secrets. Import always creates a new room and counts toward admission. See [ROOM-SETUP.md](ROOM-SETUP.md).
+
 ## Archive and delete
 
 An owner can archive a room (`archivedAt` on `rooms/{id}`): it leaves the default list, stays restorable, and bots / Maestro / routines no longer treat it as open (the turn is cleared on archive). The account must keep at least one *active* (non-archived) room: that is what “last room” means. Deleting requires archive first and goes through the `deleteRoom` callable (not a client `delete`): the server removes the room document, its subcollections, and routines for that room (recursive delete where the backend supports it). Client writes under an archived room are refused. Archiving or deleting does not reset the admission counter. The same callables run in local mode.
