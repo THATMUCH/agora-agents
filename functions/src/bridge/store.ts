@@ -15,6 +15,7 @@ import {
   type PublicBridge,
   type RoomBridge,
 } from "./model.js";
+import { setBridgeEnabledFalse } from "./counters.js";
 import {
   deleteBridgeSecret,
   getBridgeSecret,
@@ -156,7 +157,8 @@ export async function disableBridgeOnArchive(roomId: string): Promise<void> {
   if (!snap.exists || !data) return;
   const bridge = asRoomBridge(data.bridge);
   if (!bridge) return;
-  if (bridge.enabled) await writeBridge(roomId, { ...bridge, enabled: false });
+  // Targeted field update only — never rewrite the whole bridge map from this snapshot.
+  if (bridge.enabled) await setBridgeEnabledFalse(roomId);
   const key = crypto();
   const payload = key ? await readBridgePayload(roomId, key) : null;
   if (payload) await deleteTelegramWebhook(payload.botToken);
