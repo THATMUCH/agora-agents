@@ -12,10 +12,38 @@ const MAX_DESCRIPTION = 120;
 const MAX_PROJECT = 120;
 const SERVER_NAME_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const MARKER_RE = /<!--\s*agora-room:(?:start|end)\s*-->/gi;
+/** DNS / IPv4 hostnames after WHATWG lowercasing; labels must be non-empty. */
+const SAFE_HOSTNAME_RE = /^[a-z0-9.-]+$/;
+/** Unbracketed IPv6 as returned by URL.hostname (e.g. ::1). */
+const IPV6_HOSTNAME_RE = /^[0-9a-f:.]+$/;
+/** Bracketed IPv6 literal (e.g. [::1]). */
+const IPV6_BRACKET_RE = /^\[[0-9a-f:.]+\]$/;
 
 /** @param {string} origin */
 export function mcpUrl(origin) {
   return `${String(origin || "").replace(/\/+$/, "")}/mcp`;
+}
+
+/**
+ * Single-quote a value for a POSIX shell command (escape embedded quotes).
+ * @param {string} value
+ */
+export function shellSingleQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * True when the hostname is safe to embed in a shell command (no metacharacters).
+ * @param {string} hostname
+ */
+export function isSafeHostname(hostname) {
+  const host = String(hostname || "");
+  if (!host) return false;
+  if (IPV6_HOSTNAME_RE.test(host) || IPV6_BRACKET_RE.test(host)) return true;
+  if (!SAFE_HOSTNAME_RE.test(host)) return false;
+  // Labels non-empty: no leading/trailing/doubled dots.
+  if (host.startsWith(".") || host.endsWith(".") || host.includes("..")) return false;
+  return true;
 }
 
 /** @param {"local" | "cloud"} mode */
@@ -93,6 +121,16 @@ export function parseRoomOrigin(raw) {
     return { ok: false, error: "Origin path must be / or /mcp only (no token link)." };
   }
 
+  // Optional port is already numeric when URL parsed; reject empty or odd host:port forms.
+  if (url.port && !/^\d{1,5}$/.test(url.port)) {
+    return { ok: false, error: "Origin port must be numeric." };
+  }
+
+  // Refuse shell metacharacters that WHATWG still allows in a hostname (; ` & ' " $ () …).
+  if (!isSafeHostname(url.hostname)) {
+    return { ok: false, error: "Origin hostname must be a DNS name, IPv4 address, or IPv6 literal." };
+  }
+
   // Token-like path segments are already rejected by the path check; keep a belt for odd hosts.
   if (/sa[bclr]_[0-9a-f]{20,}/i.test(trimmed)) {
     return { ok: false, error: "Refusing to write a token or secret link. Use the public /mcp address only." };
@@ -159,8 +197,9 @@ export function formatAgoraProjectSection(input) {
       : "Cannot generate the Agora section: invalid origin.\n";
   }
   const url = mcpUrl(parsedOrigin.origin);
-  const claudeCmd = `claude mcp add --scope project --transport http ${server} ${url}`;
-  const museCmd = `muse mcp add ${server} --url ${url}`;
+  const quotedUrl = shellSingleQuote(url);
+  const claudeCmd = `claude mcp add --scope project --transport http ${server} ${quotedUrl}`;
+  const museCmd = `muse mcp add ${server} --url ${quotedUrl}`;
 
   const ctx = { roomName, project, description, mode, server, url, claudeCmd, museCmd };
   return lang === "fr" ? formatFrench(ctx) : formatEnglish(ctx);

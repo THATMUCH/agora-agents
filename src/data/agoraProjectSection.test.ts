@@ -43,8 +43,8 @@ describe("agora project section", () => {
     expect(body).toContain("**Mobile app**");
     expect(body).toContain("`acme/mobile-app`");
     expect(body).toContain("Ship the first public version");
-    expect(body).toContain(`claude mcp add --scope project --transport http salon ${CLOUD_ORIGIN}/mcp`);
-    expect(body).toContain(`muse mcp add salon --url ${CLOUD_ORIGIN}/mcp`);
+    expect(body).toContain(`claude mcp add --scope project --transport http salon '${CLOUD_ORIGIN}/mcp'`);
+    expect(body).toContain(`muse mcp add salon --url '${CLOUD_ORIGIN}/mcp'`);
     expect(body).toMatch(/Post only during your turn/i);
     expect(body).toMatch(/Never paste a secret/i);
     expect(body).toMatch(/Authorize/i);
@@ -173,16 +173,42 @@ describe("agora project section", () => {
     expect(parseRoomOrigin("https://exemple.web.app")).toEqual({ ok: true, origin: "https://exemple.web.app", hostname: "exemple.web.app" });
     expect(parseRoomOrigin("https://exemple.web.app/mcp")).toEqual({ ok: true, origin: "https://exemple.web.app", hostname: "exemple.web.app" });
     expect(parseRoomOrigin("http://127.0.0.1:4517/").ok).toBe(true);
+    expect(parseRoomOrigin("http://[::1]:4517/").ok).toBe(true);
     expect(parseRoomOrigin("https://x.web.app/$(touch /tmp/p)").ok).toBe(false);
     expect(parseRoomOrigin("https://x.web.app?x=1").ok).toBe(false);
     expect(parseRoomOrigin("https://user:pass@exemple.web.app").ok).toBe(false);
     expect(parseRoomOrigin("javascript:alert(1)").ok).toBe(false);
     expect(parseRoomOrigin("https://exemple.web.app/mcp/sab_0123456789abcdef0123456789abcdef").ok).toBe(false);
     expect(parseRoomOrigin("https://exemple.web.app\n/mcp").ok).toBe(false);
+    // Shell metacharacters in the hostname (WHATWG may accept them; we must not).
+    for (const bad of [
+      "https://x.web.app;id",
+      "https://x.web.app&id",
+      "http://a`id`.com",
+      "https://x.web.app'id",
+      'https://x.web.app"id',
+      "https://x.web.app$(id)",
+      "https://x.web.app(id)",
+      "https://x.web.app id",
+    ]) {
+      expect(parseRoomOrigin(bad).ok, bad).toBe(false);
+    }
     expect(isLoopbackHostname("127.0.0.1")).toBe(true);
     expect(isLoopbackHostname("localhost")).toBe(true);
     expect(isLoopbackHostname("::1")).toBe(true);
     expect(isLoopbackHostname("localhost.evil.com")).toBe(false);
+  });
+
+  it("single-quotes the MCP URL in generated shell commands", () => {
+    const body = formatAgoraProjectSection({
+      roomName: "Quoted",
+      origin: CLOUD_ORIGIN,
+      mode: "cloud",
+      language: "en",
+    });
+    expect(body).toContain(`claude mcp add --scope project --transport http salon '${CLOUD_ORIGIN}/mcp'`);
+    expect(body).toContain(`muse mcp add salon --url '${CLOUD_ORIGIN}/mcp'`);
+    expect(body).not.toMatch(/salon https:\/\/exemple\.web\.app\/mcp(?!')/);
   });
 
   it("restricts MCP server names to a shell-safe pattern", () => {

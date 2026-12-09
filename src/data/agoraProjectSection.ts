@@ -23,6 +23,8 @@ type SectionModule = {
   AGORA_SECTION_END: string;
   mcpUrl: (origin: string) => string;
   serverNameForMode: (mode: "local" | "cloud") => string;
+  shellSingleQuote: (value: string) => string;
+  isSafeHostname: (hostname: string) => boolean;
   stripAgoraMarkers: (text: string) => string;
   parseRoomOrigin: (raw: string) => ParseOriginOk | ParseOriginErr;
   isLoopbackHostname: (hostname: string) => boolean;
@@ -42,6 +44,8 @@ export const AGORA_SECTION_START = section.AGORA_SECTION_START;
 export const AGORA_SECTION_END = section.AGORA_SECTION_END;
 export const mcpUrl = section.mcpUrl;
 export const serverNameForMode = section.serverNameForMode;
+export const shellSingleQuote = section.shellSingleQuote;
+export const isSafeHostname = section.isSafeHostname;
 export const stripAgoraMarkers = section.stripAgoraMarkers;
 export const parseRoomOrigin = section.parseRoomOrigin;
 export const isLoopbackHostname = section.isLoopbackHostname;
