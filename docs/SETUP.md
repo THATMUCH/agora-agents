@@ -105,6 +105,33 @@ users from the console) when you invite someone.
 
 See [CONNECTING-BOTS.md](CONNECTING-BOTS.md), then optionally the [launcher](LAUNCHER.md).
 
+## 7. Read-only share link
+
+Off by default. In the sidebar, **Share / export…** lets the room owner create a public link at
+`https://<your-project>.web.app/share/<token>` (or your `PUBLIC_ORIGIN`).
+
+What the link shows:
+
+- Room name and optional description
+- Messages (text, system notes, proposal cards and their outcome)
+- Approval cards: title, kind, summary, status — not the raw command, working directory, or terminal output
+- Optionally the shared note and/or memory facts, if you tick those boxes when enabling
+
+What it never shows:
+
+- Member emails or user ids, bot ids, Connect screens, wake controls
+- Bot tokens, API keys, or any text that matches the secret filter (re-checked on read)
+- Technical journals (`detail`), chips, or command output
+
+The token is unguessable (`shr_` + 48 hex characters), stored only as a hash. Disable or rotate stops the old
+link at once. Archived and deleted rooms stop being shared. Unknown, revoked, and rotated tokens get the same
+empty “Not found” page. The page sends `X-Robots-Tag: noindex`, a strict Content-Security-Policy (no third-party
+scripts or embeds), and is rate limited. Turning sharing on or off is a server action; the browser cannot write
+the `share` field or the `room_shares` index (`firestore.rules`).
+
+You can also export a self-contained HTML or Markdown file from the same panel (useful for reviewers who should
+not hit your live instance).
+
 ## Updating
 
 ```bash
