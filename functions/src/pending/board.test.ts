@@ -182,8 +182,9 @@ test("two members: a non-decider is refused, the expected human may allow once",
     botIds: ["atlas"],
     memberUids: ["alice"],
     approvalPolicy: "routed",
+    lastHumanUid: "alice",
+    lastHumanAt: NOW - 1,
   });
-  store.setDoc("rooms/room1/messages/m1", { authorId: "human", authorUid: "alice", kind: "text", text: "please ship", ts: NOW - 1 });
   const board = new PendingBoard(store);
   const opened = await board.requestApproval(bot, { roomId: "room1", title: "Ship", summary: "ship it", kind: "other" }, NOW);
   assert.equal(opened.ok, true);
@@ -201,6 +202,36 @@ test("two members: a non-decider is refused, the expected human may allow once",
   assert.equal(allowed.record.decidedBy, "alice");
   assert.equal(typeof allowed.record.decidedAt, "number");
   assert.equal((await board.resolveApproval("owner", "room1", opened.record.id, { decision: "deny" }, NOW + 2)).ok, false);
+});
+
+test("forged client message authorUid/ts cannot make a member an expected decider", async () => {
+  const store = memoryStore();
+  store.setDoc("rooms/room1", {
+    ownerUid: "owner",
+    name: "General",
+    botIds: ["atlas"],
+    memberUids: ["alice", "mallory"],
+    approvalPolicy: "routed",
+    lastHumanUid: "alice",
+    lastHumanAt: NOW - 10,
+  });
+  // Attack from the review: Mallory plants a message with a future ts and her uid.
+  // Routing must ignore client message fields and keep lastHumanUid (alice).
+  store.setDoc("rooms/room1/messages/attack", {
+    authorId: "human",
+    authorUid: "mallory",
+    kind: "text",
+    text: "ship",
+    ts: 9e15,
+  });
+  const board = new PendingBoard(store);
+  const opened = await board.requestApproval(bot, { roomId: "room1", title: "Ship", summary: "ship it", kind: "other" }, NOW);
+  assert.equal(opened.ok, true);
+  if (!opened.ok) return;
+  assert.equal(opened.record.requestedBy, "alice");
+  assert.deepEqual(opened.record.expectedDeciders, ["alice", "owner"]);
+  assert.equal((await board.resolveApproval("mallory", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1)).ok, false);
+  assert.equal((await board.resolveApproval("alice", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1)).ok, true);
 });
 
 test("terminal command approvals ignore any_member and stay with the machine owner", async () => {

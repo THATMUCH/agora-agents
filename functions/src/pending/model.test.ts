@@ -114,8 +114,10 @@ test("settleApproval is single-use and records decidedBy", () => {
   assert.equal(second.changed, false);
 });
 
-test("legacy records without expectedDeciders fall back to every member", () => {
-  assert.deepEqual(effectiveDeciders(undefined, members), members);
-  assert.deepEqual(effectiveDeciders([], members), members);
-  assert.deepEqual(effectiveDeciders(["alice", "gone"], members), ["alice"]);
+test("effectiveDeciders falls back to the room owner only, never every member", () => {
+  assert.deepEqual(effectiveDeciders(undefined, members, "owner"), ["owner"]);
+  assert.deepEqual(effectiveDeciders([], members, "owner"), ["owner"]);
+  assert.deepEqual(effectiveDeciders(["alice", "gone"], members, "owner"), ["alice"]);
+  assert.deepEqual(effectiveDeciders(["gone"], members, "owner"), ["owner"]);
+  assert.deepEqual(effectiveDeciders(["gone"], members, ""), ["owner"]);
 });

@@ -25,57 +25,75 @@ service cloud.firestore {
         && roomData(room).archivedAt > 0;
     }
 
+    // Client human message create: authorUid must be the signed-in uid (mirrors functions/src/messageWrite.ts).
+    function humanMessageCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['authorId', 'authorUid', 'kind', 'text', 'ts', 'targets'])
+        && d.authorId == 'human'
+        && d.authorUid == request.auth.uid
+        && d.kind == 'text'
+        && d.text is string
+        && d.text.size() > 0
+        && d.text.size() <= 8000
+        && d.ts is number
+        && d.ts > request.time.toMillis() - 60000
+        && d.ts < request.time.toMillis() + 60000
+        && (!('targets' in d) || (d.targets is list && d.targets.size() <= 20));
+    }
+
     match /rooms/{room} {
       // Create and delete: createRoom / deleteRoom callables (admission cap, cascade).
       allow create, delete: if false;
       allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
         || request.auth.uid in resource.data.get('memberUids', []));
-      // Rename / archive stay owner-only. Owner and approvalPolicy may not be rewritten by a member.
+      // Rename / archive stay owner-only. lastHumanUid / lastHumanAt are server-only.
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 60
-        // Optional room description and tag (same bounds as src/data/roomMeta.ts).
         && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 120))
         && (!('tag' in request.resource.data) || (request.resource.data.tag is string && request.resource.data.tag.size() <= 20))
-        // archivedAt: timestamp or null (active room). Deletion goes through deleteRoom.
         && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt == null || (request.resource.data.archivedAt is number && request.resource.data.archivedAt > 0))
-        // approvalPolicy: routed (default) or any_member. Only the owner may change it.
         && (!('approvalPolicy' in request.resource.data) || request.resource.data.approvalPolicy in ['routed', 'any_member'])
-        // memberUids: short list of other human uids; owner stays separate.
         && (!('memberUids' in request.resource.data) || (
           request.resource.data.memberUids is list
           && request.resource.data.memberUids.size() <= 32
+          && !(resource.data.ownerUid in request.resource.data.memberUids)
         ))
-        // The shared note is written only by the server (versioned transaction).
-        && resource.data.get('shared', null) == request.resource.data.get('shared', null);
+        && resource.data.get('shared', null) == request.resource.data.get('shared', null)
+        && resource.data.get('lastHumanUid', null) == request.resource.data.get('lastHumanUid', null)
+        && resource.data.get('lastHumanAt', null) == request.resource.data.get('lastHumanAt', null);
 
-      // messages, memory…: readable by members. Approvals and questions are readable,
-      // but only the server writes them — a client cannot grant itself an approval.
-      // An archived room is read-only on the client.
+      // Messages: members may create a human text message only. Owner may update/delete
+      // (proposal cards). Approvals and questions stay server-only.
+      match /messages/{id} {
+        allow read: if signedIn() && roomMember(room);
+        allow create: if signedIn()
+          && roomMember(room)
+          && !roomIsArchived(room)
+          && humanMessageCreate();
+        allow update, delete: if signedIn()
+          && roomOwner(room)
+          && !roomIsArchived(room);
+      }
+
       match /{sub}/{id} {
         allow read: if signedIn() && roomMember(room);
-        // Members may post messages (for requester attribution). Approvals and
-        // questions stay server-only. Other subcollections stay owner-only.
         allow write: if signedIn()
+          && roomOwner(room)
           && !roomIsArchived(room)
           && sub != "approvals"
           && sub != "questions"
-          && (
-            (sub == "messages" && roomMember(room))
-            || roomOwner(room)
-          );
+          && sub != "messages";
       }
     }
 
-    // Bot registry: each account reads its own; writes go only through functions.
     match /bots/{bot} {
       allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
       allow write: if false;
     }
 
-    // Orchestrator / AI quota state: read-only, except the inbox read-id list.
     match /users/{user} {
       allow read: if signedIn() && request.auth.uid == user;
       allow create: if false;
@@ -86,7 +104,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Routines and webhook replay keys are written only by the server (admin SDK).
     match /routines/{routine} {
       allow read, write: if false;
     }

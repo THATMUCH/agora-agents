@@ -71,8 +71,9 @@ test("two members on SQLite: non-decider cannot allow; client still cannot write
     botIds: ["atlas"],
     memberUids: ["alice"],
     approvalPolicy: "routed",
+    lastHumanUid: "alice",
+    lastHumanAt: NOW - 1,
   });
-  await db.doc("rooms/room1/messages/m1").set({ authorId: "human", authorUid: "alice", kind: "text", text: "ship", ts: NOW - 1 });
 
   const opened = await board.requestApproval(
     bot,
@@ -92,6 +93,88 @@ test("two members on SQLite: non-decider cannot allow; client still cannot write
   const allowed = await board.resolveApproval("alice", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1);
   assert.equal(allowed.ok, true);
   assert.equal(allowed.record.decidedBy, "alice");
+
+  db.close();
+});
+
+test("SQLite writeForUi: create-only human messages; forged authorUid/ts and bot posts are refused", async () => {
+  const db = new DocDb(":memory:");
+  const board = new PendingBoard(docStore(db));
+  await db.doc("rooms/room1").set({
+    ownerUid: "local",
+    name: "General",
+    botIds: ["atlas"],
+    memberUids: ["mallory"],
+    approvalPolicy: "routed",
+    lastHumanUid: "local",
+    lastHumanAt: NOW - 10,
+  });
+  await db.doc("rooms/room1/messages/owner").set({ authorId: "human", authorUid: "local", kind: "text", text: "hi", ts: NOW - 5 });
+
+  // Forged authorUid / future ts / bot authorId cannot be posted through the UI API.
+  await assert.rejects(
+    () =>
+      writeForUi(db, {
+        op: "set",
+        path: "rooms/room1/messages/attack",
+        data: { authorId: "human", authorUid: "mallory", kind: "text", text: "ship", ts: Date.now() },
+      }),
+    Forbidden,
+  );
+  await assert.rejects(
+    () =>
+      writeForUi(db, {
+        op: "set",
+        path: "rooms/room1/messages/future",
+        data: { authorId: "human", authorUid: "local", kind: "text", text: "ship", ts: 9e15 },
+      }),
+    Forbidden,
+  );
+  await assert.rejects(
+    () =>
+      writeForUi(db, {
+        op: "set",
+        path: "rooms/room1/messages/as-bot",
+        data: { authorId: "atlas", authorUid: "local", kind: "text", text: "done", ts: Date.now() },
+      }),
+    Forbidden,
+  );
+  // Owner may update messages (proposal cards); that must not change lastHumanUid.
+  await writeForUi(db, {
+    op: "update",
+    path: "rooms/room1/messages/owner",
+    data: { authorUid: "mallory", ts: 9e15 },
+  });
+  assert.equal((await db.doc("rooms/room1").get()).data().lastHumanUid, "local");
+
+  // Planting a forged message via admin SDK still does not change expectedDeciders.
+  await db.doc("rooms/room1/messages/planted").set({
+    authorId: "human",
+    authorUid: "mallory",
+    kind: "text",
+    text: "ship",
+    ts: 9e15,
+  });
+  const opened = await board.requestApproval(
+    bot,
+    { roomId: "room1", title: "Ship", summary: "ship it", kind: "other", timeoutMs: 60_000 },
+    NOW,
+  );
+  assert.equal(opened.ok, true);
+  assert.equal(opened.record.requestedBy, "local");
+  assert.deepEqual(opened.record.expectedDeciders, ["local"]);
+  assert.equal((await board.resolveApproval("mallory", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1)).ok, false);
+
+  // A real human create updates lastHumanUid from the verified local uid.
+  const now = Date.now();
+  await writeForUi(db, {
+    op: "set",
+    path: "rooms/room1/messages/ok",
+    data: { authorId: "human", authorUid: "local", kind: "text", text: "go", ts: now },
+  });
+  const room = (await db.doc("rooms/room1").get()).data();
+  assert.equal(room.lastHumanUid, "local");
+  assert.equal(typeof room.lastHumanAt, "number");
 
   db.close();
 });

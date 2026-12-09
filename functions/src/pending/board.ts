@@ -1,5 +1,6 @@
 import { inRoom } from "../membership.js";
 import { isRoomArchived } from "../roomsLifecycle.js";
+import { requesterFromRoom } from "../messageWrite.js";
 import {
   type Actor,
   type ApprovalRecord,
@@ -240,7 +241,7 @@ export class PendingBoard {
     if (!sessionId) return fail("invalid-argument", "Invalid request (sessionId).");
     const room = await this.room(parsed.value.roomId);
     if (!room) return fail("not-found", "Unknown room.");
-    const routing = await this.routingFor(bot, room, parsed.value.roomId, parsed.value.kind);
+    const routing = this.routingFor(bot, room, parsed.value.roomId, parsed.value.kind);
     const record = buildApprovalRecord(
       {
         roomId: parsed.value.roomId,
@@ -269,7 +270,7 @@ export class PendingBoard {
     if (!sessionId) return fail("invalid-argument", "Invalid request (sessionId).");
     const room = await this.room(parsed.value.roomId);
     if (!room) return fail("not-found", "Unknown room.");
-    const routing = await this.routingFor(bot, room, parsed.value.roomId, "question");
+    const routing = this.routingFor(bot, room, parsed.value.roomId, "question");
     const record = buildQuestionRecord(
       {
         roomId: parsed.value.roomId,
@@ -309,10 +310,15 @@ export class PendingBoard {
     const room = await this.room(roomId);
     if (!room) return fail("not-found", "Unknown room.");
     const members = memberUidsOf(room);
+    const roomOwnerUid = typeof room.ownerUid === "string" ? room.ownerUid.trim() : "";
     const result = await this.store.transaction(async (tx) => {
       const record = asApproval(asRecord(await tx.getDoc(approvalPath(roomId, id))));
       if (!record || record.roomId !== roomId) return fail("not-found", "Unknown approval.");
-      const settled = settleApproval(record, { type: "resolve", decision: decision.data, actor: { kind: "human", uid }, members }, now);
+      const settled = settleApproval(
+        record,
+        { type: "resolve", decision: decision.data, actor: { kind: "human", uid }, members, roomOwnerUid },
+        now,
+      );
       if (settled.changed) await this.persistApproval(tx, settled.record);
       return settled.ok ? { ok: true as const, record: settled.record } : fail(settled.code, settled.error);
     });
@@ -326,14 +332,15 @@ export class PendingBoard {
     const room = await this.room(roomId);
     if (!room) return fail("not-found", "Unknown room.");
     const members = memberUidsOf(room);
+    const roomOwnerUid = typeof room.ownerUid === "string" ? room.ownerUid.trim() : "";
     const actor: Actor = { kind: "human", uid };
     const result = await this.store.transaction(async (tx) => {
       const record = asQuestion(asRecord(await tx.getDoc(questionPath(roomId, id))));
       if (!record || record.roomId !== roomId) return fail("not-found", "Unknown question.");
       const settled =
         body.action === "accept"
-          ? settleQuestion(record, { type: "accept", content: body.content, actor, members }, now)
-          : settleQuestion(record, { type: "decline", actor, members }, now);
+          ? settleQuestion(record, { type: "accept", content: body.content, actor, members, roomOwnerUid }, now)
+          : settleQuestion(record, { type: "decline", actor, members, roomOwnerUid }, now);
       if (settled.changed) await this.persistQuestion(tx, settled.record);
       return settled.ok ? { ok: true as const, record: settled.record } : fail(settled.code, settled.error);
     });
@@ -431,18 +438,19 @@ export class PendingBoard {
   }
 
   /**
-   * Requester = last human message author in the room when known, else the bot
-   * owner. Expected deciders follow the room policy (and machine owner for commands).
+   * Requester comes from server-written `lastHumanUid` on the room (set by the
+   * orchestrator when a validated human message is created). Client-written
+   * message fields are never consulted. Expected deciders follow the room policy.
    */
-  private async routingFor(
+  private routingFor(
     bot: BotCaller,
     room: Record<string, unknown>,
-    roomId: string,
+    _roomId: string,
     kind: Parameters<typeof computeExpectedDeciders>[0]["kind"],
-  ): Promise<{ requestedBy: string; expectedDeciders: string[] }> {
+  ): { requestedBy: string; expectedDeciders: string[] } {
     const members = memberUidsOf(room);
     const roomOwnerUid = typeof room.ownerUid === "string" ? room.ownerUid.trim() : "";
-    const requestedBy = (await this.findRequester(roomId, members)) || bot.ownerUid;
+    const requestedBy = requesterFromRoom(room, members, bot.ownerUid);
     const expectedDeciders = computeExpectedDeciders({
       members,
       roomOwnerUid,
@@ -453,21 +461,6 @@ export class PendingBoard {
       machineOwnerUid: bot.ownerUid,
     });
     return { requestedBy, expectedDeciders };
-  }
-
-  private async findRequester(roomId: string, members: readonly string[]): Promise<string | null> {
-    const messages = await this.store.listDocs(`rooms/${roomId}/messages`);
-    let best: { ts: number; uid: string } | null = null;
-    for (const item of messages) {
-      const data = item.data;
-      const authorUid = typeof data.authorUid === "string" ? data.authorUid.trim() : "";
-      const authorId = typeof data.authorId === "string" ? data.authorId.trim() : "";
-      const uid = members.includes(authorUid) ? authorUid : members.includes(authorId) && authorId !== "human" && authorId !== "orchestrator" ? authorId : "";
-      if (!uid) continue;
-      const ts = typeof data.ts === "number" ? data.ts : 0;
-      if (!best || ts >= best.ts) best = { ts, uid };
-    }
-    return best?.uid ?? null;
   }
 
   private async insert(

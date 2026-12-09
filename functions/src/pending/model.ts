@@ -269,14 +269,26 @@ export function computeExpectedDeciders(input: {
     const trimmed = uid.trim();
     if (trimmed && members.includes(trimmed) && !out.includes(trimmed)) out.push(trimmed);
   }
-  return out.length > 0 ? out : members.slice(0, 1);
+  if (out.length > 0) return out;
+  const owner = input.roomOwnerUid.trim();
+  return owner && members.includes(owner) ? [owner] : [];
 }
 
-/** Effective allow-list: stored deciders that are still members, or every member for legacy records. */
-export function effectiveDeciders(expectedDeciders: readonly string[] | undefined, members: readonly string[]): string[] {
-  if (!expectedDeciders || expectedDeciders.length === 0) return [...members];
-  const allowed = expectedDeciders.map((uid) => uid.trim()).filter((uid) => uid && members.includes(uid));
-  return allowed.length > 0 ? [...new Set(allowed)] : [...members];
+/**
+ * Effective allow-list: stored deciders that are still members.
+ * When none remain, fall back to the room owner only (never to every member).
+ * Legacy records without expectedDeciders also fall back to the owner.
+ */
+export function effectiveDeciders(
+  expectedDeciders: readonly string[] | undefined,
+  members: readonly string[],
+  roomOwnerUid = "",
+): string[] {
+  const owner = roomOwnerUid.trim();
+  const ownerFallback = owner && members.includes(owner) ? [owner] : members.slice(0, 1);
+  if (!expectedDeciders || expectedDeciders.length === 0) return ownerFallback;
+  const allowed = [...new Set(expectedDeciders.map((uid) => uid.trim()).filter((uid) => uid && members.includes(uid)))];
+  return allowed.length > 0 ? allowed : ownerFallback;
 }
 
 /**
@@ -288,6 +300,7 @@ export function authorizeResolver(
   members: readonly string[],
   agentId: string,
   expectedDeciders?: readonly string[],
+  roomOwnerUid = "",
 ): { ok: true; uid: string } | Fail {
   if (actor.kind === "bot") {
     const own = actor.botId === agentId;
@@ -297,7 +310,7 @@ export function authorizeResolver(
   if (!uid) return fail("unauthenticated", "Only an authenticated human can resolve this.");
   if (uid === agentId) return fail("permission-denied", "A bot cannot approve its own request.");
   if (!members.includes(uid)) return fail("permission-denied", "Only a member of this room can resolve this.");
-  const deciders = effectiveDeciders(expectedDeciders, members);
+  const deciders = effectiveDeciders(expectedDeciders, members, roomOwnerUid);
   if (!deciders.includes(uid)) {
     return fail("permission-denied", "This request is waiting for someone else to decide.");
   }
@@ -387,7 +400,7 @@ export function approvalLabel(record: Pick<ApprovalRecord, "title" | "action">):
 }
 
 export type ApprovalSettle =
-  | { type: "resolve"; decision: ParsedApprovalDecision; actor: Actor; members: readonly string[] }
+  | { type: "resolve"; decision: ParsedApprovalDecision; actor: Actor; members: readonly string[]; roomOwnerUid?: string }
   | { type: "timeout" }
   | { type: "cancel"; reason: string };
 
@@ -419,7 +432,7 @@ export function settleApproval(record: ApprovalRecord, action: ApprovalSettle, n
       record: { ...record, status: "cancelled", decision: { decision: "cancel", reason }, decidedAt: now },
     };
   }
-  const auth = authorizeResolver(action.actor, action.members, record.agentId, record.expectedDeciders);
+  const auth = authorizeResolver(action.actor, action.members, record.agentId, record.expectedDeciders, action.roomOwnerUid ?? "");
   if (!auth.ok) return { ...auth, record, changed: false };
   const decision = action.decision;
   if (decision.decision === "deny") return { ok: true, changed: true, record: denyApproval(record, "rejected", now, auth.uid) };
@@ -490,8 +503,8 @@ export function parseAnswer(fields: QuestionField[], content: unknown): { ok: tr
 }
 
 export type QuestionSettle =
-  | { type: "accept"; content: unknown; actor: Actor; members: readonly string[] }
-  | { type: "decline"; actor: Actor; members: readonly string[] }
+  | { type: "accept"; content: unknown; actor: Actor; members: readonly string[]; roomOwnerUid?: string }
+  | { type: "decline"; actor: Actor; members: readonly string[]; roomOwnerUid?: string }
   | { type: "timeout" }
   | { type: "cancel"; reason: string };
 
@@ -512,7 +525,7 @@ export function settleQuestion(record: QuestionRecord, action: QuestionSettle, n
     const reason = action.reason.trim().slice(0, 80) || "cancelled";
     return { ok: true, changed: true, record: { ...record, state: "cancelled", reason, decidedAt: now } };
   }
-  const auth = authorizeResolver(action.actor, action.members, record.agentId, record.expectedDeciders);
+  const auth = authorizeResolver(action.actor, action.members, record.agentId, record.expectedDeciders, action.roomOwnerUid ?? "");
   if (!auth.ok) return { ...auth, record, changed: false };
   if (action.type === "decline") {
     return { ok: true, changed: true, record: { ...record, state: "declined", reason: "declined", decidedBy: auth.uid, decidedAt: now } };
