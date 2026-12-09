@@ -30,6 +30,8 @@ service cloud.firestore {
         // Description et étiquette du salon : facultatives, bornées (comme dans src/data/roomMeta.ts).
         && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 120))
         && (!('tag' in request.resource.data) || (request.resource.data.tag is string && request.resource.data.tag.size() <= 20))
+        // Busy-input default while a bot holds the floor (issue #129). Omit = interrupt.
+        && (!('busyInputDefault' in request.resource.data) || request.resource.data.busyInputDefault in ['interrupt', 'queue', 'steer'])
         // archivedAt : horodatage ou null (salon actif). La suppression passe par deleteRoom.
         && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt == null || (request.resource.data.archivedAt is number && request.resource.data.archivedAt > 0))
         // La note partagée ne s'écrit que par le serveur (transaction avec version).

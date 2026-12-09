@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Agent, MemoryFact, MemoryFactKind, Message, PresenceInfo, RoomState, Skill, Task, TurnState } from "../types";
+import type { Agent, BusyInputMode, MemoryFact, MemoryFactKind, Message, PresenceInfo, RoomState, Skill, Task, TurnState } from "../types";
 import { ORCHESTRATOR } from "./agents";
 import { approvalErrorMessage, approvalState } from "./approvals";
 import { roomBots } from "./membership";
@@ -42,6 +42,8 @@ export interface RoomStore {
   /** Modifie un message existant (ex. carte à valider : statut, texte retouché). */
   updateMessage(id: string, patch: Partial<Pick<Message, "text" | "status">>): void;
   setTurn(patch: Partial<RoomState["turn"]>): void;
+  /** Room default for busy-input (interrupt / queue / steer). */
+  setBusyInputDefault(mode: BusyInputMode): void;
   /** Valider ou refuser la demande d'un bot : réservé à Admin. Échoue si elle n'est plus en attente. */
   resolveApproval(id: string, allow: boolean): Promise<void>;
   /** Affiche une page de messages plus anciens. Retourne false s'il n'y en a plus. */
@@ -195,6 +197,10 @@ export class MemoryRoomStore implements RoomStore {
 
   setTurn(patch: Partial<RoomState["turn"]>) {
     this.commit({ ...this.state, turn: { ...this.state.turn, ...patch } });
+  }
+
+  setBusyInputDefault(mode: BusyInputMode) {
+    this.commit({ ...this.state, busyInputDefault: mode });
   }
 
   async resolveApproval(id: string, allow: boolean) {

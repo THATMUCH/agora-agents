@@ -42,13 +42,24 @@ orchestrator engine changes it, always through conditional (transactional) updat
   message resets it to 0. When it reaches 5, the orchestrator concludes: a summary if the AI gives one, otherwise
   the note *"5 tours sans humain : je m'arrête et j'attends ta réponse."* The turn becomes `waiting_human`; there is
   never a 6th bot turn.
-- **Stale or late answers are dropped.** Each human message increments `epoch`; steps of an older round stop
+- **Stale or late answers are dropped.** Each human *text* message increments `epoch`; steps of an older round stop
   without writing. A reply from a bot that no longer holds the floor is ignored.
+- **Busy input (interrupt / queue / steer).** While a bot holds the floor, the composer can choose how a new human
+  message is delivered (`functions/src/busyInput.ts`). **Interrupt** (default, and the only behaviour when the room
+  is idle) is unchanged: a `kind: "text"` message starts a new round. **Queue** stores up to
+  `MAX_QUEUED_HUMAN` (3) items on `turn.queuedHuman` as `kind: "queued"` messages; when the round ends
+  (`release` or watchdog without relay), the first queued message is promoted to `kind: "text"` and starts
+  exactly one next round (FIFO). **Steer** stores a note on `turn.steers` as `kind: "steer"` without touching
+  `epoch` or `turnsSinceHuman`; an MCP bot receives `human_steer` on its next `set_status`, `work_note` or
+  `read_room`. API bots and Maestro thinking cannot be steered mid-request and fall back to queue. Rooms may set
+  `busyInputDefault`. A bot cannot write a steer (client human path only; MCP `post` always writes `kind: "text"`).
 - **Silent bots do not block the room.** The watchdog (`orchestratorWatchdog` in
   `functions/src/orchestratorTriggers.ts`, every minute, `Engine.checkTimeout`) gives the floor back to the human
   after 90 s without an answer (longer, up to 10 minutes, for a bot that reports its activity with `set_status`).
   It may hand the request to one other available bot instead, at most once per round and within the 5-turn limit.
+  A steer does not extend the watchdog clock (`since` / activity stay as they are).
 - The orchestrator's own messages, notes and cards never trigger a new step (`orchestratorOnMessage`).
+  Queued and steer messages are also ignored by the create trigger (`kind !== "text"`).
 - **The shared work log is not a message.** `work_start`, `work_note` and `work_done` update `rooms/{id}.shared` inside a transaction. They do not create a document under `messages`, so they do not start a turn. See [SHARED-CONTEXT.md](SHARED-CONTEXT.md).
 
 The engine rules are tested in `functions/src/engine.test.ts`.

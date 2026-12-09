@@ -341,9 +341,11 @@ export function demoStore(now = Date.now(), language?: string): MemoryRoomStore 
  * Demo-mode send: post the human message, then a labelled simulated orchestrator reply.
  * No network call and no secret. Empty input is ignored, like `sendHumanMessage`.
  */
-export function sendDemoHumanMessage(store: RoomStore, text: string, language?: string): void {
+export function sendDemoHumanMessage(store: RoomStore, text: string, language?: string, mode: import("../types").BusyInputMode = "interrupt"): void {
   const before = store.getSnapshot().messages.length;
-  sendHumanMessage(store, text);
-  if (store.getSnapshot().messages.length === before) return;
+  const result = sendHumanMessage(store, text, mode);
+  if (!result.ok || store.getSnapshot().messages.length === before) return;
+  // Only simulate a Maestro reply for a real interrupt (new round). Queue/steer wait.
+  if (result.mode !== "interrupt") return;
   store.postMessage({ authorId: "orchestrator", kind: "text", text: demoReplyText(language) });
 }

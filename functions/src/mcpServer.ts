@@ -1,6 +1,7 @@
 import { AGENT_NAME, HUMAN_NAME } from "./config.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { humanSteerPayload, type SteerNote } from "./busyInput.js";
 import { cleanBotFactKind } from "./memoryKinds.js";
 import { isContextEmpty, roleOf, type RoomContext } from "./roomContext.js";
 import { CHIP_KINDS, checkOutgoing, cleanChips, cleanDetail, containsSecret, type Chip } from "./guards.js";
@@ -58,6 +59,11 @@ export interface RoomGateway {
    */
   readShared(room?: string): Promise<SharedBoard | null>;
   mutateShared(room: string | undefined, change: (board: SharedBoard) => BoardUpdate): Promise<BoardUpdate>;
+  /**
+   * Take pending human steer notes for this bot while it holds the floor.
+   * Clears them so they are delivered once. Empty when it is not this bot's turn.
+   */
+  takeSteers(agentId: string): Promise<SteerNote[]>;
 }
 
 export interface McpDeps {
@@ -97,6 +103,13 @@ export function buildMcpServer(bot: { id: string; name: string; ownerUid?: strin
   const me = bot.name;
   // Chaque appel d'un bot prouve qu'il est connecté ; une erreur de suivi ne doit jamais bloquer l'outil.
   const seen = () => gateway.touch(agentId).catch(() => {});
+
+  /** Attach any pending human mid-turn notes (steer). Secret-checked when stored; labelled from the human. */
+  const withSteers = async <T extends Record<string, unknown>>(body: T): Promise<T & { human_steer?: ReturnType<typeof humanSteerPayload> }> => {
+    const notes = await gateway.takeSteers(agentId).catch(() => [] as SteerNote[]);
+    if (!notes.length) return body;
+    return { ...body, human_steer: humanSteerPayload(notes) };
+  };
 
   const server = new McpServer({ name: "salon-des-agents", version: "0.1.0" }, {
     instructions:
@@ -196,15 +209,17 @@ export function buildMcpServer(bot: { id: string; name: string; ownerUid?: strin
       const names = await gateway.botNames();
       const skills = (await gateway.skills(room)).map((s) => ({ name: s.name, description: s.description, owner: nameIn(names, s.owner) }));
       const ctx = await gateway.context(room).catch(() => null);
-      return reply({
-        context: ctx && !isContextEmpty(ctx) ? contextForBots(ctx, names) : null,
-        role: roleOf(ctx, agentId),
-        rules: await gateway.rules(room).catch(() => []),
-        shared: await sharedView(room).catch(() => null),
-        transcript: await transcript(limit ?? 20, room),
-        memory: await gateway.facts(30, room),
-        skills,
-      });
+      return reply(
+        await withSteers({
+          context: ctx && !isContextEmpty(ctx) ? contextForBots(ctx, names) : null,
+          role: roleOf(ctx, agentId),
+          rules: await gateway.rules(room).catch(() => []),
+          shared: await sharedView(room).catch(() => null),
+          transcript: await transcript(limit ?? 20, room),
+          memory: await gateway.facts(30, room),
+          skills,
+        }),
+      );
     },
   );
 
@@ -248,7 +263,7 @@ export function buildMcpServer(bot: { id: string; name: string; ownerUid?: strin
       const clean = text.trim().replace(/\s+/g, " ").slice(0, 80);
       if (clean && containsSecret(clean)) return reply({ ok: false, error: "Refusé : ça ressemble à un secret." }, true);
       await gateway.setActivity(agentId, clean || null);
-      return reply({ ok: true });
+      return reply(await withSteers({ ok: true }));
     },
   );
 
@@ -344,12 +359,14 @@ export function buildMcpServer(bot: { id: string; name: string; ownerUid?: strin
         if (!where.ok) return reply({ ok: false, error: where.error }, true);
         const result = await gateway.mutateShared(where.room, (board) => applyWork(board, { op, text, workId: work_id, by: agentId, now: now() }));
         if (!result.ok) return reply({ ok: false, error: result.error, code: result.code }, true);
-        return reply({ ok: true, log_version: result.board.logVersion, active: result.board.active.map((item) => item.id) });
+        const body = { ok: true as const, log_version: result.board.logVersion, active: result.board.active.map((item) => item.id) };
+        // Steer is delivered on work_note (and set_status / read_room), not on start/done.
+        return reply(op === "note" ? await withSteers(body) : body);
       },
     );
   };
   workTool("start", "Annonce un travail en cours dans le journal partagé (start). Les autres bots le voient. Ça n'écrit pas dans le fil et ça ne lance pas de tour.");
-  workTool("note", "Ajoute une précision au journal partagé (note). `work_id` est facultatif. Ça n'écrit pas dans le fil et ça ne lance pas de tour.");
+  workTool("note", "Ajoute une précision au journal partagé (note). `work_id` est facultatif. Ça n'écrit pas dans le fil et ça ne lance pas de tour. May also return a human_steer note from the human.");
   workTool("done", "Termine un travail en cours (done). Sans `work_id`, seulement si tu n'en as qu'un. Ça n'écrit pas dans le fil et ça ne lance pas de tour.");
 
   registerPendingTools(server, { bot, pending: deps.pending, now, sleep });

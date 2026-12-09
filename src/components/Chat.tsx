@@ -4,13 +4,14 @@ import { HUMAN, findAgent } from "../data/agents";
 import { buildThread } from "../data/approvals";
 import { MAX_TURNS_WITHOUT_HUMAN } from "../data/rules";
 import { activityOf, seenAgo } from "../data/presence";
-import type { Agent, Message, RoomState } from "../types";
+import type { Agent, BusyInputMode, Message, RoomState } from "../types";
 import { ApprovalCard, ApprovalTrace } from "./ApprovalCard";
 import { Composer } from "./Composer";
 import { MentionText } from "./MentionText";
 import { Avatar } from "./Sidebar";
 import { currentLanguage } from "../data/runtimeMode";
 import { roomLifecycleUi } from "../data/roomLifecycleUi";
+import { normalizeBusyInputDefault, resolveBusyMode } from "../data/busyInput";
 import { activeProposal, badgeFor, isQuestion, orchestratorTour, latestFact, parseBlocks, proposalTarget, railStatus } from "./chatLogic";
 
 const fmt = (ts: number) => new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -107,7 +108,7 @@ function ProposalCard({ m, onResolve, onAnswer }: { m: Message; onResolve: Resol
 }
 
 /** Trace d'une décision validée : ce qui s'est passé, et, si un bot est nommé, un bouton (un clic d'Admin) pour lui demander d'agir. */
-function ValidatedNote({ m, agents, onSend }: { m: Message; agents: Agent[]; onSend: (text: string) => void }) {
+function ValidatedNote({ m, agents, onSend }: { m: Message; agents: Agent[]; onSend: (text: string, mode?: BusyInputMode) => void }) {
   const [sent, setSent] = useState(false);
   const bot = !m.setup && !isQuestion(m) ? proposalTarget(m, agents) : null;
   return (
@@ -199,7 +200,7 @@ function Rail({ room, now, busy, onOpenMemory, onSelectBot }: {
 function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active }: {
   onResolve: Resolve;
   onAnswer: Answer;
-  onSend: (text: string) => void;
+  onSend: (text: string, mode?: BusyInputMode) => void;
   /** Id de la seule carte à trancher maintenant. */
   active: string | null;
   m: Message;
@@ -215,6 +216,8 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
     return <div className="system-note">{m.setup ? "✗ Branchement refusé" : isQuestion(m) ? "Question passée" : "✗ Décision refusée"} : « {m.text} »</div>;
   }
   if (m.kind === "system") return <div className="system-note">{m.text}</div>;
+  if (m.kind === "queued") return <div className="system-note">Queued · « {m.text} »</div>;
+  if (m.kind === "steer") return <div className="system-note">Note to running bot · « {m.text} »</div>;
 
   const agent = findAgent(agents, m.authorId);
   // Auteur inconnu (ex. bot retiré de la liste) : on l'affiche tel quel, jamais sous le nom de l'humain.
@@ -293,12 +296,13 @@ export function Chat({
   onResolveApproval,
   onOpenMemory,
   onSelectBot,
+  onBusyDefaultChange,
 }: {
   room: RoomState;
   roomName: string;
   /** Archived rooms: composer is hidden; Maestro and bots stay silent server-side. */
   archived?: boolean;
-  onSend: (text: string) => void;
+  onSend: (text: string, mode?: BusyInputMode) => void;
   onInterrupt: () => void;
   /** Affiche une page de messages plus anciens. */
   onLoadOlder: () => Promise<boolean>;
@@ -307,12 +311,15 @@ export function Chat({
   onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
+  onBusyDefaultChange?: (mode: BusyInputMode) => void;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const now = useNow(10_000);
   const { turn } = room;
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
+  const steerResolved = resolveBusyMode("steer", { id: turn.speakerId, mode: speaker?.mode ?? null });
+  const steerFallbackHint = steerResolved.fallback ? steerResolved.reason : null;
   const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
   const active = activeProposal(room.messages)?.id ?? null;
   const { thread, waiting } = buildThread(room.messages, room.approvals, now, !!room.hasOlderMessages);
@@ -395,6 +402,10 @@ export function Chat({
           onSend={onSend}
           disabled={archived}
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
+          busy={busy}
+          busyDefault={normalizeBusyInputDefault(room.busyInputDefault)}
+          steerFallbackHint={steerFallbackHint}
+          onBusyDefaultChange={onBusyDefaultChange}
         />
       </main>
       <Rail room={room} now={now} busy={busy} onOpenMemory={onOpenMemory} onSelectBot={onSelectBot} />

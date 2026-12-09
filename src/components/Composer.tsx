@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import type { Agent, RoomState } from "../types";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Agent, BusyInputMode, RoomState } from "../types";
+import { BUSY_MODE_HINT, BUSY_MODE_LABEL, normalizeBusyInputDefault } from "../data/busyInput";
 import { resolveSelectedAgentTargetIds, stageAddressedBotIds, type SelectedAgentMention } from "../data/agentMentions";
 import { isOnline, restOf } from "../data/presence";
 import { Avatar } from "./Sidebar";
@@ -9,6 +10,8 @@ const MENTION_BEFORE_CARET = /(^|\s)@([\p{L}\p{N}-]*)$/u;
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+const MODES: BusyInputMode[] = ["interrupt", "queue", "steer"];
+
 export function Composer({
   agents,
   presence,
@@ -16,14 +19,26 @@ export function Composer({
   onSend,
   disabled = false,
   disabledReason,
+  busy = false,
+  busyDefault = "interrupt",
+  steerFallbackHint = null,
+  onBusyDefaultChange,
 }: {
   agents: Agent[];
   presence: RoomState["presence"];
   roomName: string;
-  onSend: (text: string) => void;
+  onSend: (text: string, mode: BusyInputMode) => void;
   /** Archived rooms: hide the input and show a short explanation. */
   disabled?: boolean;
   disabledReason?: string;
+  /** True while a bot (or Maestro) holds the floor — show busy-input modes. */
+  busy?: boolean;
+  /** Room default when the composer opens while busy. */
+  busyDefault?: BusyInputMode;
+  /** Shown when the current speaker cannot receive steer (API / Maestro). */
+  steerFallbackHint?: string | null;
+  /** Persist the chosen mode as this room's default. */
+  onBusyDefaultChange?: (mode: BusyInputMode) => void;
 }) {
   // On peut mentionner les bots (ils reçoivent la parole) ET Maestro, l'orchestrateur (elle répond elle-même).
   const mentionable = agents.filter((a) => a.mode === "mcp" || a.mode === "api" || a.mode === "driven");
@@ -32,8 +47,14 @@ export function Composer({
   const [active, setActive] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null); // position du « @ » fermé avec Échap
   const [selected, setSelected] = useState<SelectedAgentMention[]>([]);
+  const [mode, setMode] = useState<BusyInputMode>(() => normalizeBusyInputDefault(busyDefault));
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingCaret = useRef<number | null>(null);
+
+  // When the room becomes busy, reset to the room default.
+  useEffect(() => {
+    if (busy) setMode(normalizeBusyInputDefault(busyDefault));
+  }, [busy, busyDefault]);
 
   const match = MENTION_BEFORE_CARET.exec(draft.slice(0, caret));
   const atIndex = match ? caret - match[2].length - 1 : -1;
@@ -73,7 +94,7 @@ export function Composer({
     setCaret(0);
     setDismissedAt(null);
     setSelected([]);
-    onSend(text);
+    onSend(text, busy ? mode : "interrupt");
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -137,6 +158,32 @@ export function Composer({
             );
           })}
         </ul>
+      )}
+      {busy && (
+        <div className="composer-busy" role="group" aria-label="How to deliver this message">
+          {MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={mode === m ? "composer-busy__opt composer-busy__opt--on" : "composer-busy__opt"}
+              title={BUSY_MODE_HINT[m]}
+              aria-pressed={mode === m}
+              onClick={() => setMode(m)}
+            >
+              {BUSY_MODE_LABEL[m]}
+            </button>
+          ))}
+          {mode === "steer" && steerFallbackHint && (
+            <p className="composer-busy__fallback" role="status">
+              {steerFallbackHint}
+            </p>
+          )}
+          {onBusyDefaultChange && mode !== normalizeBusyInputDefault(busyDefault) && (
+            <button type="button" className="composer-busy__default" onClick={() => onBusyDefaultChange(mode)}>
+              Use as room default
+            </button>
+          )}
+        </div>
       )}
       <div className="composer">
         <input

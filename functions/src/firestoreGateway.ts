@@ -1,3 +1,4 @@
+import { cleanSteerNotes } from "./busyInput.js";
 import { AGENT_NAME } from "./config.js";
 import { adminDb } from "./admin.js";
 import { healthPatch } from "./orchestratorHealth.js";
@@ -209,6 +210,22 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
         if (!applied.ok) return applied;
         tx.update(ref, { shared: applied.stored });
         return { ok: true as const, board: applied.board };
+      });
+    },
+
+    async takeSteers(agentId) {
+      const w = await waitingRoom();
+      if (!w) return [];
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(w.ref);
+        const data = snap.data();
+        if (!data || isRoomArchived(data)) return [];
+        const turn = data.turn as { state?: string; speakerId?: string | null; steers?: unknown } | undefined;
+        if (!turn || turn.state !== "waiting_bot" || turn.speakerId !== agentId) return [];
+        const steers = cleanSteerNotes(turn.steers);
+        if (!steers.length) return [];
+        tx.update(w.ref, { "turn.steers": [] });
+        return steers;
       });
     },
   };

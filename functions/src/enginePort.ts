@@ -60,6 +60,15 @@ export function roomPort(roomId: string, uid: string): RoomPort {
       await ref.collection("messages").add({ authorId: "orchestrator", kind: m.kind, text: m.text, ts: Date.now(), ...(m.status ? { status: m.status } : {}) });
     },
 
+    async promoteQueued(id) {
+      const msg = ref.collection("messages").doc(id);
+      const snap = await msg.get();
+      if (!snap.exists) return;
+      const data = snap.data();
+      if (data?.authorId !== "human" || data?.kind !== "queued") return;
+      await msg.update({ kind: "text" });
+    },
+
     async tasks(): Promise<PlanTask[]> {
       const snap = await ref.collection("tasks").orderBy("createdAt").limit(60).get();
       return snap.docs.map((d) => {

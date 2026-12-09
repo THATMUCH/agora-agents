@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PlanTask } from "./plan.js";
 import type { RoomContext } from "./roomContext.js";
-import { relayInstruction, BOT_TIMEOUT_MS, ORCHESTRATOR_STUCK_MS, Engine, IDLE_TURN, MAX_TURNS_WITHOUT_HUMAN, PRESENCE_WINDOW_MS, type Brain, type BrainDecision, type BrainInput, type BotInfo, type Msg, type RoomPort, type Turn } from "./engine.js";
+import { relayInstruction, BOT_TIMEOUT_MS, ORCHESTRATOR_STUCK_MS, Engine, IDLE_TURN, MAX_TURNS_WITHOUT_HUMAN, PRESENCE_WINDOW_MS, sessionMessages, type Brain, type BrainDecision, type BrainInput, type BotInfo, type Msg, type RoomPort, type Turn } from "./engine.js";
 
 const NOW = 10_000_000;
 
@@ -33,6 +33,10 @@ function fakePort(bots: BotInfo[]) {
     async post(m) {
       state.msgs.push({ id: `m${++state.seq}`, authorId: "orchestrator", kind: m.kind, text: m.text, ts: NOW + state.seq });
       if (m.status) (state.msgs[state.msgs.length - 1] as Msg & { status?: string }).status = m.status;
+    },
+    async promoteQueued(id) {
+      const msg = state.msgs.find((m) => m.id === id);
+      if (msg && msg.authorId === "human" && msg.kind === "queued") msg.kind = "text";
     },
     async addFact(f) {
       state.facts.push(f);
@@ -778,4 +782,90 @@ test("API bot: when one AI fails, another available bot takes over; a second fai
   assert.equal(both.state.turn.state, "waiting_human");
   assert.equal(both.state.msgs.filter((m) => m.text.includes("prend le relais")).length, 1);
   assert.ok(both.state.msgs.some((m) => /Other : En panne\. La main est à Admin\./.test(m.text)));
+});
+
+test("queue: running reply is kept; one next round starts with queued messages in order", async () => {
+  const t = setup([bot("atlas", "Atlas")], null);
+  await t.engine.onHuman(t.add("human", "first ask"));
+  assert.equal(t.state.turn.speakerId, "atlas");
+  const epochWhileWorking = t.state.turn.epoch;
+  const q1 = t.add("human", "also handle leap years", "queued");
+  const q2 = t.add("human", "and time zones", "queued");
+  t.state.turn = {
+    ...t.state.turn,
+    queuedHuman: [
+      { id: q1.id, text: q1.text, ts: q1.ts },
+      { id: q2.id, text: q2.text, ts: q2.ts },
+    ],
+  };
+  // Bot finishes without an interrupt: epoch for this round stays until release drains the queue.
+  const reply = t.add("atlas", "done with first ask");
+  t.state.turn = { ...t.state.turn, speakerId: null };
+  await t.engine.onBotReply(reply);
+  assert.equal(t.state.msgs.some((m) => m.id === reply.id && m.text === "done with first ask"), true);
+  // Queue drain started a new round for q1.
+  assert.ok(t.state.turn.epoch > epochWhileWorking);
+  assert.equal(t.state.turn.handled, q1.id);
+  assert.equal(t.state.turn.turnsSinceHuman, 0);
+  assert.equal(t.state.turn.queuedHuman?.length, 1);
+  assert.equal(t.state.turn.queuedHuman?.[0].id, q2.id);
+  assert.equal(q1.kind, "text"); // promoted
+  assert.equal(t.state.turn.speakerId, "atlas");
+});
+
+test("steer: does not bump epoch or turnsSinceHuman; watchdog clock unchanged", async () => {
+  const room = fakePort([bot("atlas", "Atlas")]);
+  let now = NOW;
+  const engine = new Engine(room.port, null, () => now);
+  await engine.onHuman(room.add("human", "long job"));
+  const epoch = room.state.turn.epoch;
+  const since = room.state.turn.since;
+  const turns = room.state.turn.turnsSinceHuman;
+  room.state.turn = {
+    ...room.state.turn,
+    steers: [{ id: "s1", text: "also handle leap years", ts: now }],
+  };
+  // Steer must not look like a human text round.
+  assert.equal(room.state.turn.epoch, epoch);
+  assert.equal(room.state.turn.turnsSinceHuman, turns);
+  assert.equal(room.state.turn.since, since);
+  // Watchdog still uses the original since / activity — a steer alone does not renew the turn.
+  now = since + BOT_TIMEOUT_MS + 1;
+  assert.equal(await engine.checkTimeout(), true);
+  assert.equal(room.state.turn.state, "waiting_human");
+  assert.deepEqual(room.state.turn.steers, []);
+});
+
+test("queue after turn cap: drained message still resets turnsSinceHuman for the next round", async () => {
+  const t = setup([bot("atlas", "Atlas")], null);
+  t.state.turn = {
+    ...IDLE_TURN,
+    state: "waiting_bot",
+    speakerId: null,
+    lastSpeakerId: "atlas",
+    turnsSinceHuman: MAX_TURNS_WITHOUT_HUMAN - 1,
+    epoch: 2,
+    since: NOW,
+  };
+  const queued = t.add("human", "next ask after cap", "queued");
+  t.state.turn = { ...t.state.turn, queuedHuman: [{ id: queued.id, text: queued.text, ts: queued.ts }] };
+  const reply = t.add("atlas", "last bot reply");
+  await t.engine.onBotReply(reply);
+  // Cap concludes, then release drains the queue into a fresh human round.
+  assert.equal(t.state.turn.turnsSinceHuman, 0);
+  assert.equal(t.state.turn.handled, queued.id);
+  assert.equal(queued.kind, "text");
+});
+
+test("sessionMessages ignores steer and queued kinds when finding the last human text", () => {
+  const msgs: Msg[] = [
+    { id: "1", authorId: "human", kind: "text", text: "start", ts: 1 },
+    { id: "2", authorId: "atlas", kind: "text", text: "working", ts: 2 },
+    { id: "3", authorId: "human", kind: "steer", text: "note", ts: 3 },
+    { id: "4", authorId: "human", kind: "queued", text: "later", ts: 4 },
+  ];
+  assert.deepEqual(
+    sessionMessages(msgs).map((m) => m.id),
+    ["1", "2", "3", "4"],
+  );
 });

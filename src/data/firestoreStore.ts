@@ -1,9 +1,10 @@
 import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
-import type { MemoryFact, MemoryFactKind, Message, RoomState, Skill, Task } from "../types";
+import type { BusyInputMode, MemoryFact, MemoryFactKind, Message, RoomState, Skill, Task } from "../types";
 import { ORCHESTRATOR, botAgent } from "./agents";
 import { APPROVAL_WINDOW, approvalFromData, type RoomApproval } from "./approvals";
 import { resolveApproval } from "./approvalsApi";
+import { normalizeBusyInputDefault } from "./busyInput";
 import { hasMoreMessages, MESSAGE_WINDOW, newestFirstToChronological, nextMessageLimit } from "./messageWindow";
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
@@ -169,7 +170,13 @@ export class FirestoreRoomStore implements RoomStore {
         const data = s.data();
         const ids = data?.botIds;
         this.botIds = Array.isArray(ids) ? ids.map(String) : null; // pas de liste = tous les bots du compte
-        this.commit({ ...(data?.turn ? { turn: data.turn } : {}), context: contextFromData(data?.context), shared: boardFromData(data?.shared), ...this.membership() });
+        this.commit({
+          ...(data?.turn ? { turn: data.turn } : {}),
+          busyInputDefault: normalizeBusyInputDefault(data?.busyInputDefault),
+          context: contextFromData(data?.context),
+          shared: boardFromData(data?.shared),
+          ...this.membership(),
+        });
       },
       onError,
     );
@@ -289,5 +296,11 @@ export class FirestoreRoomStore implements RoomStore {
     // Champ par champ : le serveur (Maestro) écrit aussi dans `turn`, on ne doit jamais écraser ses valeurs avec une copie périmée.
     const fields = Object.fromEntries(Object.entries(patch).map(([k, v]) => [`turn.${k}`, v]));
     void updateDoc(this.roomRef, fields).catch(console.error);
+  }
+
+  setBusyInputDefault(mode: BusyInputMode) {
+    const busyInputDefault = normalizeBusyInputDefault(mode);
+    this.commit({ busyInputDefault });
+    void updateDoc(this.roomRef, { busyInputDefault }).catch(console.error);
   }
 }
