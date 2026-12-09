@@ -17,7 +17,7 @@ const ROOM = /^rooms\/[^/]+$/;
 const ROOM_SUB_COL = new RegExp(`^rooms/[^/]+/${READ_SUB}$`);
 const ROOM_SUB_DOC = new RegExp(`^rooms/[^/]+/${WRITE_SUB}/[^/]+$`);
 const ROOM_MESSAGE = /^rooms\/[^/]+\/messages\/[^/]+$/;
-const SERVER_ROOM_FIELDS = new Set(["shared", "ownerUid", "lastHumanUid", "lastHumanAt"]);
+const SERVER_ROOM_FIELDS = new Set(["shared", "share", "ownerUid", "lastHumanUid", "lastHumanAt"]);
 
 const deny = (path: string): never => {
   throw new Forbidden(`Accès refusé : ${path}`);
@@ -63,7 +63,7 @@ export async function writeForUi(db: DocDb, raw: { op?: unknown; path?: unknown;
   }
   if (ROOM.test(path)) {
     if (op === "delete") deny(path);
-    if (op === "set" && (data.ownerUid !== LOCAL_UID || "shared" in data || db.read(path))) deny(path);
+    if (op === "set" && (data.ownerUid !== LOCAL_UID || "shared" in data || "share" in data || db.read(path))) deny(path);
     if (op === "update") {
       if (Object.keys(data).some((k) => SERVER_ROOM_FIELDS.has(k.split(".")[0]))) deny(path);
       if ("memberUids" in data) {
