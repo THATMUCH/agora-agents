@@ -131,7 +131,18 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
         />
       )}
       {managing && <RoomMembers roomName={room.name} accountBots={state.accountBots} roomBotIds={state.roomBotIds} presence={state.presence} onChange={(ids) => store.setRoomBots(ids)} onClose={() => setManaging(false)} />}
-      {connecting && <ConnectBot agents={state.agents} presence={state.presence} messages={state.messages} roomName={room.name} onTest={postHuman} onClose={() => setConnecting(false)} />}
+      {connecting && (
+        <ConnectBot
+          agents={state.agents}
+          presence={state.presence}
+          messages={state.messages}
+          roomName={room.name}
+          roomDescription={room.description}
+          roomProject={room.project}
+          onTest={postHuman}
+          onClose={() => setConnecting(false)}
+        />
+      )}
       {profileBot && (
         <BotProfile
           bot={profileBot}

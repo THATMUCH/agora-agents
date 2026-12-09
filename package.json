@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "bin": {
+    "agora-room": "./tools/agora-room/agora-room.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -14,7 +17,8 @@
     "local:build": "node local/build.mjs",
     "local": "npm run local:build && node local/dist/app/cli.cjs",
     "desktop": "npm run local:build && electron local/dist/app",
-    "desktop:package": "npm run local:build && node local/package.mjs"
+    "desktop:package": "npm run local:build && node local/package.mjs",
+    "agora-room": "node tools/agora-room/agora-room.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",
