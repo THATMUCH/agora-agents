@@ -200,8 +200,15 @@ export class MemoryRoomStore implements RoomStore {
   async resolveApproval(id: string, allow: boolean) {
     const current = this.state.approvals.find((a) => a.id === id);
     if (!current || approvalState(current, Date.now()) !== "pending") throw new Error(approvalErrorMessage({ code: "failed-precondition" }));
+    if (current.expectedDeciders && current.expectedDeciders.length > 0 && !current.expectedDeciders.includes("local")) {
+      throw new Error(approvalErrorMessage({ code: "permission-denied", message: "This request is waiting for someone else to decide." }));
+    }
     const status = allow ? ("allowed" as const) : ("denied" as const);
-    this.commit({ ...this.state, approvals: this.state.approvals.map((a) => (a.id === id ? { ...a, status } : a)) });
+    const decidedAt = Date.now();
+    this.commit({
+      ...this.state,
+      approvals: this.state.approvals.map((a) => (a.id === id ? { ...a, status, decidedBy: "local", decidedAt } : a)),
+    });
   }
 
   /** Hors Firestore, la présence n'existe pas : ce setter sert aux tests et au développement local. */

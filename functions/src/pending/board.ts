@@ -9,9 +9,11 @@ import {
   approvalDecisionSchema,
   approvalLabel,
   approvalPatch,
+  approvalPolicyOf,
   authorizeResolver,
   buildApprovalRecord,
   buildQuestionRecord,
+  computeExpectedDeciders,
   isDocId,
   memberUidsOf,
   parseApprovalRequest,
@@ -27,8 +29,8 @@ import type { DocReader, PendingStore } from "./store.js";
  * Pending approvals and structured questions stored as room documents.
  * Hosted Firestore and the local SQLite store use the same records. Writing
  * them does not create a chat message, so it does not start a bot turn.
- * Timeout denies an approval and cancels a question. A human member resolves;
- * the requesting bot cannot.
+ * Timeout denies an approval and cancels a question. Only an expected human
+ * decider resolves; the requesting bot cannot.
  */
 
 export interface BotCaller {
@@ -48,6 +50,10 @@ export type PublicApproval = {
   action: ApprovalRecord["action"];
   status: ApprovalRecord["status"];
   decision?: ApprovalRecord["decision"];
+  requestedBy: string;
+  expectedDeciders: string[];
+  decidedBy?: string;
+  decidedAt?: number;
   createdAt: number;
   expiresAt: number;
 };
@@ -63,6 +69,10 @@ export type PublicQuestion = {
   state: QuestionRecord["state"];
   content?: QuestionRecord["content"];
   reason?: string;
+  requestedBy: string;
+  expectedDeciders: string[];
+  decidedBy?: string;
+  decidedAt?: number;
   createdAt: number;
   expiresAt: number;
 };
@@ -92,12 +102,40 @@ function isState(value: unknown): value is QuestionRecord["state"] {
   return value === "pending" || value === "accepted" || value === "declined" || value === "cancelled";
 }
 
+function asStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim());
+}
+
+function legacyDecidedBy(data: Record<string, unknown>): string | undefined {
+  if (typeof data.decidedBy === "string" && data.decidedBy.trim()) return data.decidedBy.trim();
+  if (typeof data.resolvedBy === "string" && data.resolvedBy.trim()) return data.resolvedBy.trim();
+  if (typeof data.respondedBy === "string" && data.respondedBy.trim()) return data.respondedBy.trim();
+  return undefined;
+}
+
+function legacyDecidedAt(data: Record<string, unknown>): number | undefined {
+  if (typeof data.decidedAt === "number") return data.decidedAt;
+  if (typeof data.resolvedAt === "number") return data.resolvedAt;
+  return undefined;
+}
+
 function asApproval(data: Record<string, unknown> | null): ApprovalRecord | null {
   if (!data || data.kind !== "approval" || typeof data.id !== "string" || !isStatus(data.status)) return null;
   if (typeof data.roomId !== "string" || typeof data.sessionId !== "string" || typeof data.agentId !== "string") return null;
   if (typeof data.createdAt !== "number" || typeof data.expiresAt !== "number") return null;
   if (!data.action || typeof data.action !== "object" || !Array.isArray(data.options)) return null;
-  return data as unknown as ApprovalRecord;
+  const requestedBy = typeof data.requestedBy === "string" && data.requestedBy.trim() ? data.requestedBy.trim() : "";
+  const expectedDeciders = asStringList(data.expectedDeciders);
+  const decidedBy = legacyDecidedBy(data);
+  const decidedAt = legacyDecidedAt(data);
+  return {
+    ...(data as unknown as ApprovalRecord),
+    requestedBy,
+    expectedDeciders,
+    ...(decidedBy ? { decidedBy } : {}),
+    ...(decidedAt !== undefined ? { decidedAt } : {}),
+  };
 }
 
 function asQuestion(data: Record<string, unknown> | null): QuestionRecord | null {
@@ -105,7 +143,17 @@ function asQuestion(data: Record<string, unknown> | null): QuestionRecord | null
   if (typeof data.roomId !== "string" || typeof data.sessionId !== "string" || typeof data.agentId !== "string") return null;
   if (typeof data.createdAt !== "number" || typeof data.expiresAt !== "number" || typeof data.message !== "string") return null;
   if (!Array.isArray(data.fields)) return null;
-  return data as unknown as QuestionRecord;
+  const requestedBy = typeof data.requestedBy === "string" && data.requestedBy.trim() ? data.requestedBy.trim() : "";
+  const expectedDeciders = asStringList(data.expectedDeciders);
+  const decidedBy = legacyDecidedBy(data);
+  const decidedAt = legacyDecidedAt(data);
+  return {
+    ...(data as unknown as QuestionRecord),
+    requestedBy,
+    expectedDeciders,
+    ...(decidedBy ? { decidedBy } : {}),
+    ...(decidedAt !== undefined ? { decidedAt } : {}),
+  };
 }
 
 async function readIndex(reader: DocReader, sessionId: string): Promise<string[]> {
@@ -150,6 +198,10 @@ export function publishApproval(record: ApprovalRecord): PublicApproval {
     action: structuredClone(record.action),
     status: record.status,
     ...(record.decision ? { decision: structuredClone(record.decision) } : {}),
+    requestedBy: record.requestedBy,
+    expectedDeciders: [...record.expectedDeciders],
+    ...(record.decidedBy ? { decidedBy: record.decidedBy } : {}),
+    ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
   };
@@ -167,6 +219,10 @@ export function publishQuestion(record: QuestionRecord): PublicQuestion {
     state: record.state,
     ...(record.content ? { content: structuredClone(record.content) } : {}),
     ...(record.reason ? { reason: record.reason } : {}),
+    requestedBy: record.requestedBy,
+    expectedDeciders: [...record.expectedDeciders],
+    ...(record.decidedBy ? { decidedBy: record.decidedBy } : {}),
+    ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
   };
@@ -182,6 +238,9 @@ export class PendingBoard {
     if (!gate.ok) return gate;
     const sessionId = sessionForBot(bot.id, parsed.value.sessionId);
     if (!sessionId) return fail("invalid-argument", "Invalid request (sessionId).");
+    const room = await this.room(parsed.value.roomId);
+    if (!room) return fail("not-found", "Unknown room.");
+    const routing = await this.routingFor(bot, room, parsed.value.roomId, parsed.value.kind);
     const record = buildApprovalRecord(
       {
         roomId: parsed.value.roomId,
@@ -190,6 +249,8 @@ export class PendingBoard {
         agentName: gate.name,
         title: parsed.value.title,
         action: { kind: parsed.value.kind, summary: parsed.value.summary, ...(parsed.value.command ? { command: parsed.value.command } : {}), ...(parsed.value.cwd ? { cwd: parsed.value.cwd } : {}) },
+        requestedBy: routing.requestedBy,
+        expectedDeciders: routing.expectedDeciders,
         timeoutMs: parsed.value.timeoutMs,
       },
       now,
@@ -206,6 +267,9 @@ export class PendingBoard {
     if (!gate.ok) return gate;
     const sessionId = sessionForBot(bot.id, parsed.value.sessionId);
     if (!sessionId) return fail("invalid-argument", "Invalid request (sessionId).");
+    const room = await this.room(parsed.value.roomId);
+    if (!room) return fail("not-found", "Unknown room.");
+    const routing = await this.routingFor(bot, room, parsed.value.roomId, "question");
     const record = buildQuestionRecord(
       {
         roomId: parsed.value.roomId,
@@ -214,6 +278,8 @@ export class PendingBoard {
         agentName: gate.name,
         message: parsed.value.message,
         fields: parsed.value.fields,
+        requestedBy: routing.requestedBy,
+        expectedDeciders: routing.expectedDeciders,
         timeoutMs: parsed.value.timeoutMs,
       },
       now,
@@ -362,6 +428,46 @@ export class PendingBoard {
   private async room(roomId: string): Promise<Record<string, unknown> | null> {
     if (!isDocId(roomId)) return null;
     return this.store.getDoc(`rooms/${roomId}`);
+  }
+
+  /**
+   * Requester = last human message author in the room when known, else the bot
+   * owner. Expected deciders follow the room policy (and machine owner for commands).
+   */
+  private async routingFor(
+    bot: BotCaller,
+    room: Record<string, unknown>,
+    roomId: string,
+    kind: Parameters<typeof computeExpectedDeciders>[0]["kind"],
+  ): Promise<{ requestedBy: string; expectedDeciders: string[] }> {
+    const members = memberUidsOf(room);
+    const roomOwnerUid = typeof room.ownerUid === "string" ? room.ownerUid.trim() : "";
+    const requestedBy = (await this.findRequester(roomId, members)) || bot.ownerUid;
+    const expectedDeciders = computeExpectedDeciders({
+      members,
+      roomOwnerUid,
+      botOwnerUid: bot.ownerUid,
+      requestedBy,
+      policy: approvalPolicyOf(room),
+      kind,
+      machineOwnerUid: bot.ownerUid,
+    });
+    return { requestedBy, expectedDeciders };
+  }
+
+  private async findRequester(roomId: string, members: readonly string[]): Promise<string | null> {
+    const messages = await this.store.listDocs(`rooms/${roomId}/messages`);
+    let best: { ts: number; uid: string } | null = null;
+    for (const item of messages) {
+      const data = item.data;
+      const authorUid = typeof data.authorUid === "string" ? data.authorUid.trim() : "";
+      const authorId = typeof data.authorId === "string" ? data.authorId.trim() : "";
+      const uid = members.includes(authorUid) ? authorUid : members.includes(authorId) && authorId !== "human" && authorId !== "orchestrator" ? authorId : "";
+      if (!uid) continue;
+      const ts = typeof data.ts === "number" ? data.ts : 0;
+      if (!best || ts >= best.ts) best = { ts, uid };
+    }
+    return best?.uid ?? null;
   }
 
   private async insert(

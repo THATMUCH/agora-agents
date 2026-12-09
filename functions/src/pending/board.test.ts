@@ -56,7 +56,8 @@ test("only a member can allow, and the patch does not replace the command", asyn
   if (!allowed.ok) return;
   const saved = (await store.getDoc(`rooms/room1/approvals/${opened.record.id}`)) as unknown as ApprovalRecord;
   assert.deepEqual(commandMayRun(saved), { ok: true, command: "git status", cwd: "/work/app" });
-  assert.equal(saved.resolvedBy, "owner");
+  assert.equal(saved.decidedBy, "owner");
+  assert.equal(typeof saved.decidedAt, "number");
   assert.equal((await board.resolveApproval("owner", "room1", opened.record.id, { decision: "deny" }, NOW + 2)).ok, false);
 });
 
@@ -171,4 +172,53 @@ test("cancelling a session frees its places", async () => {
   for (let i = 0; i < MAX_PENDING_PER_BOT; i += 1) await ask(board, bot, "job");
   assert.equal(await board.cancelSession("atlas:job", NOW + 1), MAX_PENDING_PER_BOT);
   assert.equal((await ask(board, bot, "job", NOW + 1)).ok, true);
+});
+
+test("two members: a non-decider is refused, the expected human may allow once", async () => {
+  const store = memoryStore();
+  store.setDoc("rooms/room1", {
+    ownerUid: "owner",
+    name: "General",
+    botIds: ["atlas"],
+    memberUids: ["alice"],
+    approvalPolicy: "routed",
+  });
+  store.setDoc("rooms/room1/messages/m1", { authorId: "human", authorUid: "alice", kind: "text", text: "please ship", ts: NOW - 1 });
+  const board = new PendingBoard(store);
+  const opened = await board.requestApproval(bot, { roomId: "room1", title: "Ship", summary: "ship it", kind: "other" }, NOW);
+  assert.equal(opened.ok, true);
+  if (!opened.ok) return;
+  assert.equal(opened.record.requestedBy, "alice");
+  assert.deepEqual(opened.record.expectedDeciders, ["alice", "owner"]);
+  const stranger = await board.resolveApproval("bob", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1);
+  assert.equal(stranger.ok, false);
+  if (!stranger.ok) assert.match(stranger.error, /someone else|member/);
+  const asBot = await board.resolveApproval("atlas", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1);
+  assert.equal(asBot.ok, false);
+  const allowed = await board.resolveApproval("alice", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1);
+  assert.equal(allowed.ok, true);
+  if (!allowed.ok) return;
+  assert.equal(allowed.record.decidedBy, "alice");
+  assert.equal(typeof allowed.record.decidedAt, "number");
+  assert.equal((await board.resolveApproval("owner", "room1", opened.record.id, { decision: "deny" }, NOW + 2)).ok, false);
+});
+
+test("terminal command approvals ignore any_member and stay with the machine owner", async () => {
+  const store = memoryStore();
+  store.setDoc("rooms/room1", {
+    ownerUid: "owner",
+    name: "General",
+    botIds: ["atlas"],
+    memberUids: ["alice"],
+    approvalPolicy: "any_member",
+  });
+  const board = new PendingBoard(store);
+  const opened = await board.requestApproval(bot, command, NOW);
+  assert.equal(opened.ok, true);
+  if (!opened.ok) return;
+  assert.deepEqual(opened.record.expectedDeciders, ["owner"]);
+  const peer = await board.resolveApproval("alice", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1);
+  assert.equal(peer.ok, false);
+  if (!peer.ok) assert.match(peer.error, /someone else/);
+  assert.equal((await board.resolveApproval("owner", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1)).ok, true);
 });

@@ -285,6 +285,7 @@ export function Chat({
   room,
   roomName,
   archived = false,
+  uid = null,
   onSend,
   onInterrupt,
   onLoadOlder,
@@ -298,6 +299,8 @@ export function Chat({
   roomName: string;
   /** Archived rooms: composer is hidden; Maestro and bots stay silent server-side. */
   archived?: boolean;
+  /** Signed-in human; used to hide Allow / Reject when this person is not an expected decider. */
+  uid?: string | null;
   onSend: (text: string) => void;
   onInterrupt: () => void;
   /** Affiche une page de messages plus anciens. */
@@ -384,7 +387,7 @@ export function Chat({
             </div>
           )}
           {waiting.map((a) => (
-            <ApprovalCard key={a.id} approval={a} now={now} onResolve={onResolveApproval} />
+            <ApprovalCard key={a.id} approval={a} now={now} uid={uid} onResolve={onResolveApproval} />
           ))}
           <div ref={endRef} />
         </div>

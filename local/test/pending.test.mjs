@@ -51,11 +51,47 @@ test("approvals live in SQLite, time out as deny, and the page cannot grant them
   assert.equal(allowed.ok, true);
   const stored = (await db.doc(`rooms/room1/approvals/${again.record.id}`).get()).data();
   assert.deepEqual(commandMayRun(stored), { ok: true, command: "git status", cwd: "/work/app" });
+  assert.equal(stored.decidedBy, "local");
+  assert.equal(typeof stored.decidedAt, "number");
   assert.equal((await board.resolveApproval("atlas", "room1", again.record.id, { decision: "deny" }, NOW + 2)).ok, false);
 
   await writeForUi(db, { op: "set", path: "users/local", data: { inboxReadIds: ["mention:room1:m1"] } });
   assert.deepEqual((await readForUi(db, { path: "users/local", doc: true })).docs[0].data.inboxReadIds, ["mention:room1:m1"]);
   await assert.rejects(() => writeForUi(db, { op: "update", path: "users/local", data: { inboxReadIds: ["x"], ownerUid: "other" } }), Forbidden);
+
+  db.close();
+});
+
+test("two members on SQLite: non-decider cannot allow; client still cannot write approvals", async () => {
+  const db = new DocDb(":memory:");
+  const board = new PendingBoard(docStore(db));
+  await db.doc("rooms/room1").set({
+    ownerUid: "local",
+    name: "General",
+    botIds: ["atlas"],
+    memberUids: ["alice"],
+    approvalPolicy: "routed",
+  });
+  await db.doc("rooms/room1/messages/m1").set({ authorId: "human", authorUid: "alice", kind: "text", text: "ship", ts: NOW - 1 });
+
+  const opened = await board.requestApproval(
+    bot,
+    { roomId: "room1", title: "Ship", summary: "ship it", kind: "other", timeoutMs: 60_000 },
+    NOW,
+  );
+  assert.equal(opened.ok, true);
+  assert.equal(opened.record.requestedBy, "alice");
+  assert.deepEqual(opened.record.expectedDeciders, ["alice", "local"]);
+
+  await assert.rejects(
+    () => writeForUi(db, { op: "update", path: `rooms/room1/approvals/${opened.record.id}`, data: { status: "allowed", decidedBy: "alice" } }),
+    Forbidden,
+  );
+  const bypass = await board.resolveApproval("bob", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1);
+  assert.equal(bypass.ok, false);
+  const allowed = await board.resolveApproval("alice", "room1", opened.record.id, { decision: "allow", optionId: "approve" }, NOW + 1);
+  assert.equal(allowed.ok, true);
+  assert.equal(allowed.record.decidedBy, "alice");
 
   db.close();
 });

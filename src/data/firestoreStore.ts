@@ -35,6 +35,7 @@ export class FirestoreRoomStore implements RoomStore {
     turn: { state: "idle", speakerId: null, turnsSinceHuman: 0 },
   };
   private listeners = new Set<() => void>();
+  private uid: string;
   private roomId;
   private roomRef;
   private messagesCol;
@@ -87,6 +88,7 @@ export class FirestoreRoomStore implements RoomStore {
   }
 
   constructor(uid: string, roomId: string, onError: (e: Error) => void = console.error) {
+    this.uid = uid;
     this.roomId = roomId;
     this.roomRef = doc(db, "rooms", roomId);
     this.messagesCol = collection(this.roomRef, "messages");
@@ -226,8 +228,10 @@ export class FirestoreRoomStore implements RoomStore {
     const ref = doc(this.messagesCol);
     const msg: Message = { ...m, id: ref.id, ts: Date.now() };
     const { id: _id, ...data } = msg;
-    // Firestore refuse les champs undefined
-    void setDoc(ref, JSON.parse(JSON.stringify(data))).catch(console.error);
+    // authorUid attributes the turn starter for approval routing (issue #135).
+    const payload = m.authorId === "human" ? { ...data, authorUid: this.uid } : data;
+    // Firestore refuses undefined fields
+    void setDoc(ref, JSON.parse(JSON.stringify(payload))).catch(console.error);
     return msg;
   }
 
