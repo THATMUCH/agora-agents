@@ -287,6 +287,7 @@ export function Chat({
   archived = false,
   uid = null,
   onSend,
+  sendError = null,
   onInterrupt,
   onLoadOlder,
   onResolveProposal,
@@ -302,6 +303,8 @@ export function Chat({
   /** Signed-in human; used to hide Allow / Reject when this person is not an expected decider. */
   uid?: string | null;
   onSend: (text: string) => void;
+  /** Failed human send (e.g. clock skew vs the ±60 s create window). */
+  sendError?: string | null;
   onInterrupt: () => void;
   /** Affiche une page de messages plus anciens. */
   onLoadOlder: () => Promise<boolean>;
@@ -396,6 +399,7 @@ export function Chat({
           presence={room.presence}
           roomName={roomName}
           onSend={onSend}
+          sendError={sendError}
           disabled={archived}
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
         />

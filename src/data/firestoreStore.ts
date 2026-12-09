@@ -8,11 +8,13 @@ import { hasMoreMessages, MESSAGE_WINDOW, newestFirstToChronological, nextMessag
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
+import { interruptRoomRemote } from "./roomsApi";
 import { saveSharedNoteRemote } from "./sharedApi";
 import { boardFromData, emptyBoard } from "./sharedBoard";
 import { cleanSkill, type SkillInput } from "./skills";
 import { messagesForCommit } from "./messageReconciliation";
 import type { RoomStore } from "./store";
+import { messageForPostFailure } from "./postFailure";
 
 
 /**
@@ -230,9 +232,29 @@ export class FirestoreRoomStore implements RoomStore {
     const { id: _id, ...data } = msg;
     // authorUid attributes the turn starter for approval routing (issue #135).
     const payload = m.authorId === "human" ? { ...data, authorUid: this.uid } : data;
-    // Firestore refuses undefined fields
-    void setDoc(ref, JSON.parse(JSON.stringify(payload))).catch(console.error);
+    // Firestore refuses undefined fields. Human creates can fail on clock skew (±60 s).
+    const write = setDoc(ref, JSON.parse(JSON.stringify(payload)));
+    if (m.authorId === "human") {
+      void write.catch((e) => {
+        console.error(e);
+        this.onError(new Error(messageForPostFailure(e)));
+      });
+    } else {
+      // Non-human client writes are refused by rules; interrupt uses interruptRoom instead.
+      void write.catch(console.error);
+    }
     return msg;
+  }
+
+  interruptTurn() {
+    const t = this.state.turn;
+    if (t.state === "idle" || t.state === "waiting_human") return;
+    // Optimistic local turn only — the callable writes turn + system message.
+    this.commit({ turn: { ...t, state: "waiting_human", speakerId: null, instruction: null, epoch: (t.epoch ?? 0) + 1 } });
+    void interruptRoomRemote(this.roomId).catch((e) => {
+      console.error(e);
+      this.onError(e instanceof Error ? e : new Error(String(e)));
+    });
   }
 
   updateMessage(id: string, patch: Partial<Pick<Message, "text" | "status">>) {

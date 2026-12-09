@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Agent, MemoryFact, MemoryFactKind, Message, PresenceInfo, RoomState, Skill, Task, TurnState } from "../types";
-import { ORCHESTRATOR } from "./agents";
+import { AGENT_NAME } from "../config";
+import { HUMAN, ORCHESTRATOR } from "./agents";
 import { approvalErrorMessage, approvalState } from "./approvals";
 import { roomBots } from "./membership";
 import { cleanTask, type TaskInput } from "./plan";
@@ -42,6 +43,12 @@ export interface RoomStore {
   /** Modifie un message existant (ex. carte à valider : statut, texte retouché). */
   updateMessage(id: string, patch: Partial<Pick<Message, "text" | "status">>): void;
   setTurn(patch: Partial<RoomState["turn"]>): void;
+  /**
+   * Stop the current bot turn (bump epoch, return the floor). Demo writes the
+   * system note locally; hosted/local mode call the interruptRoom callable so
+   * the orchestrator/system message is server-written.
+   */
+  interruptTurn(): void;
   /** Valider ou refuser la demande d'un bot : réservé à Admin. Échoue si elle n'est plus en attente. */
   resolveApproval(id: string, allow: boolean): Promise<void>;
   /** Affiche une page de messages plus anciens. Retourne false s'il n'y en a plus. */
@@ -195,6 +202,17 @@ export class MemoryRoomStore implements RoomStore {
 
   setTurn(patch: Partial<RoomState["turn"]>) {
     this.commit({ ...this.state, turn: { ...this.state.turn, ...patch } });
+  }
+
+  interruptTurn() {
+    const t = this.state.turn;
+    if (t.state === "idle" || t.state === "waiting_human") return;
+    this.setTurn({ state: "waiting_human", speakerId: null, instruction: null, epoch: (t.epoch ?? 0) + 1 });
+    this.postMessage({
+      authorId: "orchestrator",
+      kind: "system",
+      text: `${AGENT_NAME} · tour interrompu, la main est à ${HUMAN.name}.`,
+    });
   }
 
   async resolveApproval(id: string, allow: boolean) {

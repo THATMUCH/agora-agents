@@ -305,6 +305,7 @@ button, input { font: inherit; }
 .share-panel__link { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .share-panel__url { font-size: 11px; word-break: break-all; color: #383842; background: #fff; border: 1px solid #c9c4d6; border-radius: 6px; padding: 4px 6px; }
 .composer-wrap__archived { margin: 0; padding: 12px 14px; font-size: 13px; line-height: 18px; color: var(--secondary); background: var(--file-bg); border-radius: 10px; }
+.composer-wrap__error { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: #b42318; }
 
 /* ---- Cartes à valider proposées par l’orchestrateur (colonne « Décision en attente ») ---- */
 .proposal--inline { flex: none; align-self: stretch; border: 2px solid var(--ink); }
