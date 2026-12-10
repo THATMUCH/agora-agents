@@ -43,9 +43,12 @@ button, input { font: inherit; }
 
 /* Sidebar */
 .sidebar { background: var(--sidebar-bg); color: var(--ink); border-right: 1px solid var(--line); padding: 22px 16px 18px; display: flex; flex-direction: column; overflow-y: auto; }
-.sidebar__brand { display: flex; align-items: center; gap: 10px; padding: 0 1px; margin-bottom: 28px; }
+.sidebar__brand { display: flex; align-items: center; gap: 10px; padding: 0 1px; margin-bottom: 12px; }
 .sidebar__logo { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 700; flex: none; }
 .sidebar__brand h1 { font-size: 15px; font-weight: 600; line-height: 20px; }
+.sidebar__search { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: 0 0 20px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.sidebar__search kbd { font-size: 10.5px; color: var(--muted); font-family: inherit; }
+.sidebar__search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .eyebrow { font-size: 11px; font-weight: 600; line-height: 15px; letter-spacing: .9px; color: var(--muted); margin: 0 0 12px; }
 .eyebrow--dark { color: var(--sidebar-muted); padding: 0 1px; }
 .channels { margin-bottom: 28px; display: flex; flex-direction: column; gap: 4px; }
@@ -487,6 +490,20 @@ textarea:focus-visible,
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Cross-room search (issue #133) */
+.modal__card.searchx { width: min(720px, 100%); }
+.searchx__archived { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #55555f; }
+.searchx__archived input { width: auto; }
+.searchx__limit { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fff3d6; color: #8a5a00; font-size: 13px; line-height: 1.4; }
+.searchx__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 45dvh; overflow: auto; }
+.searchx__hit { display: grid; gap: 4px; width: 100%; padding: 10px 12px; border: 1px solid #e3e3ea; border-radius: 10px; background: #fff; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.searchx__hit:hover, .searchx__hit:focus-visible { border-color: var(--accent); background: #f6f7ff; }
+.searchx__meta { font-size: 12px; color: #55555f; }
+.searchx__snippet { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.searchx__mark { background: #fff3d6; color: #8a5a00; border-radius: 3px; padding: 0 2px; }
+.searchx__open { font-size: 12px; color: var(--accent); font-weight: 600; }
+.msg--focus { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
 
 /* ---- Ajouter une IA : un seul écran, le reste sous « Réglages avancés » ---- */
 .providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }

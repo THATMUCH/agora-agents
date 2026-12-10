@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isThreadReply, mainTimelineMessages, messagesInThread, repliesInThread, replyPreview } from "./replyThreads";
+import { isThreadReply, mainTimelineMessages, messagesInThread, repliesInThread, replyPreview, searchFocusTarget } from "./replyThreads";
 
 const msgs = [
   { id: "root", authorId: "atlas", text: "API ready", ts: 1 },
@@ -37,5 +37,13 @@ describe("replyThreads", () => {
     expect(replyPreview(msgs, "root")).toEqual({ count: 2, lastAuthorId: "atlas" });
     expect(replyPreview(msgs, "main")).toBeNull();
     expect(replyPreview(msgs, "missing")).toBeNull();
+  });
+
+  it("opens the thread panel for a search hit on a reply, not the main timeline", () => {
+    expect(searchFocusTarget(msgs, "r1")).toEqual({ kind: "thread", rootId: "root", replyId: "r1" });
+    expect(searchFocusTarget(msgs, "root")).toEqual({ kind: "timeline", messageId: "root" });
+    expect(searchFocusTarget(msgs, "main")).toEqual({ kind: "timeline", messageId: "main" });
+    expect(searchFocusTarget(msgs, "missing")).toBeNull();
+    expect(mainTimelineMessages(msgs).some((m) => m.id === "r1")).toBe(false);
   });
 });

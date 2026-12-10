@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { initSearchIndex, searchRooms, syncSearchForWrite } from "./searchIndex.js";
+import type { SearchFilters, SearchResult } from "../../functions/src/roomSearch.js";
 
 /**
  * Base de documents locale (un fichier SQLite) qui offre le petit sous-ensemble de l'API Firestore utilisé par le salon :
@@ -191,6 +193,16 @@ export class DocDb {
     if (file !== ":memory:") chmodSync(file, 0o600);
     this.sql.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
     this.sql.exec("CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, parent TEXT NOT NULL, data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS docs_parent ON docs(parent);");
+    // Full-text index for cross-room search (issue #133); rebuilt on first open when empty.
+    initSearchIndex(this.sql);
+  }
+
+  /**
+   * Search messages, decisions and memory in rooms this person owns or belongs to.
+   * Local FTS only; hosted mode uses a client-limited scan instead.
+   */
+  search(uid: string, filters: SearchFilters): SearchResult {
+    return searchRooms(this.sql, uid, filters);
   }
 
   doc(path: string): DocRef {
@@ -290,6 +302,7 @@ export class DocDb {
         touched.add(parentOf(op.path));
         if (op.type === "delete") {
           this.sql.prepare("DELETE FROM docs WHERE path = ?").run(op.path);
+          syncSearchForWrite(this.sql, op.path, before, null);
           continue;
         }
         let after: Data;
@@ -301,6 +314,7 @@ export class DocDb {
         this.sql
           .prepare("INSERT INTO docs (path, parent, data) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET data = excluded.data")
           .run(op.path, parentOf(op.path), JSON.stringify(after));
+        syncSearchForWrite(this.sql, op.path, before, after);
         if (!before) born.push([op.path, after]);
       }
       this.sql.exec("COMMIT");

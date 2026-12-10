@@ -12,6 +12,7 @@ export {
   sendWhileBusyCall as sendWhileBusy,
   unarchiveRoomCall as unarchiveRoom,
 } from "./roomsHttp.js";
+export { searchRoomContentCall as searchRoomContent } from "./searchHttp.js";
 export { listPending, resolvePending } from "./pendingHttp.js";
 export { saveSharedNote } from "./sharedHttp.js";
 export {
