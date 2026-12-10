@@ -1,6 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import {
-  filterHits,
   ftsMatchQuery,
   indexPathsToClear,
   indexableRows,
@@ -24,7 +23,7 @@ export const SEARCH_SCHEMA_VERSION = 1;
 
 type Sql = DatabaseSync;
 
-function ensureSchema(sql: Sql): void {
+function createSearchTables(sql: Sql): void {
   sql.exec(`
     CREATE TABLE IF NOT EXISTS search_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS search_map (path TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL UNIQUE);
@@ -39,8 +38,14 @@ function ensureSchema(sql: Sql): void {
       tokenize = 'unicode61 remove_diacritics 2'
     );
   `);
+}
+
+function readSchemaVersion(sql: Sql): string | null {
   const row = sql.prepare("SELECT value FROM search_meta WHERE key = 'schema'").get() as { value: string } | undefined;
-  if (row?.value === String(SEARCH_SCHEMA_VERSION)) return;
+  return row?.value ?? null;
+}
+
+function writeSchemaVersion(sql: Sql): void {
   sql.prepare("INSERT INTO search_meta(key, value) VALUES('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(SEARCH_SCHEMA_VERSION));
 }
 
@@ -81,19 +86,26 @@ function upsertRow(
   sql.prepare("INSERT INTO search_map(path, fts_rowid) VALUES (?, ?)").run(row.path, ftsRowid);
 }
 
-/** Create FTS tables and rebuild when the index is empty but documents already exist. */
+/** Create FTS tables; rebuild when empty with existing docs, or when the schema version changes. */
 export function initSearchIndex(sql: Sql): void {
-  ensureSchema(sql);
-  const mapped = (sql.prepare("SELECT COUNT(*) AS n FROM search_map").get() as { n: number | bigint }).n;
-  if (Number(mapped) > 0) return;
-  const docs = (sql.prepare("SELECT COUNT(*) AS n FROM docs").get() as { n: number | bigint }).n;
-  if (Number(docs) === 0) return;
+  createSearchTables(sql);
+  const version = readSchemaVersion(sql);
+  const mapped = Number((sql.prepare("SELECT COUNT(*) AS n FROM search_map").get() as { n: number | bigint }).n);
+  if (version === String(SEARCH_SCHEMA_VERSION)) {
+    if (mapped > 0) return;
+    const docs = Number((sql.prepare("SELECT COUNT(*) AS n FROM docs").get() as { n: number | bigint }).n);
+    if (docs === 0) {
+      writeSchemaVersion(sql);
+      return;
+    }
+  }
+  // Missing version, bumped version, or empty index with existing docs → full rebuild.
   rebuildSearchIndex(sql);
 }
 
 /** Full rebuild from the docs table. Used on first open and after a schema bump. */
 export function rebuildSearchIndex(sql: Sql): void {
-  ensureSchema(sql);
+  createSearchTables(sql);
   sql.exec("DELETE FROM search_map; DELETE FROM search_fts;");
   const rows = sql.prepare("SELECT path, data FROM docs").all() as { path: string; data: string }[];
   for (const row of rows) {
@@ -105,6 +117,7 @@ export function rebuildSearchIndex(sql: Sql): void {
     }
     for (const item of indexableRows(row.path, data)) upsertRow(sql, item);
   }
+  writeSchemaVersion(sql);
 }
 
 /**
@@ -112,27 +125,12 @@ export function rebuildSearchIndex(sql: Sql): void {
  * Must run inside the same SQLite transaction as the docs mutation.
  */
 export function syncSearchForWrite(sql: Sql, path: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null): void {
-  ensureSchema(sql);
+  createSearchTables(sql);
   const clear = new Set(indexPathsToClear(path, before));
   for (const p of indexPathsToClear(path, after)) clear.add(p);
   if (clear.size) removePaths(sql, [...clear]);
   if (!after) return;
   for (const item of indexableRows(path, after)) upsertRow(sql, item);
-}
-
-/** Drop every FTS row under a wiped room tree (`rooms/{id}` and children). */
-export function syncSearchForSubtreeDelete(sql: Sql, root: string): void {
-  ensureSchema(sql);
-  const rows = sql.prepare("SELECT path, fts_rowid FROM search_map WHERE path = ? OR path LIKE ?").all(root, `${root}/%`) as {
-    path: string;
-    fts_rowid: number | bigint;
-  }[];
-  const delFts = sql.prepare("DELETE FROM search_fts WHERE rowid = ?");
-  const delMap = sql.prepare("DELETE FROM search_map WHERE path = ?");
-  for (const row of rows) {
-    delFts.run(row.fts_rowid);
-    delMap.run(row.path);
-  }
 }
 
 function roomNameOf(sql: Sql, roomId: string): string {
@@ -167,10 +165,11 @@ function allowedRoomIds(sql: Sql, uid: string, includeArchived: boolean, onlyRoo
 
 /**
  * Full-text search restricted to rooms the caller owns or belongs to.
- * Foreign rooms never appear in the result set.
+ * Author, kind and date filters run in SQL before LIMIT so they cannot be
+ * starved by newer non-matching rows.
  */
 export function searchRooms(sql: Sql, uid: string, filters: SearchFilters): SearchResult {
-  ensureSchema(sql);
+  createSearchTables(sql);
   const match = ftsMatchQuery(filters.query);
   if (!match) return { mode: "fts", hits: [] };
 
@@ -179,18 +178,38 @@ export function searchRooms(sql: Sql, uid: string, filters: SearchFilters): Sear
 
   const placeholders = rooms.map(() => "?").join(",");
   const args: SQLInputValue[] = [match, ...rooms];
-  const limit = Math.max(1, Math.min(100, filters.limit ?? 40)) * 3;
+  let where =
+    `WHERE search_fts MATCH ?
+       AND room_id IN (${placeholders})`;
+  if (filters.authorId) {
+    where += " AND author_id = ?";
+    args.push(filters.authorId);
+  }
+  if (filters.kind) {
+    where += " AND kind = ?";
+    args.push(filters.kind);
+  }
+  if (filters.fromTs !== undefined) {
+    where += " AND ts >= ?";
+    args.push(filters.fromTs);
+  }
+  if (filters.toTs !== undefined) {
+    where += " AND ts <= ?";
+    args.push(filters.toTs);
+  }
+  const limit = Math.max(1, Math.min(100, filters.limit ?? 40));
+  args.push(limit);
+
   const rows = sql
     .prepare(
       `SELECT path, room_id AS roomId, doc_id AS docId, kind, author_id AS authorId, ts,
               snippet(search_fts, 0, '', '', '…', 24) AS snippet
        FROM search_fts
-       WHERE search_fts MATCH ?
-         AND room_id IN (${placeholders})
+       ${where}
        ORDER BY ts DESC, path ASC
        LIMIT ?`,
     )
-    .all(...args, limit) as {
+    .all(...args) as {
     path: string;
     roomId: string;
     docId: string;
@@ -215,5 +234,5 @@ export function searchRooms(sql: Sql, uid: string, filters: SearchFilters): Sear
     };
   });
 
-  return { mode: "fts", hits: filterHits(hits, filters) };
+  return { mode: "fts", hits };
 }

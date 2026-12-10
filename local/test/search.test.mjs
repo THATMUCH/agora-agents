@@ -113,3 +113,32 @@ test("archived rooms are omitted until includeArchived is set", async () => {
   );
   db.close();
 });
+
+test("author filter is applied in SQL before LIMIT, not starved by newer other authors", async () => {
+  const db = new DocDb(":memory:");
+  await db.doc("rooms/r").set({ ownerUid: "alice", name: "R", createdAt: 1 });
+  const msgs = db.doc("rooms/r").collection("messages");
+  // One older match from Atlas, then far more than limit*3 newer matches from human.
+  await msgs.doc("atlas-old").set({ authorId: "atlas", kind: "text", text: "hello from atlas", ts: 1 });
+  const newer = 350;
+  const batchSize = 50;
+  for (let i = 0; i < newer; i += batchSize) {
+    const batch = db.batch();
+    for (let j = 0; j < batchSize && i + j < newer; j++) {
+      const n = i + j;
+      batch.set(msgs.doc(`human-${n}`), { authorId: "human", kind: "text", text: "hello from human", ts: 100 + n });
+    }
+    await batch.commit();
+  }
+
+  const hits = db.search("alice", { query: "hello", authorId: "atlas", limit: 5 }).hits;
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].docId, "atlas-old");
+  assert.equal(hits[0].authorId, "atlas");
+
+  const kindHits = db.search("alice", { query: "hello", kind: "message", authorId: "atlas", limit: 5 }).hits;
+  assert.equal(kindHits.length, 1);
+  assert.equal(kindHits[0].docId, "atlas-old");
+
+  db.close();
+});
