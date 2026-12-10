@@ -9,6 +9,7 @@ import { hasMoreMessages, MESSAGE_WINDOW, newestFirstToChronological, nextMessag
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
+import { busySendErrorMessage, busySendFailureAction } from "./busySend";
 import { interruptRoomRemote, sendWhileBusyRemote } from "./roomsApi";
 import { saveSharedNoteRemote } from "./sharedApi";
 import { boardFromData, emptyBoard } from "./sharedBoard";
@@ -278,9 +279,9 @@ export class FirestoreRoomStore implements RoomStore {
     try {
       await sendWhileBusyRemote(this.roomId, input);
     } catch (e) {
-      // Room no longer busy: fall back to a normal human text create.
-      const code = typeof e === "object" && e && "code" in e ? String((e as { code?: unknown }).code) : "";
-      if (code.includes("failed-precondition")) {
+      // Only the not-busy race falls back to a normal text create. Queue/steer caps
+      // (resource-exhausted) and archived rooms surface the error — never interrupt.
+      if (busySendFailureAction(e) === "post-text") {
         this.postMessage({
           authorId: "human",
           kind: "text",
@@ -291,7 +292,7 @@ export class FirestoreRoomStore implements RoomStore {
         return;
       }
       console.error(e);
-      this.onError(e instanceof Error ? e : new Error(String(e)));
+      this.onError(new Error(busySendErrorMessage(e)));
     }
   }
 

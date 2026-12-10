@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_QUEUED_HUMAN } from "./busyInput.js";
+import { MAX_BUSY_NOTE_TEXT, MAX_QUEUED_HUMAN, MAX_STEER_NOTES } from "./busyInput.js";
 import { sendWhileBusyFor, type SendWhileBusyDb } from "./roomsSendWhileBusy.js";
 
 function fakeDb(initial: {
   room?: Record<string, unknown> | null;
   turn?: Record<string, unknown>;
+  messages?: Record<string, Record<string, unknown>>;
 }): { db: SendWhileBusyDb; turn: () => Record<string, unknown>; room: () => Record<string, unknown> | null } {
   let turn: Record<string, unknown> = { ...(initial.turn ?? {}) };
   let room: Record<string, unknown> | null =
@@ -17,6 +18,7 @@ function fakeDb(initial: {
           ...(initial.room ?? {}),
           turn,
         };
+  const messages = new Map<string, Record<string, unknown>>(Object.entries(initial.messages ?? {}));
   let chain: Promise<unknown> = Promise.resolve();
   const db: SendWhileBusyDb = {
     doc(path: string) {
@@ -31,6 +33,11 @@ function fakeDb(initial: {
             if (path === "rooms/room1") {
               if (!room) return { exists: false, data: () => undefined };
               return { exists: true, data: () => ({ ...room!, turn: { ...turn } }) };
+            }
+            const msgMatch = /^rooms\/room1\/messages\/(.+)$/.exec(path);
+            if (msgMatch) {
+              const data = messages.get(msgMatch[1]);
+              return { exists: !!data, data: () => data };
             }
             return { exists: false, data: () => undefined };
           },
@@ -101,7 +108,10 @@ test("sendWhileBusy refuses when the turn ended before the transaction write", a
   };
   const result = await sendWhileBusyFor(db, "owner", "room1", { text: "late", mode: "queue" }, 1);
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.code, "failed-precondition");
+  if (!result.ok) {
+    assert.equal(result.code, "failed-precondition");
+    assert.equal(result.reason, "not-busy");
+  }
 });
 
 test("sendWhileBusy: member may queue; stranger and archived room are refused", async () => {
@@ -119,10 +129,13 @@ test("sendWhileBusy: member may queue; stranger and archived room are refused", 
   });
   const blocked = await sendWhileBusyFor(archived.db, "alice", "room1", { text: "archived", mode: "queue" }, 3);
   assert.equal(blocked.ok, false);
-  if (!blocked.ok) assert.equal(blocked.code, "failed-precondition");
+  if (!blocked.ok) {
+    assert.equal(blocked.code, "failed-precondition");
+    assert.equal(blocked.reason, "archived");
+  }
 });
 
-test("sendWhileBusy enforces the queue cap", async () => {
+test("sendWhileBusy enforces the queue cap with resource-exhausted", async () => {
   const full = Array.from({ length: MAX_QUEUED_HUMAN }, (_, i) => ({
     id: `q${i}`,
     text: `t${i}`,
@@ -132,7 +145,33 @@ test("sendWhileBusy enforces the queue cap", async () => {
   const { db } = fakeDb({ turn: { state: "waiting_bot", speakerId: "atlas", queuedHuman: full } });
   const result = await sendWhileBusyFor(db, "alice", "room1", { text: "overflow", mode: "queue" }, 99);
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.code, "failed-precondition");
+  if (!result.ok) {
+    assert.equal(result.code, "resource-exhausted");
+    assert.equal(result.reason, "queue-full");
+  }
+});
+
+test("sendWhileBusy enforces the steer cap with resource-exhausted", async () => {
+  const full = Array.from({ length: MAX_STEER_NOTES }, (_, i) => ({
+    id: `s${i}`,
+    text: `n${i}`,
+    authorUid: "alice",
+    ts: i,
+  }));
+  const { db } = fakeDb({ turn: { state: "waiting_bot", speakerId: "atlas", steers: full } });
+  const result = await sendWhileBusyFor(
+    db,
+    "alice",
+    "room1",
+    { text: "one more", mode: "steer" },
+    99,
+    [{ id: "atlas", mode: "mcp" }],
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.code, "resource-exhausted");
+    assert.equal(result.reason, "steer-full");
+  }
 });
 
 test("sendWhileBusy steers an MCP bot and falls back to queue for API / Maestro", async () => {
@@ -175,23 +214,37 @@ test("sendWhileBusy steers an MCP bot and falls back to queue for API / Maestro"
   assert.equal(queued.action, "queued");
 });
 
-test("sendWhileBusy keeps threadId on a queued reply", async () => {
-  const { db, turn } = fakeDb({ turn: { state: "waiting_bot", speakerId: "atlas" } });
-  const result = await sendWhileBusyFor(
+test("sendWhileBusy keeps threadId only when the root exists in the room", async () => {
+  const { db, turn } = fakeDb({
+    turn: { state: "waiting_bot", speakerId: "atlas" },
+    messages: { root1: { authorId: "atlas", kind: "text", text: "root", ts: 1 } },
+  });
+  const ok = await sendWhileBusyFor(db, "alice", "room1", { text: "thread reply later", mode: "queue", threadId: "root1" }, 5);
+  assert.equal(ok.ok, true);
+  const queue = turn().queuedHuman as { threadId?: string }[];
+  assert.equal(queue[0].threadId, "root1");
+
+  const missing = await sendWhileBusyFor(
     db,
     "alice",
     "room1",
-    { text: "thread reply later", mode: "queue", threadId: "root1" },
-    5,
+    { text: "orphan", mode: "queue", threadId: "doesNotExistInThisRoom" },
+    6,
   );
-  assert.equal(result.ok, true);
-  const queue = turn().queuedHuman as { threadId?: string }[];
-  assert.equal(queue[0].threadId, "root1");
+  assert.equal(missing.ok, false);
+  if (!missing.ok) {
+    assert.equal(missing.code, "invalid-argument");
+    assert.equal(missing.reason, "unknown-thread");
+  }
 });
 
-test("sendWhileBusy refuses interrupt mode (client must send a normal text message)", async () => {
+test("sendWhileBusy refuses interrupt mode and overlong busy notes", async () => {
   const { db } = fakeDb({ turn: { state: "waiting_bot", speakerId: "atlas" } });
-  const result = await sendWhileBusyFor(db, "alice", "room1", { text: "replace", mode: "interrupt" }, 1);
-  assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.code, "invalid-argument");
+  const interrupt = await sendWhileBusyFor(db, "alice", "room1", { text: "replace", mode: "interrupt" }, 1);
+  assert.equal(interrupt.ok, false);
+  if (!interrupt.ok) assert.equal(interrupt.code, "invalid-argument");
+
+  const huge = await sendWhileBusyFor(db, "alice", "room1", { text: "x".repeat(MAX_BUSY_NOTE_TEXT + 1), mode: "queue" }, 2);
+  assert.equal(huge.ok, false);
+  if (!huge.ok) assert.equal(huge.code, "invalid-argument");
 });

@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import {
   appendQueuedHuman,
+  appendSteerNote,
   cleanBusyText,
   cleanQueuedHuman,
   cleanSteerNotes,
@@ -30,9 +31,16 @@ export type SendWhileBusyInput = {
   threadId?: unknown;
 };
 
+export type SendWhileBusyFailReason = "not-busy" | "archived" | "queue-full" | "steer-full" | "unknown-thread";
+
 export type SendWhileBusyResult =
   | { ok: true; action: "queued" | "steer"; id: string; mode: BusyInputMode; fallback: boolean; reason: string | null }
-  | { ok: false; code: "not-found" | "permission-denied" | "failed-precondition" | "invalid-argument"; error: string };
+  | {
+      ok: false;
+      code: "not-found" | "permission-denied" | "failed-precondition" | "invalid-argument" | "resource-exhausted";
+      error: string;
+      reason?: SendWhileBusyFailReason;
+    };
 
 type SnapLike = { exists: boolean; data(): Record<string, unknown> | undefined };
 type RefLike = unknown;
@@ -66,8 +74,9 @@ function speakerModeFromBots(speakerId: string | null, bots: { id: string; mode?
 
 /**
  * Enqueue a queue or steer item for an authenticated room member.
- * If the turn is no longer busy, returns failed-precondition so the client can
- * fall back to a normal human text create (interrupt path).
+ * If the turn is no longer busy, returns failed-precondition with reason "not-busy"
+ * so the client can fall back to a normal human text create.
+ * Queue/steer caps return resource-exhausted (no interrupt fallback).
  *
  * `bots` is optional: when omitted, steer falls back to queue unless the speaker
  * is clearly an MCP id that is not orchestrator (conservative: unknown → mcp).
@@ -108,7 +117,14 @@ export async function sendWhileBusyFor(
     const snap = await tx.get(roomRef);
     if (!snap.exists) return { ok: false as const, code: "not-found" as const, error: "Unknown room." };
     const room = snap.data() ?? {};
-    if (isRoomArchived(room)) return { ok: false as const, code: "failed-precondition" as const, error: "This room is archived." };
+    if (isRoomArchived(room)) {
+      return {
+        ok: false as const,
+        code: "failed-precondition" as const,
+        error: "This room is archived.",
+        reason: "archived" as const,
+      };
+    }
     const members = memberUidsOf(room);
     if (!members.includes(uid)) {
       return { ok: false as const, code: "permission-denied" as const, error: "Only a member of this room can send while busy." };
@@ -116,7 +132,24 @@ export async function sendWhileBusyFor(
 
     const turn = (room.turn && typeof room.turn === "object" ? room.turn : {}) as Record<string, unknown>;
     if (!turnIsBusy(turn)) {
-      return { ok: false as const, code: "failed-precondition" as const, error: "The room is no longer busy; send a normal message." };
+      return {
+        ok: false as const,
+        code: "failed-precondition" as const,
+        error: "The room is no longer busy; send a normal message.",
+        reason: "not-busy" as const,
+      };
+    }
+
+    if (threadId) {
+      const rootSnap = await tx.get(db.doc(`rooms/${roomId}/messages/${threadId}`));
+      if (!rootSnap.exists) {
+        return {
+          ok: false as const,
+          code: "invalid-argument" as const,
+          error: "Unknown thread root.",
+          reason: "unknown-thread" as const,
+        };
+      }
     }
 
     const speakerId = typeof turn.speakerId === "string" ? turn.speakerId : null;
@@ -124,8 +157,16 @@ export async function sendWhileBusyFor(
 
     if (resolved.mode === "steer") {
       const note: SteerNote = { id, text: textCheck.text, authorUid: uid, ts: now };
-      const steers = [...cleanSteerNotes(turn.steers), note];
-      tx.update(roomRef, { "turn.steers": steers });
+      const next = appendSteerNote(cleanSteerNotes(turn.steers), note);
+      if (!next.ok) {
+        return {
+          ok: false as const,
+          code: "resource-exhausted" as const,
+          error: next.error,
+          reason: "steer-full" as const,
+        };
+      }
+      tx.update(roomRef, { "turn.steers": next.steers });
       return { ok: true as const, action: "steer" as const, id, mode: "steer" as const, fallback: false, reason: null };
     }
 
@@ -139,7 +180,14 @@ export async function sendWhileBusyFor(
       ...(threadId ? { threadId } : {}),
     };
     const next = appendQueuedHuman(cleanQueuedHuman(turn.queuedHuman), item);
-    if (!next.ok) return { ok: false as const, code: "failed-precondition" as const, error: next.error };
+    if (!next.ok) {
+      return {
+        ok: false as const,
+        code: "resource-exhausted" as const,
+        error: next.error,
+        reason: "queue-full" as const,
+      };
+    }
     tx.update(roomRef, { "turn.queuedHuman": next.queue });
     return {
       ok: true as const,

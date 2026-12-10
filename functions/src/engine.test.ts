@@ -46,10 +46,11 @@ function fakePort(bots: BotInfo[]) {
         kind: "text",
         text: m.text,
         ts: m.ts ?? NOW + ++state.seq,
+        ...(typeof m.queuedAt === "number" ? { queuedAt: m.queuedAt } : {}),
         ...(m.targets?.length ? { targets: m.targets } : {}),
         ...(threadId ? { threadId } : {}),
         authorUid: m.authorUid,
-      } as Msg & { authorUid?: string });
+      } as Msg & { authorUid?: string; queuedAt?: number });
     },
     async addFact(f) {
       state.facts.push(f);
@@ -866,32 +867,41 @@ test("reply threads: human message without threadId clears turn.threadId", async
 });
 
 test("queue: running reply is kept; drain posts human text with authorUid and starts one next round", async () => {
-  const t = setup([bot("atlas", "Atlas")], null);
-  await t.engine.onHuman(t.add("human", "first ask"));
-  assert.equal(t.state.turn.speakerId, "atlas");
-  const epochWhileWorking = t.state.turn.epoch;
-  t.state.turn = {
-    ...t.state.turn,
+  const room = fakePort([bot("atlas", "Atlas")]);
+  let now = NOW;
+  const engine = new Engine(room.port, null, () => now);
+  await engine.onHuman(room.add("human", "first ask"));
+  assert.equal(room.state.turn.speakerId, "atlas");
+  const epochWhileWorking = room.state.turn.epoch;
+  const enqueueTs = NOW - 50_000;
+  room.state.turn = {
+    ...room.state.turn,
     queuedHuman: [
-      { id: "q1", text: "also handle leap years", authorUid: "alice", ts: NOW + 1 },
-      { id: "q2", text: "and time zones", authorUid: "bob", ts: NOW + 2 },
+      { id: "q1", text: "also handle leap years", authorUid: "alice", ts: enqueueTs },
+      { id: "q2", text: "and time zones", authorUid: "bob", ts: enqueueTs + 1 },
     ],
   };
-  const reply = t.add("atlas", "done with first ask");
-  t.state.turn = { ...t.state.turn, speakerId: null };
-  await t.engine.onBotReply(reply);
-  assert.ok(t.state.turn.epoch > epochWhileWorking);
-  assert.equal(t.state.turn.handled, "q1");
-  assert.equal(t.state.turn.turnsSinceHuman, 0);
-  assert.equal(t.state.turn.queuedHuman?.length, 1);
-  assert.equal(t.state.turn.queuedHuman?.[0].id, "q2");
-  const promoted = t.state.msgs.find((m) => m.id === "q1");
+  const reply = room.add("atlas", "done with first ask");
+  room.state.turn = { ...room.state.turn, speakerId: null };
+  // Drain clock advances past the bot reply so the promoted message sorts after it.
+  now = reply.ts + 1;
+  await engine.onBotReply(reply);
+  assert.ok(room.state.turn.epoch > epochWhileWorking);
+  assert.equal(room.state.turn.handled, "q1");
+  assert.equal(room.state.turn.turnsSinceHuman, 0);
+  assert.equal(room.state.turn.queuedHuman?.length, 1);
+  assert.equal(room.state.turn.queuedHuman?.[0].id, "q2");
+  const promoted = room.state.msgs.find((m) => m.id === "q1");
   assert.ok(promoted);
   assert.equal(promoted?.kind, "text");
   assert.equal(promoted?.authorId, "human");
   assert.equal(promoted?.text, "also handle leap years");
   assert.equal((promoted as Msg & { authorUid?: string }).authorUid, "alice");
-  assert.equal(t.state.turn.speakerId, "atlas");
+  // Drain-time ts: after the bot reply it waited for, not the enqueue time.
+  assert.ok((promoted?.ts ?? 0) > reply.ts);
+  assert.notEqual(promoted?.ts, enqueueTs);
+  assert.equal((promoted as Msg & { queuedAt?: number }).queuedAt, enqueueTs);
+  assert.equal(room.state.turn.speakerId, "atlas");
 });
 
 test("queue: watchdog without relay drains the first queued item", async () => {

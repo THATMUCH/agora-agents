@@ -1,7 +1,9 @@
 import { HUMAN } from "./agents";
 import { takeAddressedBotIds } from "./agentMentions";
 import {
+  MAX_BUSY_NOTE_TEXT,
   appendQueuedHuman,
+  appendSteerNote,
   normalizeBusyInputDefault,
   resolveBusyMode,
   turnIsBusy,
@@ -56,6 +58,10 @@ export function sendHumanMessage(
     return { ok: true, mode: "interrupt", fallback: false, reason: null };
   }
 
+  if (clean.length > MAX_BUSY_NOTE_TEXT) {
+    return { ok: false, error: "Invalid message text." };
+  }
+
   const resolved = resolveBusyMode(requested, speakerOf(store));
   if (store.sendWhileBusy) {
     void store.sendWhileBusy({
@@ -99,7 +105,9 @@ function enqueueLocal(
 function steerLocal(store: RoomStore, text: string, fallback: boolean, reason: string | null): SendHumanResult {
   const turn = store.getSnapshot().turn;
   const note: SteerNote = { id: Math.random().toString(36).slice(2, 12), text, authorUid: "local", ts: Date.now() };
-  store.setTurn({ steers: [...(turn.steers ?? []), note] });
+  const next = appendSteerNote(turn.steers, note);
+  if (!next.ok) return { ok: false, error: next.error };
+  store.setTurn({ steers: next.steers });
   return { ok: true, mode: "steer", fallback, reason };
 }
 

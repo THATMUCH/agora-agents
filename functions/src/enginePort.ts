@@ -100,12 +100,14 @@ export function roomPort(roomId: string, uid: string): RoomPort {
       const turn = asTurn((await ref.get()).data()?.turn);
       const threadId = m.threadId || turn.threadId || undefined;
       const ts = typeof m.ts === "number" && Number.isFinite(m.ts) ? m.ts : Date.now();
+      const queuedAt = typeof m.queuedAt === "number" && Number.isFinite(m.queuedAt) ? m.queuedAt : undefined;
       await ref.collection("messages").doc(m.id).set({
         authorId: "human",
         authorUid: m.authorUid,
         kind: "text",
         text: m.text,
         ts,
+        ...(queuedAt !== undefined ? { queuedAt } : {}),
         ...(m.targets?.length ? { targets: m.targets } : {}),
         ...(threadId ? { threadId } : {}),
       });

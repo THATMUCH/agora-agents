@@ -65,6 +65,35 @@ describe("écrire et interrompre (Maestro, elle, répond côté serveur)", () =>
     expect(t.turnsSinceHuman).toBe(2);
     expect(t.steers?.map((s) => s.text)).toEqual(["nudge"]);
   });
+
+  it("demo queue and steer refuse past the caps without posting", () => {
+    const store = fresh();
+    store.setTurn({
+      state: "waiting_bot",
+      speakerId: "atlas",
+      epoch: 1,
+      queuedHuman: [
+        { id: "q0", text: "a", authorUid: "local", ts: 1 },
+        { id: "q1", text: "b", authorUid: "local", ts: 2 },
+        { id: "q2", text: "c", authorUid: "local", ts: 3 },
+      ],
+    });
+    const fullQ = sendHumanMessage(store, "overflow", "queue");
+    expect(fullQ.ok).toBe(false);
+    if (!fullQ.ok) expect(fullQ.error).toMatch(/Queue full/);
+    expect(store.getSnapshot().messages).toEqual([]);
+
+    store.setTurn({
+      state: "waiting_bot",
+      speakerId: "atlas",
+      epoch: 1,
+      queuedHuman: [],
+      steers: Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, text: `n${i}`, authorUid: "local", ts: i })),
+    });
+    const fullS = sendHumanMessage(store, "one more", "steer");
+    expect(fullS.ok).toBe(false);
+    if (!fullS.ok) expect(fullS.error).toMatch(/Too many notes/);
+  });
 });
 
 describe("cartes à valider (Valider / Modifier / Refuser)", () => {

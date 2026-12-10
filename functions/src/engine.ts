@@ -159,7 +159,17 @@ export interface RoomPort {
    * lastHumanUid / approvals routing stay correct. Create-trigger onHuman is a no-op
    * when handled already equals this id.
    */
-  postHuman(m: { id: string; text: string; authorUid: string; targets?: string[]; threadId?: string; ts?: number }): Promise<void>;
+  postHuman(m: {
+    id: string;
+    text: string;
+    authorUid: string;
+    targets?: string[];
+    threadId?: string;
+    /** Drain time (transcript order). */
+    ts?: number;
+    /** Original enqueue time, when the item waited in the queue. */
+    queuedAt?: number;
+  }): Promise<void>;
   addFact(f: { text: string; source: string; kind?: string }): Promise<void>;
   /** Room fiche (objective, rules, roles); null = none. */
   context(): Promise<RoomContext | null>;
@@ -656,11 +666,14 @@ export class Engine {
 
   /** Post the queued item as a normal human text message, then continue the round. */
   private async drainQueued(item: QueuedHuman, epoch: number): Promise<void> {
+    // Drain-time ts so "send after the reply" appears after the bot reply in the transcript.
+    // Keep the enqueue time as queuedAt for UI that wants to show when it was typed.
     await this.port.postHuman({
       id: item.id,
       text: item.text,
       authorUid: item.authorUid,
-      ts: item.ts,
+      ts: this.now(),
+      queuedAt: item.ts,
       ...(item.targets?.length ? { targets: item.targets } : {}),
       ...(item.threadId ? { threadId: item.threadId } : {}),
     });

@@ -71,6 +71,8 @@ export interface Message {
   /** Carte de branchement posée par l'orchestrateur (version locale) : la valider déclenche une action, rien n'entre en mémoire */
   setup?: boolean;
   ts: number;
+  /** When a queued "send after the reply" was typed; `ts` is the drain time. */
+  queuedAt?: number;
   /** Bot ids chosen in the mention picker. Routing only: it does not grant a permission. */
   targets?: string[];
   /**

@@ -5,20 +5,28 @@
  * clients never write turn.* or non-text message kinds.
  */
 
-import { MAX_HUMAN_MESSAGE_TEXT } from "./messageWrite.js";
-
 /** Cap on queued human messages waiting for the current round to finish. */
 export const MAX_QUEUED_HUMAN = 3;
 
+/** Cap on mid-turn steer notes waiting for the MCP bot to pick them up. */
+export const MAX_STEER_NOTES = 5;
+
+/**
+ * Max text length for a queue or steer item. Lower than humanMessageCreate (8000)
+ * so 3 queued + 5 steers cannot approach Firestore's 1 MiB room document limit.
+ */
+export const MAX_BUSY_NOTE_TEXT = 2_000;
+
 export type BusyInputMode = "interrupt" | "queue" | "steer";
 
-/** Item waiting on turn.queuedHuman until the round ends. */
+/** Item waiting on turn.queuedHuman until the round ends. `ts` is enqueue time. */
 export interface QueuedHuman {
   id: string;
   text: string;
   authorUid: string;
   targets?: string[];
   threadId?: string;
+  /** Enqueue time (server). Drain posts a transcript message with a fresh drain-time `ts`. */
   ts: number;
 }
 
@@ -74,6 +82,15 @@ export function appendQueuedHuman(queue: QueuedHuman[] | undefined, item: Queued
   return { ok: true, queue: [...current, item] };
 }
 
+/** Append one steer note; refuse when the cap is reached. */
+export function appendSteerNote(steers: SteerNote[] | undefined, note: SteerNote): { ok: true; steers: SteerNote[] } | { ok: false; error: string } {
+  const current = Array.isArray(steers) ? steers : [];
+  if (current.length >= MAX_STEER_NOTES) {
+    return { ok: false, error: `Too many notes (${MAX_STEER_NOTES} max). Wait for the bot to read them, or replace the running turn.` };
+  }
+  return { ok: true, steers: [...current, note] };
+}
+
 function cleanTargets(raw: unknown): string[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw)) return undefined;
@@ -91,7 +108,7 @@ export function cleanQueuedHuman(raw: unknown): QueuedHuman[] {
     const text = typeof (item as QueuedHuman).text === "string" ? (item as QueuedHuman).text.trim() : "";
     const authorUid = typeof (item as QueuedHuman).authorUid === "string" ? (item as QueuedHuman).authorUid.trim() : "";
     const ts = Number((item as QueuedHuman).ts) || 0;
-    if (!id || !text || !authorUid || !UID_RE.test(authorUid)) continue;
+    if (!id || !text || text.length > MAX_BUSY_NOTE_TEXT || !authorUid || !UID_RE.test(authorUid)) continue;
     const targets = cleanTargets((item as QueuedHuman).targets);
     const rawThread = (item as QueuedHuman).threadId;
     const threadId = typeof rawThread === "string" ? rawThread.trim() : "";
@@ -117,17 +134,18 @@ export function cleanSteerNotes(raw: unknown): SteerNote[] {
     const text = typeof (item as SteerNote).text === "string" ? (item as SteerNote).text.trim() : "";
     const authorUid = typeof (item as SteerNote).authorUid === "string" ? (item as SteerNote).authorUid.trim() : "";
     const ts = Number((item as SteerNote).ts) || 0;
-    if (!id || !text || !authorUid || !UID_RE.test(authorUid)) continue;
+    if (!id || !text || text.length > MAX_BUSY_NOTE_TEXT || !authorUid || !UID_RE.test(authorUid)) continue;
     out.push({ id, text, authorUid, ts });
+    if (out.length >= MAX_STEER_NOTES) break;
   }
   return out;
 }
 
-/** Validate text for a busy-input enqueue (same size as humanMessageCreate; secrets refused). */
+/** Validate text for a busy-input enqueue (nudges; smaller than a full human message). */
 export function cleanBusyText(raw: unknown, containsSecret: (t: string) => boolean): { ok: true; text: string } | { ok: false; error: string } {
   if (typeof raw !== "string") return { ok: false, error: "Invalid message text." };
   const text = raw.trim();
-  if (!text || text.length > MAX_HUMAN_MESSAGE_TEXT) return { ok: false, error: "Invalid message text." };
+  if (!text || text.length > MAX_BUSY_NOTE_TEXT) return { ok: false, error: "Invalid message text." };
   if (containsSecret(text)) return { ok: false, error: "Refused: the message looks like a secret (key, token). No secrets in the room." };
   return { ok: true, text };
 }

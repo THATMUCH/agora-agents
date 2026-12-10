@@ -65,8 +65,13 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
   const state = useRoom(store);
   const postHuman = (text: string, mode?: import("./types").BusyInputMode, threadId?: string) => {
     setSendError(null);
-    if (uid) sendHumanMessage(store, text, mode ?? "interrupt", threadId);
-    else sendDemoHumanMessage(store, text, language, mode ?? "interrupt", threadId);
+    if (uid) {
+      const result = sendHumanMessage(store, text, mode ?? "interrupt", threadId);
+      if (!result.ok) setSendError(result.error);
+      return;
+    }
+    const result = sendDemoHumanMessage(store, text, language, mode ?? "interrupt", threadId);
+    if (!result.ok) setSendError(result.error);
   };
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);

@@ -156,3 +156,38 @@ test("sendWhileBusy steers an MCP speaker; busyInputDefault is validated", async
   assert.equal((await ui("/api/db/write", { op: "update", path: `rooms/${roomId}`, data: { busyInputDefault: "nope" } })).status, 403);
   assert.equal((await ui("/api/db/write", { op: "update", path: `rooms/${roomId}`, data: { busyInputDefault: "queue" } })).status, 200);
 });
+
+test("sendWhileBusy refuses a full steer list, a full queue, and an unknown threadId", async () => {
+  const created = await ui("/api/call/createRoom", { name: "Busy Caps" });
+  const roomId = created.body.data.id;
+  const steers = Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, text: `n${i}`, authorUid: "local", ts: i }));
+  await server.db.doc(`rooms/${roomId}`).update({
+    turn: { state: "waiting_bot", speakerId: "atlas", epoch: 1, steers },
+  });
+  const fullSteer = await ui("/api/call/sendWhileBusy", { roomId, mode: "steer", text: "overflow" });
+  assert.equal(fullSteer.status, 429);
+  assert.equal(fullSteer.body.error?.code, "resource-exhausted");
+  assert.deepEqual(fullSteer.body.error?.details, { reason: "steer-full" });
+
+  const queue = Array.from({ length: 3 }, (_, i) => ({ id: `q${i}`, text: `t${i}`, authorUid: "local", ts: i }));
+  await server.db.doc(`rooms/${roomId}`).update({
+    turn: { state: "waiting_bot", speakerId: "atlas", epoch: 2, steers: [], queuedHuman: queue },
+  });
+  const fullQueue = await ui("/api/call/sendWhileBusy", { roomId, mode: "queue", text: "overflow" });
+  assert.equal(fullQueue.status, 429);
+  assert.equal(fullQueue.body.error?.code, "resource-exhausted");
+  assert.deepEqual(fullQueue.body.error?.details, { reason: "queue-full" });
+
+  await server.db.doc(`rooms/${roomId}`).update({
+    turn: { state: "waiting_bot", speakerId: "atlas", epoch: 3, steers: [], queuedHuman: [] },
+  });
+  const missing = await ui("/api/call/sendWhileBusy", {
+    roomId,
+    mode: "queue",
+    text: "orphan reply",
+    threadId: "doesNotExistInThisRoom",
+  });
+  assert.equal(missing.status, 400);
+  assert.equal(missing.body.error?.code, "invalid-argument");
+  assert.deepEqual(missing.body.error?.details, { reason: "unknown-thread" });
+});

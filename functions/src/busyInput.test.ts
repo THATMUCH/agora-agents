@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  MAX_BUSY_NOTE_TEXT,
   MAX_QUEUED_HUMAN,
+  MAX_STEER_NOTES,
   appendQueuedHuman,
+  appendSteerNote,
   cleanBusyText,
   cleanQueuedHuman,
   cleanSteerNotes,
@@ -47,7 +50,15 @@ test("appendQueuedHuman respects the documented cap", () => {
   if (one.ok) assert.equal(one.queue.length, 1);
 });
 
-test("clean helpers keep authorUid and drop bad shapes", () => {
+test("appendSteerNote respects the steer cap", () => {
+  const base = Array.from({ length: MAX_STEER_NOTES }, (_, i) => item(`s${i}`, `n${i}`, "alice", i));
+  assert.equal(appendSteerNote(base, item("extra", "x")).ok, false);
+  const one = appendSteerNote([], item("s"));
+  assert.equal(one.ok, true);
+  if (one.ok) assert.equal(one.steers.length, 1);
+});
+
+test("clean helpers keep authorUid, drop bad shapes, and truncate steers", () => {
   assert.deepEqual(
     cleanQueuedHuman([item("a", "ok"), { id: "", text: "x", authorUid: "alice" }, null, { id: "b", text: "no-uid", ts: 1 }]),
     [item("a", "ok")],
@@ -56,6 +67,8 @@ test("clean helpers keep authorUid and drop bad shapes", () => {
     cleanQueuedHuman([{ id: "t", text: "reply", authorUid: "alice", ts: 1, threadId: "root1", targets: ["atlas"] }]),
     [{ id: "t", text: "reply", authorUid: "alice", ts: 1, threadId: "root1", targets: ["atlas"] }],
   );
+  const many = Array.from({ length: MAX_STEER_NOTES + 3 }, (_, i) => item(`s${i}`, `n${i}`));
+  assert.equal(cleanSteerNotes(many).length, MAX_STEER_NOTES);
   assert.deepEqual(cleanSteerNotes([item("s", "note"), { text: "no-id" }]), [item("s", "note")]);
   assert.deepEqual(humanSteerPayload([item("s", "also handle leap years", "alice", 3)]), [
     { from: "human", text: "also handle leap years", ts: 3 },
@@ -65,6 +78,7 @@ test("clean helpers keep authorUid and drop bad shapes", () => {
 test("cleanBusyText refuses empty, overlong, and secret-looking text", () => {
   assert.equal(cleanBusyText("  hi  ", () => false).ok, true);
   assert.equal(cleanBusyText("", () => false).ok, false);
-  assert.equal(cleanBusyText("x".repeat(8001), () => false).ok, false);
+  assert.equal(cleanBusyText("x".repeat(MAX_BUSY_NOTE_TEXT + 1), () => false).ok, false);
+  assert.equal(cleanBusyText("x".repeat(MAX_BUSY_NOTE_TEXT), () => false).ok, true);
   assert.equal(cleanBusyText("sk-secret", () => true).ok, false);
 });

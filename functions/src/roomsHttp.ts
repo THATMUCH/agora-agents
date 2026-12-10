@@ -114,6 +114,8 @@ export const sendWhileBusyCall = onCall(callableOpts, async (request) => {
     Date.now(),
     bots,
   );
-  if (!result.ok) throw new HttpsError(result.code, result.error);
+  if (!result.ok) {
+    throw new HttpsError(result.code, result.error, result.reason ? { reason: result.reason } : undefined);
+  }
   return result;
 });

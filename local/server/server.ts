@@ -322,7 +322,13 @@ export async function startServer(options: ServerOptions) {
                     : e.code === "resource-exhausted"
                       ? 429
                       : 500;
-        return json(res, status, { error: { code: e.code, message: e.message } });
+        return json(res, status, {
+          error: {
+            code: e.code,
+            message: e.message,
+            ...(e.details !== undefined ? { details: e.details } : {}),
+          },
+        });
       }
       if (e instanceof Forbidden) return json(res, 403, { error: { code: "permission-denied", message: e.message } });
       if (e.status) return json(res, e.status, { error: { code: "invalid-argument", message: e.message } });

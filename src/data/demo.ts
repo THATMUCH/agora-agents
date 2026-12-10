@@ -360,13 +360,13 @@ export function sendDemoHumanMessage(
   language?: string,
   mode: import("../types").BusyInputMode = "interrupt",
   threadId?: string,
-): void {
+): import("./actions").SendHumanResult {
   const before = store.getSnapshot().messages.length;
   const result = sendHumanMessage(store, text, mode, threadId);
-  if (!result.ok) return;
+  if (!result.ok) return result;
   // Only simulate a Maestro reply for a real interrupt (new round). Queue/steer wait.
-  if (result.mode !== "interrupt") return;
-  if (store.getSnapshot().messages.length === before) return;
+  if (result.mode !== "interrupt") return result;
+  if (store.getSnapshot().messages.length === before) return result;
   const root = threadId?.trim();
   store.postMessage({
     authorId: "orchestrator",
@@ -374,4 +374,5 @@ export function sendDemoHumanMessage(
     text: demoReplyText(language),
     ...(root ? { threadId: root } : {}),
   });
+  return result;
 }
