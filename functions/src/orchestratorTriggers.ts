@@ -52,8 +52,17 @@ export const orchestratorOnMessage = onDocumentCreated(
     const targets = readMessageTargets(data.targets);
     const msg: Msg = { id: msgId, authorId: String(data.authorId), kind: "text", text: String(data.text ?? ""), ts: Number(data.ts) || Date.now(), ...(targets ? { targets } : {}) };
     try {
-      if (msg.authorId === "human") await engine.onHuman(msg);
-      else await engine.onBotReply(msg);
+      if (msg.authorId === "human") {
+        // Server-written requester for approval routing. Rules already require
+        // authorUid == auth.uid on client creates; admin SDK writes are trusted.
+        const authorUid = typeof data.authorUid === "string" ? data.authorUid.trim() : "";
+        const members = [uid, ...(Array.isArray(roomData?.memberUids) ? roomData.memberUids : [])]
+          .filter((id): id is string => typeof id === "string" && id.trim() !== "")
+          .map((id) => id.trim());
+        const requester = authorUid && members.includes(authorUid) ? authorUid : uid;
+        await adminDb().doc(`rooms/${roomId}`).update({ lastHumanUid: requester, lastHumanAt: Date.now() });
+        await engine.onHuman(msg);
+      } else await engine.onBotReply(msg);
     } catch (e) {
       // Le chien de garde rendra la main si Maestro reste bloquée en réflexion.
       console.error(`${AGENT_NAME} : étape en échec`, roomId, e);

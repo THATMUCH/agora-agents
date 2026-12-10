@@ -32,15 +32,20 @@ test("export projects a sample room; live link is revocable and empty for unknow
   assert.equal(created.status, 200);
   const roomId = created.body.data.id;
 
-  await ui("/api/db/write", {
-    op: "set",
-    path: `rooms/${roomId}/messages/m1`,
-    data: { authorId: "human", kind: "text", text: "hello share", ts: 10 },
+  // Seed via admin store: share export fixtures are not client creates.
+  await server.db.doc(`rooms/${roomId}/messages/m1`).set({
+    authorId: "human",
+    authorUid: "local",
+    kind: "text",
+    text: "hello share",
+    ts: 10,
   });
-  await ui("/api/db/write", {
-    op: "set",
-    path: `rooms/${roomId}/messages/m2`,
-    data: { authorId: "human", kind: "text", text: "sk-abcdefghijklmnopqrstuvwxyz1234", ts: 20 },
+  await server.db.doc(`rooms/${roomId}/messages/m2`).set({
+    authorId: "human",
+    authorUid: "local",
+    kind: "text",
+    text: "sk-abcdefghijklmnopqrstuvwxyz1234",
+    ts: 20,
   });
   await server.db.doc(`rooms/${roomId}/approvals/a1`).set({
     agentId: "atlas",

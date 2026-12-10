@@ -309,6 +309,8 @@ function seedState(now: number, language: UiLanguage): Partial<RoomState> {
         command: "npm run migrate -- --env staging",
         cwd: "/work/mobile-app/api",
         status: "pending",
+        requestedBy: "local",
+        expectedDeciders: ["local"],
         createdAt: now - min,
         expiresAt: now + 9 * min,
       },

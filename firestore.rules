@@ -1,27 +1,52 @@
 rules_version = '2';
 
-// Chaque compte ne voit et n'écrit que SES salons et SES bots (ownerUid = uid).
-// Les connexions de bots (oauth_*) et les clés API scellées (bot_secrets) ne sont jamais accessibles depuis le navigateur.
-// Sur users/{uid}, le client ne peut modifier que inboxReadIds (éléments déjà lus).
+// Each account only sees its own rooms and bots, or rooms where it is listed in memberUids.
+// Bot connections (oauth_*) and sealed API keys (bot_secrets) are never readable from the browser.
+// On users/{uid}, the client may only change inboxReadIds (items already read).
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
       return request.auth != null;
     }
 
+    function roomData(room) {
+      return get(/databases/$(database)/documents/rooms/$(room)).data;
+    }
     function roomOwner(room) {
-      return get(/databases/$(database)/documents/rooms/$(room)).data.ownerUid == request.auth.uid;
+      return roomData(room).ownerUid == request.auth.uid;
+    }
+    // Owner, or a uid listed on memberUids. Approvals stay server-written either way.
+    function roomMember(room) {
+      return roomOwner(room)
+        || request.auth.uid in roomData(room).get('memberUids', []);
     }
     function roomIsArchived(room) {
-      return get(/databases/$(database)/documents/rooms/$(room)).data.get('archivedAt', null) is number
-        && get(/databases/$(database)/documents/rooms/$(room)).data.archivedAt > 0;
+      return roomData(room).get('archivedAt', null) is number
+        && roomData(room).archivedAt > 0;
+    }
+
+    // Client human message create: authorUid must be the signed-in uid (mirrors functions/src/messageWrite.ts).
+    function humanMessageCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['authorId', 'authorUid', 'kind', 'text', 'ts', 'targets'])
+        && d.authorId == 'human'
+        && d.authorUid == request.auth.uid
+        && d.kind == 'text'
+        && d.text is string
+        && d.text.size() > 0
+        && d.text.size() <= 8000
+        && d.ts is number
+        && d.ts > request.time.toMillis() - 60000
+        && d.ts < request.time.toMillis() + 60000
+        && (!('targets' in d) || (d.targets is list && d.targets.size() <= 20));
     }
 
     match /rooms/{room} {
-      // Création et suppression : callables createRoom / deleteRoom (plafond d'admission, cascade).
+      // Create and delete: createRoom / deleteRoom callables (admission cap, cascade).
       allow create, delete: if false;
-      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
-      // Renommer / archiver reste possible, mais ni changer de propriétaire ni vider ou allonger le nom.
+      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
+        || request.auth.uid in resource.data.get('memberUids', []));
+      // Rename / archive stay owner-only. lastHumanUid / lastHumanAt / share / shared are server-only.
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.name is string
@@ -33,32 +58,46 @@ service cloud.firestore {
         && (!('project' in request.resource.data) || (request.resource.data.project is string && request.resource.data.project.size() <= 120))
         // archivedAt : horodatage ou null (salon actif). La suppression passe par deleteRoom.
         && (!('archivedAt' in request.resource.data) || request.resource.data.archivedAt == null || (request.resource.data.archivedAt is number && request.resource.data.archivedAt > 0))
-        // La note partagée ne s'écrit que par le serveur (transaction avec version).
+        && (!('approvalPolicy' in request.resource.data) || request.resource.data.approvalPolicy in ['routed', 'any_member'])
+        && (!('memberUids' in request.resource.data) || (
+          request.resource.data.memberUids is list
+          && request.resource.data.memberUids.size() <= 32
+          && !(resource.data.ownerUid in request.resource.data.memberUids)
+        ))
         && resource.data.get('shared', null) == request.resource.data.get('shared', null)
-        // Read-only share link metadata is owner-managed via callables only.
-        && resource.data.get('share', null) == request.resource.data.get('share', null);
+        && resource.data.get('share', null) == request.resource.data.get('share', null)
+        && resource.data.get('lastHumanUid', null) == request.resource.data.get('lastHumanUid', null)
+        && resource.data.get('lastHumanAt', null) == request.resource.data.get('lastHumanAt', null);
 
-      // messages, mémoire… : réservés au propriétaire du salon.
-      // approvals et questions sont lisibles, mais seul le serveur les écrit :
-      // le client ne peut pas s'accorder une approbation en modifiant le document.
-      // Un salon archivé est en lecture seule côté client.
+      // Messages: members may create a human text message only. Owner may update/delete
+      // (proposal cards). Approvals and questions stay server-only.
+      match /messages/{id} {
+        allow read: if signedIn() && roomMember(room);
+        allow create: if signedIn()
+          && roomMember(room)
+          && !roomIsArchived(room)
+          && humanMessageCreate();
+        allow update, delete: if signedIn()
+          && roomOwner(room)
+          && !roomIsArchived(room);
+      }
+
       match /{sub}/{id} {
-        allow read: if signedIn() && roomOwner(room);
+        allow read: if signedIn() && roomMember(room);
         allow write: if signedIn()
           && roomOwner(room)
           && !roomIsArchived(room)
           && sub != "approvals"
-          && sub != "questions";
+          && sub != "questions"
+          && sub != "messages";
       }
     }
 
-    // Registre des bots : chacun lit les siens ; l'écriture se fait uniquement par les fonctions.
     match /bots/{bot} {
       allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
       allow write: if false;
     }
 
-    // État de l'orchestrateur / quota IA du compte : lecture seule, sauf la liste des éléments déjà lus de la boîte.
     match /users/{user} {
       allow read: if signedIn() && request.auth.uid == user;
       allow create: if false;
@@ -69,7 +108,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Routines and webhook replay keys are written only by the server (admin SDK).
     match /routines/{routine} {
       allow read, write: if false;
     }

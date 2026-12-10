@@ -43,6 +43,8 @@ const ask = (sessionId = "atlas") => ({
   agentName: "Atlas",
   message: "Which day should we ship?",
   fields,
+  requestedBy: "owner",
+  expectedDeciders: ["owner"],
   timeoutMs: 1000,
 });
 

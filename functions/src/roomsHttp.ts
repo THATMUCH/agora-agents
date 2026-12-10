@@ -3,6 +3,7 @@ import { assertCanAdmit } from "./admission/guard.js";
 import { cleanCreatedRoomName, cleanInvitedBots, DUPLICATE_ROOM_MESSAGE, roomNameTaken } from "./admission/roomDraft.js";
 import { adminDb } from "./admin.js";
 import { requireUser } from "./oauthHttp.js";
+import { interruptRoomFor } from "./roomsInterrupt.js";
 import { deleteRoomFor, loadOwnedRoom, roomShareTokenHash, setRoomArchivedFor } from "./roomsLifecycle.js";
 
 const callableOpts = { region: "europe-west1", invoker: "public" as const, cors: true, maxInstances: 3, timeoutSeconds: 30 };
@@ -65,4 +66,16 @@ export const deleteRoomCall = onCall(deleteOpts, async (request) => {
   const tokenHash = roomShareTokenHash(owned.data);
   if (tokenHash) await adminDb().doc(`room_shares/${tokenHash}`).delete().catch(() => undefined);
   return deleteRoomFor(uid, roomId);
+});
+
+/**
+ * Stop the current bot turn: bump epoch, return the floor, post the system note.
+ * The client must not write an orchestrator/system message (create rules refuse it).
+ */
+export const interruptRoomCall = onCall(callableOpts, async (request) => {
+  const uid = requireUser(request);
+  const roomId = typeof request.data?.roomId === "string" ? request.data.roomId : "";
+  const result = await interruptRoomFor(adminDb(), uid, roomId, Date.now());
+  if (!result.ok) throw new HttpsError(result.code, result.error);
+  return result;
 });
