@@ -17,7 +17,7 @@ const ROOM = /^rooms\/[^/]+$/;
 const ROOM_SUB_COL = new RegExp(`^rooms/[^/]+/${READ_SUB}$`);
 const ROOM_SUB_DOC = new RegExp(`^rooms/[^/]+/${WRITE_SUB}/[^/]+$`);
 const ROOM_MESSAGE = /^rooms\/[^/]+\/messages\/[^/]+$/;
-const SERVER_ROOM_FIELDS = new Set(["shared", "share", "bridge", "ownerUid", "lastHumanUid", "lastHumanAt"]);
+const SERVER_ROOM_FIELDS = new Set(["shared", "share", "bridge", "ownerUid", "lastHumanUid", "lastHumanAt", "turn"]);
 
 const deny = (path: string): never => {
   throw new Forbidden(`Accès refusé : ${path}`);
@@ -72,6 +72,14 @@ export async function writeForUi(db: DocDb, raw: { op?: unknown; path?: unknown;
         data.memberUids = cleaned;
       }
       if ("approvalPolicy" in data && data.approvalPolicy !== "routed" && data.approvalPolicy !== "any_member") deny(path);
+      if (
+        "busyInputDefault" in data &&
+        data.busyInputDefault !== "interrupt" &&
+        data.busyInputDefault !== "queue" &&
+        data.busyInputDefault !== "steer"
+      ) {
+        deny(path);
+      }
     }
   } else if (ROOM_MESSAGE.test(path)) {
     const roomPath = path.split("/").slice(0, 2).join("/");

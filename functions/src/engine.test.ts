@@ -38,6 +38,20 @@ function fakePort(bots: BotInfo[]) {
       state.msgs.push({ id: `m${++state.seq}`, authorId: "orchestrator", kind: m.kind, text: m.text, ts: NOW + state.seq, ...(threadId ? { threadId } : {}) });
       if (m.status) (state.msgs[state.msgs.length - 1] as Msg & { status?: string }).status = m.status;
     },
+    async postHuman(m) {
+      const threadId = m.threadId || state.turn.threadId || undefined;
+      state.msgs.push({
+        id: m.id,
+        authorId: "human",
+        kind: "text",
+        text: m.text,
+        ts: m.ts ?? NOW + ++state.seq,
+        ...(typeof m.queuedAt === "number" ? { queuedAt: m.queuedAt } : {}),
+        ...(m.targets?.length ? { targets: m.targets } : {}),
+        ...(threadId ? { threadId } : {}),
+        authorUid: m.authorUid,
+      } as Msg & { authorUid?: string; queuedAt?: number });
+    },
     async addFact(f) {
       state.facts.push(f);
     },
@@ -850,4 +864,117 @@ test("reply threads: human message without threadId clears turn.threadId", async
   await t.engine.onHuman(t.add("human", "@Atlas main timeline"));
   assert.equal(t.state.turn.threadId, null);
   assert.equal(t.state.turn.speakerId, "atlas");
+});
+
+test("queue: running reply is kept; drain posts human text with authorUid and starts one next round", async () => {
+  const room = fakePort([bot("atlas", "Atlas")]);
+  let now = NOW;
+  const engine = new Engine(room.port, null, () => now);
+  await engine.onHuman(room.add("human", "first ask"));
+  assert.equal(room.state.turn.speakerId, "atlas");
+  const epochWhileWorking = room.state.turn.epoch;
+  const enqueueTs = NOW - 50_000;
+  room.state.turn = {
+    ...room.state.turn,
+    queuedHuman: [
+      { id: "q1", text: "also handle leap years", authorUid: "alice", ts: enqueueTs },
+      { id: "q2", text: "and time zones", authorUid: "bob", ts: enqueueTs + 1 },
+    ],
+  };
+  const reply = room.add("atlas", "done with first ask");
+  room.state.turn = { ...room.state.turn, speakerId: null };
+  // Drain clock advances past the bot reply so the promoted message sorts after it.
+  now = reply.ts + 1;
+  await engine.onBotReply(reply);
+  assert.ok(room.state.turn.epoch > epochWhileWorking);
+  assert.equal(room.state.turn.handled, "q1");
+  assert.equal(room.state.turn.turnsSinceHuman, 0);
+  assert.equal(room.state.turn.queuedHuman?.length, 1);
+  assert.equal(room.state.turn.queuedHuman?.[0].id, "q2");
+  const promoted = room.state.msgs.find((m) => m.id === "q1");
+  assert.ok(promoted);
+  assert.equal(promoted?.kind, "text");
+  assert.equal(promoted?.authorId, "human");
+  assert.equal(promoted?.text, "also handle leap years");
+  assert.equal((promoted as Msg & { authorUid?: string }).authorUid, "alice");
+  // Drain-time ts: after the bot reply it waited for, not the enqueue time.
+  assert.ok((promoted?.ts ?? 0) > reply.ts);
+  assert.notEqual(promoted?.ts, enqueueTs);
+  assert.equal((promoted as Msg & { queuedAt?: number }).queuedAt, enqueueTs);
+  assert.equal(room.state.turn.speakerId, "atlas");
+});
+
+test("queue: watchdog without relay drains the first queued item", async () => {
+  const room = fakePort([bot("atlas", "Atlas")]);
+  let now = NOW;
+  const engine = new Engine(room.port, null, () => now);
+  await engine.onHuman(room.add("human", "go"));
+  room.state.turn = {
+    ...room.state.turn,
+    queuedHuman: [{ id: "q1", text: "queued after timeout", authorUid: "alice", ts: now, threadId: "root-1" }],
+  };
+  now += BOT_TIMEOUT_MS + 1;
+  // Keep the only bot online so the drained round can claim the floor (and keep threadId).
+  room.state.bots = room.state.bots.map((b) => ({ ...b, lastSeen: now - 1000 }));
+  assert.equal(await engine.checkTimeout(), true);
+  assert.equal(room.state.turn.handled, "q1");
+  assert.equal(room.state.turn.threadId, "root-1");
+  const promoted = room.state.msgs.find((m) => m.id === "q1");
+  assert.equal(promoted?.kind, "text");
+  assert.equal(promoted?.threadId, "root-1");
+  assert.equal((promoted as Msg & { authorUid?: string }).authorUid, "alice");
+});
+
+test("steer on turn does not bump epoch or turnsSinceHuman; watchdog clock unchanged", async () => {
+  const room = fakePort([bot("atlas", "Atlas")]);
+  let now = NOW;
+  const engine = new Engine(room.port, null, () => now);
+  await engine.onHuman(room.add("human", "go"));
+  const epoch = room.state.turn.epoch;
+  const since = room.state.turn.since;
+  const turns = room.state.turn.turnsSinceHuman;
+  room.state.turn = {
+    ...room.state.turn,
+    steers: [{ id: "s1", text: "also handle leap years", authorUid: "alice", ts: now }],
+  };
+  assert.equal(room.state.turn.epoch, epoch);
+  assert.equal(room.state.turn.turnsSinceHuman, turns);
+  now = since + BOT_TIMEOUT_MS + 1;
+  assert.equal(await engine.checkTimeout(), true);
+  assert.equal(room.state.turn.state, "waiting_human");
+  assert.deepEqual(room.state.turn.steers, []);
+});
+
+test("queue after turn cap: drained message still resets turnsSinceHuman", async () => {
+  const t = setup([bot("atlas", "Atlas")], null);
+  t.state.turn = {
+    ...IDLE_TURN,
+    state: "waiting_bot",
+    speakerId: "atlas",
+    lastSpeakerId: "atlas",
+    turnsSinceHuman: MAX_TURNS_WITHOUT_HUMAN - 1,
+    epoch: 3,
+    since: NOW,
+    queuedHuman: [{ id: "q-cap", text: "next ask after cap", authorUid: "alice", ts: NOW }],
+  };
+  const reply = t.add("atlas", "last bot reply");
+  t.state.turn = { ...t.state.turn, speakerId: null };
+  await t.engine.onBotReply(reply);
+  assert.equal(t.state.turn.turnsSinceHuman, 0);
+  assert.equal(t.state.turn.handled, "q-cap");
+  assert.ok(t.state.msgs.some((m) => m.id === "q-cap" && m.kind === "text"));
+});
+
+test("onHuman interrupt clears queuedHuman and steers", async () => {
+  const t = setup([bot("atlas", "Atlas")], null);
+  await t.engine.onHuman(t.add("human", "first"));
+  t.state.turn = {
+    ...t.state.turn,
+    queuedHuman: [{ id: "q1", text: "later", authorUid: "alice", ts: 1 }],
+    steers: [{ id: "s1", text: "note", authorUid: "alice", ts: 1 }],
+  };
+  await t.engine.onHuman(t.add("human", "replace"));
+  assert.deepEqual(t.state.turn.queuedHuman, []);
+  assert.deepEqual(t.state.turn.steers, []);
+  assert.equal(t.state.turn.handled, t.state.msgs.filter((m) => m.authorId === "human").at(-1)?.id);
 });

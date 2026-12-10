@@ -71,6 +71,8 @@ export interface Message {
   /** Carte de branchement posée par l'orchestrateur (version locale) : la valider déclenche une action, rien n'entre en mémoire */
   setup?: boolean;
   ts: number;
+  /** When a queued "send after the reply" was typed; `ts` is the drain time. */
+  queuedAt?: number;
   /** Bot ids chosen in the mention picker. Routing only: it does not grant a permission. */
   targets?: string[];
   /**
@@ -110,6 +112,27 @@ export interface Skill {
   description: string;
   /** id de l'agent qui la détient ("human" pour Admin) ; « transférer » = changer ce champ */
   owner: string;
+  ts: number;
+}
+
+/** interrupt | queue | steer — what a human send does while a bot holds the floor. */
+export type BusyInputMode = "interrupt" | "queue" | "steer";
+
+/** Item waiting on turn.queuedHuman until the round ends (server-written only). */
+export interface QueuedHuman {
+  id: string;
+  text: string;
+  authorUid: string;
+  targets?: string[];
+  threadId?: string;
+  ts: number;
+}
+
+/** Mid-turn note for the MCP bot that holds the floor (server-written only). */
+export interface SteerNote {
+  id: string;
+  text: string;
+  authorUid: string;
   ts: number;
 }
 
@@ -173,5 +196,11 @@ export interface RoomState {
      * Floor, epoch and the 5-turn limit stay per room — never per thread.
      */
     threadId?: string | null;
+    /** Queued human items (server-only; drained as normal text messages). */
+    queuedHuman?: QueuedHuman[];
+    /** Mid-turn notes for the MCP bot that holds the floor (steer mode). */
+    steers?: SteerNote[];
   };
+  /** Default busy-input mode for this room; omit / unknown = interrupt. */
+  busyInputDefault?: BusyInputMode;
 }

@@ -5,7 +5,8 @@ import { buildThread } from "../data/approvals";
 import { mainTimelineMessages, replyPreview, searchFocusTarget } from "../data/replyThreads";
 import { MAX_TURNS_WITHOUT_HUMAN } from "../data/rules";
 import { activityOf, seenAgo } from "../data/presence";
-import type { Agent, Message, RoomState } from "../types";
+import type { Agent, BusyInputMode, Message, RoomState } from "../types";
+import { normalizeBusyInputDefault, resolveBusyMode } from "../data/busyInput";
 import { ApprovalCard, ApprovalTrace } from "./ApprovalCard";
 import { Composer } from "./Composer";
 import { MentionText } from "./MentionText";
@@ -341,6 +342,7 @@ export function Chat({
   onResolveApproval,
   onOpenMemory,
   onSelectBot,
+  onBusyDefaultChange,
   focusMessageId = null,
   onFocusMessageHandled,
 }: {
@@ -350,7 +352,7 @@ export function Chat({
   archived?: boolean;
   /** Signed-in human; used to hide Allow / Reject when this person is not an expected decider. */
   uid?: string | null;
-  onSend: (text: string, threadId?: string) => void;
+  onSend: (text: string, mode?: BusyInputMode, threadId?: string) => void;
   /** Failed human send (e.g. clock skew vs the ±60 s create window). */
   sendError?: string | null;
   onInterrupt: () => void;
@@ -361,6 +363,7 @@ export function Chat({
   onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
+  onBusyDefaultChange?: (mode: BusyInputMode) => void;
   /** Scroll to this message id after a search hit (issue #133). */
   focusMessageId?: string | null;
   onFocusMessageHandled?: () => void;
@@ -371,6 +374,8 @@ export function Chat({
   const { turn } = room;
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
+  const steerResolved = resolveBusyMode("steer", { id: turn.speakerId, mode: speaker?.mode ?? null });
+  const steerFallbackHint = steerResolved.fallback ? steerResolved.reason : null;
   const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
   const timelineMessages = mainTimelineMessages(room.messages);
   const active = activeProposal(timelineMessages)?.id ?? null;
@@ -469,7 +474,7 @@ export function Chat({
                 key={m.id}
                 onResolve={onResolveProposal}
                 onAnswer={onAnswerProposal}
-                onSend={(text) => onSend(text)}
+                onSend={(text) => onSend(text, "interrupt")}
                 active={active}
                 m={m}
                 agents={room.agents}
@@ -503,10 +508,14 @@ export function Chat({
           agents={room.agents}
           presence={room.presence}
           roomName={roomName}
-          onSend={(text) => onSend(text)}
+          onSend={(text, mode) => onSend(text, mode)}
           sendError={sendError}
           disabled={archived}
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
+          busy={busy}
+          busyDefault={normalizeBusyInputDefault(room.busyInputDefault)}
+          steerFallbackHint={steerFallbackHint}
+          onBusyDefaultChange={onBusyDefaultChange}
         />
       </main>
       <Rail room={room} now={now} busy={busy} onOpenMemory={onOpenMemory} onSelectBot={onSelectBot} />
@@ -522,7 +531,11 @@ export function Chat({
               : null
           }
           onClose={() => setOpenThreadId(null)}
-          onSend={(text, threadId) => onSend(text, threadId)}
+          busy={busy}
+          busyDefault={normalizeBusyInputDefault(room.busyInputDefault)}
+          steerFallbackHint={steerFallbackHint}
+          onBusyDefaultChange={onBusyDefaultChange}
+          onSend={(text, mode, threadId) => onSend(text, mode, threadId)}
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
         />
       )}

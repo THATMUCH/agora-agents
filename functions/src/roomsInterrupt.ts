@@ -31,9 +31,11 @@ export function interruptTurnPatch(turn: InterruptTurn | null | undefined): {
   speakerId: null;
   instruction: null;
   epoch: number;
+  queuedHuman: [];
+  steers: [];
 } {
   const epoch = typeof turn?.epoch === "number" && Number.isFinite(turn.epoch) ? turn.epoch : 0;
-  return { state: "waiting_human", speakerId: null, instruction: null, epoch: epoch + 1 };
+  return { state: "waiting_human", speakerId: null, instruction: null, epoch: epoch + 1, queuedHuman: [], steers: [] };
 }
 
 export type InterruptResult =
@@ -89,6 +91,8 @@ export async function interruptRoomFor(
       "turn.speakerId": patch.speakerId,
       "turn.instruction": patch.instruction,
       "turn.epoch": patch.epoch,
+      "turn.queuedHuman": patch.queuedHuman,
+      "turn.steers": patch.steers,
     });
     tx.set(messageRef, {
       authorId: "orchestrator",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { SteerNote } from "./busyInput.js";
 import type { RoomContext } from "./roomContext.js";
 import { extractToken } from "./oauthCore.js";
 import { checkOutgoing, containsSecret } from "./guards.js";
@@ -56,6 +57,7 @@ function fakeRoom(turn: TurnInfo | null, recentLines?: { id?: string; authorId: 
     rest: null as { until: number; reason: string } | null,
     shared: emptyBoard() as SharedBoard,
     sharedCalls: 0,
+    steers: [] as SteerNote[],
     recent:
       recentLines ??
       ([
@@ -126,6 +128,12 @@ function fakeRoom(turn: TurnInfo | null, recentLines?: { id?: string; authorId: 
       const result = change(state.shared);
       if (result.ok) state.shared = result.board;
       return result;
+    },
+    async takeSteers(agentId) {
+      if (!state.turn || state.turn.state !== "waiting_bot" || state.turn.speakerId !== agentId) return [];
+      const notes = state.steers;
+      state.steers = [];
+      return notes;
     },
   };
   return { state, gateway };
@@ -471,4 +479,37 @@ test("next_turn: main-timeline turns keep thread_id null and the room transcript
   const { body } = await call(c, "next_turn", { wait_seconds: 5 });
   assert.equal(body.thread_id, null);
   assert.equal(body.transcript.length, 2);
+});
+
+test("steer: delivered once on set_status, work_note and read_room, labelled from human", async () => {
+  const turn = { state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 1 };
+  const { state, gateway } = fakeRoom(turn);
+  state.steers = [{ id: "s1", text: "also handle leap years", authorUid: "alice", ts: 42 }];
+  const c = await connect("atlas", gateway);
+
+  const status = await call(c, "set_status", { text: "coding" });
+  assert.equal(status.body.ok, true);
+  assert.deepEqual(status.body.human_steer, [{ from: "human", text: "also handle leap years", ts: 42 }]);
+  assert.equal(state.steers.length, 0);
+
+  const again = await call(c, "set_status", { text: "still coding" });
+  assert.equal(again.body.human_steer, undefined);
+
+  state.steers = [{ id: "s2", text: "and DST", authorUid: "alice", ts: 43 }];
+  const note = await call(c, "work_note", { text: "mid progress" });
+  assert.equal(note.body.ok, true);
+  assert.deepEqual(note.body.human_steer, [{ from: "human", text: "and DST", ts: 43 }]);
+
+  state.steers = [{ id: "s3", text: "read this", authorUid: "alice", ts: 44 }];
+  const room = await call(c, "read_room");
+  assert.deepEqual(room.body.human_steer, [{ from: "human", text: "read this", ts: 44 }]);
+});
+
+test("steer: not delivered to a bot that does not hold the floor", async () => {
+  const { state, gateway } = fakeRoom({ state: "waiting_bot", speakerId: "ceo", turnsSinceHuman: 0 });
+  state.steers = [{ id: "s1", text: "secret-to-atlas", authorUid: "alice", ts: 1 }];
+  const c = await connect("atlas", gateway);
+  const status = await call(c, "set_status", { text: "idle" });
+  assert.equal(status.body.human_steer, undefined);
+  assert.equal(state.steers.length, 1);
 });

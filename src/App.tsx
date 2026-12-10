@@ -138,10 +138,15 @@ function Salon({
     [uid, room.id, language, demoStoreFactory],
   );
   const state = useRoom(store);
-  const postHuman = (text: string, threadId?: string) => {
+  const postHuman = (text: string, mode?: import("./types").BusyInputMode, threadId?: string) => {
     setSendError(null);
-    if (uid) sendHumanMessage(store, text, threadId);
-    else sendDemoHumanMessage(store, text, language, threadId);
+    if (uid) {
+      const result = sendHumanMessage(store, text, mode ?? "interrupt", threadId);
+      if (!result.ok) setSendError(result.error);
+      return;
+    }
+    const result = sendDemoHumanMessage(store, text, language, mode ?? "interrupt", threadId);
+    if (!result.ok) setSendError(result.error);
   };
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
@@ -225,10 +230,11 @@ function Salon({
               onInterrupt={() => interruptRoom(store)}
               onLoadOlder={() => store.loadOlderMessages()}
               onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)}
-              onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)}
+              onAnswerProposal={(id, a) => answerProposal(store, id, a, (t) => postHuman(t, "interrupt"))}
               onResolveApproval={(id, allow) => store.resolveApproval(id, allow)}
               onOpenMemory={() => setTab("memoire")}
               onSelectBot={setProfileBotId}
+              onBusyDefaultChange={(mode) => store.setBusyInputDefault(mode)}
               focusMessageId={focusMessageId}
               onFocusMessageHandled={() => setFocusMessageId(null)}
             />

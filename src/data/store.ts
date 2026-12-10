@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
-import type { Agent, MemoryFact, MemoryFactKind, Message, PresenceInfo, RoomState, Skill, Task, TurnState } from "../types";
+import type { Agent, BusyInputMode, MemoryFact, MemoryFactKind, Message, PresenceInfo, RoomState, Skill, Task, TurnState } from "../types";
 import { AGENT_NAME } from "../config";
 import { HUMAN, ORCHESTRATOR } from "./agents";
 import { approvalErrorMessage, approvalState } from "./approvals";
+import { normalizeBusyInputDefault } from "./busyInput";
 import { roomBots } from "./membership";
 import { cleanTask, type TaskInput } from "./plan";
 import { cleanContext, emptyContext, type ContextInput } from "./roomContext";
@@ -49,6 +50,17 @@ export interface RoomStore {
    * the orchestrator/system message is server-written.
    */
   interruptTurn(): void;
+  /** Persist the room's default busy-input mode (owner-only on hosted/local). */
+  setBusyInputDefault(mode: BusyInputMode): void;
+  /**
+   * Hosted/local: call sendWhileBusy. Demo omits this and uses local setTurn appends.
+   */
+  sendWhileBusy?(input: {
+    mode: "queue" | "steer";
+    text: string;
+    targets?: string[];
+    threadId?: string;
+  }): Promise<void>;
   /** Valider ou refuser la demande d'un bot : réservé à Admin. Échoue si elle n'est plus en attente. */
   resolveApproval(id: string, allow: boolean): Promise<void>;
   /** Affiche une page de messages plus anciens. Retourne false s'il n'y en a plus. */
@@ -207,12 +219,23 @@ export class MemoryRoomStore implements RoomStore {
   interruptTurn() {
     const t = this.state.turn;
     if (t.state === "idle" || t.state === "waiting_human") return;
-    this.setTurn({ state: "waiting_human", speakerId: null, instruction: null, epoch: (t.epoch ?? 0) + 1 });
+    this.setTurn({
+      state: "waiting_human",
+      speakerId: null,
+      instruction: null,
+      epoch: (t.epoch ?? 0) + 1,
+      queuedHuman: [],
+      steers: [],
+    });
     this.postMessage({
       authorId: "orchestrator",
       kind: "system",
       text: `${AGENT_NAME} · tour interrompu, la main est à ${HUMAN.name}.`,
     });
+  }
+
+  setBusyInputDefault(mode: BusyInputMode) {
+    this.commit({ ...this.state, busyInputDefault: normalizeBusyInputDefault(mode) });
   }
 
   async resolveApproval(id: string, allow: boolean) {

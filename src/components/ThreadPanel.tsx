@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { findAgent, HUMAN } from "../data/agents";
 import { messagesInThread } from "../data/replyThreads";
-import type { Agent, Message, RoomState } from "../types";
+import type { Agent, BusyInputMode, Message, RoomState } from "../types";
 import { Composer } from "./Composer";
 import { MentionText } from "./MentionText";
 import { useEscapeClose } from "./modalHooks";
@@ -46,6 +46,10 @@ export function ThreadPanel({
   onClose,
   onSend,
   disabledReason,
+  busy = false,
+  busyDefault = "interrupt",
+  steerFallbackHint = null,
+  onBusyDefaultChange,
 }: {
   rootId: string;
   room: RoomState;
@@ -54,8 +58,12 @@ export function ThreadPanel({
   /** Scroll/highlight this reply after a search hit (issue #133). */
   focusMessageId?: string | null;
   onClose: () => void;
-  onSend: (text: string, threadId: string) => void;
+  onSend: (text: string, mode: BusyInputMode, threadId: string) => void;
   disabledReason?: string;
+  busy?: boolean;
+  busyDefault?: BusyInputMode;
+  steerFallbackHint?: string | null;
+  onBusyDefaultChange?: (mode: BusyInputMode) => void;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEscapeClose(onClose);
@@ -96,9 +104,13 @@ export function ThreadPanel({
           agents={room.agents}
           presence={room.presence}
           roomName={roomName}
-          onSend={(text) => onSend(text, rootId)}
+          onSend={(text, mode) => onSend(text, mode, rootId)}
           disabled={archived}
           disabledReason={disabledReason}
+          busy={busy}
+          busyDefault={busyDefault}
+          steerFallbackHint={steerFallbackHint}
+          onBusyDefaultChange={onBusyDefaultChange}
         />
       </div>
     </div>

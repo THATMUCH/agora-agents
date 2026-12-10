@@ -49,7 +49,11 @@ function deepMerge(base: Data, patch: Data): Data {
   return out;
 }
 
-/** « turn.state » modifie le seul champ `state` de la carte `turn`. */
+/**
+ * Dotted updates (e.g. `turn.state`, `turn.queuedHuman`, `turn.steers`, `busyInputDefault`)
+ * change one field on a nested map — same as Firestore. Room busy-input fields from issue #129
+ * need no special schema: they are JSON on the room document.
+ */
 function applyUpdate(base: Data, patch: Data): Data {
   const out = plain(base);
   for (const [key, value] of Object.entries(patch)) {

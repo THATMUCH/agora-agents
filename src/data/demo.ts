@@ -354,10 +354,19 @@ export function demoStore(now = Date.now(), language?: string): MemoryRoomStore 
  * No network call and no secret. Empty input is ignored, like `sendHumanMessage`.
  * Optional `threadId` keeps the simulated reply inside that reply thread.
  */
-export function sendDemoHumanMessage(store: RoomStore, text: string, language?: string, threadId?: string): void {
+export function sendDemoHumanMessage(
+  store: RoomStore,
+  text: string,
+  language?: string,
+  mode: import("../types").BusyInputMode = "interrupt",
+  threadId?: string,
+): import("./actions").SendHumanResult {
   const before = store.getSnapshot().messages.length;
-  sendHumanMessage(store, text, threadId);
-  if (store.getSnapshot().messages.length === before) return;
+  const result = sendHumanMessage(store, text, mode, threadId);
+  if (!result.ok) return result;
+  // Only simulate a Maestro reply for a real interrupt (new round). Queue/steer wait.
+  if (result.mode !== "interrupt") return result;
+  if (store.getSnapshot().messages.length === before) return result;
   const root = threadId?.trim();
   store.postMessage({
     authorId: "orchestrator",
@@ -365,4 +374,5 @@ export function sendDemoHumanMessage(store: RoomStore, text: string, language?: 
     text: demoReplyText(language),
     ...(root ? { threadId: root } : {}),
   });
+  return result;
 }

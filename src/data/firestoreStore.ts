@@ -1,14 +1,16 @@
 import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
-import type { MemoryFact, MemoryFactKind, Message, RoomState, Skill, Task } from "../types";
+import type { BusyInputMode, MemoryFact, MemoryFactKind, Message, RoomState, Skill, Task } from "../types";
 import { ORCHESTRATOR, botAgent } from "./agents";
 import { APPROVAL_WINDOW, approvalFromData, type RoomApproval } from "./approvals";
 import { resolveApproval } from "./approvalsApi";
+import { normalizeBusyInputDefault } from "./busyInput";
 import { hasMoreMessages, MESSAGE_WINDOW, newestFirstToChronological, nextMessageLimit } from "./messageWindow";
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
-import { interruptRoomRemote } from "./roomsApi";
+import { busySendErrorMessage, busySendFailureAction } from "./busySend";
+import { interruptRoomRemote, sendWhileBusyRemote } from "./roomsApi";
 import { saveSharedNoteRemote } from "./sharedApi";
 import { boardFromData, emptyBoard } from "./sharedBoard";
 import { cleanSkill, type SkillInput } from "./skills";
@@ -173,7 +175,13 @@ export class FirestoreRoomStore implements RoomStore {
         const data = s.data();
         const ids = data?.botIds;
         this.botIds = Array.isArray(ids) ? ids.map(String) : null; // pas de liste = tous les bots du compte
-        this.commit({ ...(data?.turn ? { turn: data.turn } : {}), context: contextFromData(data?.context), shared: boardFromData(data?.shared), ...this.membership() });
+        this.commit({
+          ...(data?.turn ? { turn: data.turn } : {}),
+          busyInputDefault: normalizeBusyInputDefault(data?.busyInputDefault),
+          context: contextFromData(data?.context),
+          shared: boardFromData(data?.shared),
+          ...this.membership(),
+        });
       },
       onError,
     );
@@ -249,12 +257,43 @@ export class FirestoreRoomStore implements RoomStore {
   interruptTurn() {
     const t = this.state.turn;
     if (t.state === "idle" || t.state === "waiting_human") return;
-    // Optimistic local turn only — the callable writes turn + system message.
-    this.commit({ turn: { ...t, state: "waiting_human", speakerId: null, instruction: null, epoch: (t.epoch ?? 0) + 1 } });
+    // Optimistic local turn only — the callable writes turn + system message and clears queue/steers.
+    this.commit({
+      turn: {
+        ...t,
+        state: "waiting_human",
+        speakerId: null,
+        instruction: null,
+        epoch: (t.epoch ?? 0) + 1,
+        queuedHuman: [],
+        steers: [],
+      },
+    });
     void interruptRoomRemote(this.roomId).catch((e) => {
       console.error(e);
       this.onError(e instanceof Error ? e : new Error(String(e)));
     });
+  }
+
+  async sendWhileBusy(input: { mode: "queue" | "steer"; text: string; targets?: string[]; threadId?: string }) {
+    try {
+      await sendWhileBusyRemote(this.roomId, input);
+    } catch (e) {
+      // Only the not-busy race falls back to a normal text create. Queue/steer caps
+      // (resource-exhausted) and archived rooms surface the error — never interrupt.
+      if (busySendFailureAction(e) === "post-text") {
+        this.postMessage({
+          authorId: "human",
+          kind: "text",
+          text: input.text,
+          ...(input.targets ? { targets: input.targets } : {}),
+          ...(input.threadId ? { threadId: input.threadId } : {}),
+        });
+        return;
+      }
+      console.error(e);
+      this.onError(new Error(busySendErrorMessage(e)));
+    }
   }
 
   updateMessage(id: string, patch: Partial<Pick<Message, "text" | "status">>) {
@@ -311,9 +350,13 @@ export class FirestoreRoomStore implements RoomStore {
   }
 
   setTurn(patch: Partial<RoomState["turn"]>) {
-    this.commit({ turn: { ...this.state.turn, ...patch } }); // réactif tout de suite, puis persisté
-    // Champ par champ : le serveur (Maestro) écrit aussi dans `turn`, on ne doit jamais écraser ses valeurs avec une copie périmée.
-    const fields = Object.fromEntries(Object.entries(patch).map(([k, v]) => [`turn.${k}`, v]));
-    void updateDoc(this.roomRef, fields).catch(console.error);
+    // Optimistic UI only — turn.* is server-written (sendWhileBusy / interrupt / engine).
+    this.commit({ turn: { ...this.state.turn, ...patch } });
+  }
+
+  setBusyInputDefault(mode: BusyInputMode) {
+    const busyInputDefault = normalizeBusyInputDefault(mode);
+    this.commit({ busyInputDefault });
+    void updateDoc(this.roomRef, { busyInputDefault }).catch(console.error);
   }
 }

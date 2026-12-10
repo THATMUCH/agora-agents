@@ -1,5 +1,7 @@
 // Remplace `firebase/firestore` dans la version locale : mêmes fonctions (celles que l'interface utilise),
 // servies par le salon de cet ordinateur. Un seul flux d'événements signale les collections modifiées.
+// Room fields such as `busyInputDefault`, `turn.queuedHuman` and `turn.steers` (busy-input / issue #129)
+// are ordinary document fields — no client-side schema change is required.
 
 export interface Database {
   kind: "db";
