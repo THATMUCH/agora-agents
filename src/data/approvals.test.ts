@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../types";
-import { approvalErrorMessage, approvalFromData, approvalState, buildThread, commandWarnings, revealText, timeLeft, type RoomApproval } from "./approvals";
+import { approvalErrorMessage, approvalFromData, approvalState, buildThread, canDecideApproval, commandWarnings, revealText, timeLeft, type RoomApproval } from "./approvals";
 import { MemoryRoomStore } from "./store";
 
 const NOW = 1_000_000;
@@ -47,8 +47,15 @@ describe("demandes de validation : lecture", () => {
   });
 
   it("annonce le temps restant sans l'arrondir au-dessus", () => {
-    expect(timeLeft({ expiresAt: NOW + 299_000 }, NOW)).toBe("Expire dans 4 min");
-    expect(timeLeft({ expiresAt: NOW + 59_000 }, NOW)).toBe("Expire dans moins d'une minute");
+    expect(timeLeft({ expiresAt: NOW + 299_000 }, NOW, "fr")).toBe("Expire dans 4 min");
+    expect(timeLeft({ expiresAt: NOW + 59_000 }, NOW, "fr")).toBe("Expire dans moins d'une minute");
+    expect(timeLeft({ expiresAt: NOW + 299_000 }, NOW, "en")).toBe("Expires in 4 min");
+  });
+
+  it("n'offre les boutons qu'aux expectedDeciders", () => {
+    expect(canDecideApproval({ expectedDeciders: ["alice", "owner"] }, "alice")).toBe(true);
+    expect(canDecideApproval({ expectedDeciders: ["alice", "owner"] }, "bob")).toBe(false);
+    expect(canDecideApproval({}, "bob")).toBe(true);
   });
 });
 
@@ -94,10 +101,11 @@ describe("demandes de validation : rien de caché", () => {
   });
 
   it("prévient avant de valider", () => {
-    expect(commandWarnings("ls\nrm x")).toEqual(["Plusieurs lignes : chacune peut lancer une commande."]);
-    expect(commandWarnings("git​ status")).toEqual(["Caractères invisibles, signalés entre ⟨ ⟩."]);
+    expect(commandWarnings("ls\nrm x", "", "fr")).toEqual(["Plusieurs lignes : chacune peut lancer une commande."]);
+    expect(commandWarnings("git​ status", "", "fr")).toEqual(["Caractères invisibles, signalés entre ⟨ ⟩."]);
     // « а » cyrillique à la place du « a » latin, dans le dossier.
-    expect(commandWarnings("ls", "/work/аpp")).toEqual(["Caractères hors ASCII : vérifie qu'aucun n'en imite un autre."]);
+    expect(commandWarnings("ls", "/work/аpp", "fr")).toEqual(["Caractères hors ASCII : vérifie qu'aucun n'en imite un autre."]);
+    expect(commandWarnings("ls\nrm x", "", "en")).toEqual(["Several lines: each can start a command."]);
   });
 });
 

@@ -159,3 +159,11 @@ export async function deleteRoomFor(uid: string, roomId: string): Promise<{ id: 
   await wipeRoomTree(roomId);
   return { id: roomId };
 }
+
+/** Share token hash on the room doc, if present (used to clear `room_shares` on delete). */
+export function roomShareTokenHash(data: Record<string, unknown> | null | undefined): string {
+  const raw = data?.share;
+  if (!raw || typeof raw !== "object") return "";
+  const hash = (raw as { tokenHash?: unknown }).tokenHash;
+  return typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash) ? hash : "";
+}

@@ -14,6 +14,7 @@ export function Composer({
   presence,
   roomName,
   onSend,
+  sendError = null,
   disabled = false,
   disabledReason,
 }: {
@@ -21,6 +22,8 @@ export function Composer({
   presence: RoomState["presence"];
   roomName: string;
   onSend: (text: string) => void;
+  /** Failed send (clock skew, network, …). */
+  sendError?: string | null;
   /** Archived rooms: hide the input and show a short explanation. */
   disabled?: boolean;
   disabledReason?: string;
@@ -154,6 +157,11 @@ export function Composer({
         />
         <button type="button" onClick={send} disabled={!draft.trim()}>Envoyer</button>
       </div>
+      {sendError && (
+        <p className="composer-wrap__error" role="alert">
+          {sendError}
+        </p>
+      )}
     </div>
   );
 }
