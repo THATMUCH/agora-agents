@@ -55,28 +55,11 @@ export interface Chip {
   label: string;
 }
 
-/** interrupt | queue | steer — what a human send does while a bot holds the floor. */
-export type BusyInputMode = "interrupt" | "queue" | "steer";
-
-export interface QueuedHuman {
-  id: string;
-  text: string;
-  targets?: string[];
-  ts: number;
-}
-
-export interface SteerNote {
-  id: string;
-  text: string;
-  ts: number;
-}
-
 export interface Message {
   id: string;
   /** id d'un Agent, "human" pour le propriétaire, "orchestrator" pour les notes système */
   authorId: string;
-  /** text = normal chat; system = Maestro note; proposal = approval card; queued / steer = busy-input (do not start a round). */
-  kind: "text" | "system" | "proposal" | "queued" | "steer";
+  kind: "text" | "system" | "proposal";
   text: string;
   chips?: Chip[];
   /** Consigne de Maestro donnée à ce bot pour CE tour (bloc « Consigne de Maestro » de la carte du bot) */
@@ -90,6 +73,11 @@ export interface Message {
   ts: number;
   /** Bot ids chosen in the mention picker. Routing only: it does not grant a permission. */
   targets?: string[];
+  /**
+   * Reply-thread root message id. Absent on main-timeline messages and on the root itself.
+   * Old rooms without this field stay unchanged.
+   */
+  threadId?: string;
 }
 
 /** rule = règle durable · decision = décision validée · fact = fait · state = état (statut, synthèse). Absent sur les anciens faits : voir `kindOf`. */
@@ -180,11 +168,10 @@ export interface RoomState {
     instruction?: string | null;
     /** Compteur de session côté serveur : une interruption l'augmente pour périmer les étapes en cours */
     epoch?: number;
-    /** Human messages waiting for the current round to finish (queue mode). */
-    queuedHuman?: QueuedHuman[];
-    /** Mid-turn notes for the MCP bot that holds the floor (steer mode). */
-    steers?: SteerNote[];
+    /**
+     * Active reply thread for this room turn (root message id), or null/absent on the main timeline.
+     * Floor, epoch and the 5-turn limit stay per room — never per thread.
+     */
+    threadId?: string | null;
   };
-  /** Default busy-input mode for this room; omit / unknown = interrupt. */
-  busyInputDefault?: BusyInputMode;
 }

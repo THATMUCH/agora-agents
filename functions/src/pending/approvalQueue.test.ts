@@ -33,13 +33,15 @@ function clock(start = 1_000): Clock & { advance(ms: number): void } {
   };
 }
 
-const command = (extra: { command?: string; timeoutMs?: number; sessionId?: string } = {}) => ({
+const command = (extra: { command?: string; timeoutMs?: number; sessionId?: string; requestedBy?: string; expectedDeciders?: string[] } = {}) => ({
   roomId: "room1",
   sessionId: extra.sessionId ?? "atlas",
   agentId: "atlas",
   agentName: "Atlas",
   title: "List the files",
   action: { kind: "command" as const, summary: "list", command: extra.command ?? "ls -la", cwd: "/work/app" },
+  requestedBy: extra.requestedBy ?? "owner",
+  expectedDeciders: extra.expectedDeciders ?? ["owner"],
   ...(extra.timeoutMs ? { timeoutMs: extra.timeoutMs } : {}),
 });
 

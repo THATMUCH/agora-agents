@@ -2,16 +2,17 @@ import { AGENT_NAME } from "../config";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HUMAN, findAgent } from "../data/agents";
 import { buildThread } from "../data/approvals";
+import { mainTimelineMessages, replyPreview } from "../data/replyThreads";
 import { MAX_TURNS_WITHOUT_HUMAN } from "../data/rules";
 import { activityOf, seenAgo } from "../data/presence";
-import type { Agent, BusyInputMode, Message, RoomState } from "../types";
+import type { Agent, Message, RoomState } from "../types";
 import { ApprovalCard, ApprovalTrace } from "./ApprovalCard";
 import { Composer } from "./Composer";
 import { MentionText } from "./MentionText";
 import { Avatar } from "./Sidebar";
+import { ThreadPanel } from "./ThreadPanel";
 import { currentLanguage } from "../data/runtimeMode";
 import { roomLifecycleUi } from "../data/roomLifecycleUi";
-import { normalizeBusyInputDefault, resolveBusyMode } from "../data/busyInput";
 import { activeProposal, badgeFor, isQuestion, orchestratorTour, latestFact, parseBlocks, proposalTarget, railStatus } from "./chatLogic";
 
 const fmt = (ts: number) => new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -108,7 +109,7 @@ function ProposalCard({ m, onResolve, onAnswer }: { m: Message; onResolve: Resol
 }
 
 /** Trace d'une décision validée : ce qui s'est passé, et, si un bot est nommé, un bouton (un clic d'Admin) pour lui demander d'agir. */
-function ValidatedNote({ m, agents, onSend }: { m: Message; agents: Agent[]; onSend: (text: string, mode?: BusyInputMode) => void }) {
+function ValidatedNote({ m, agents, onSend }: { m: Message; agents: Agent[]; onSend: (text: string) => void }) {
   const [sent, setSent] = useState(false);
   const bot = !m.setup && !isQuestion(m) ? proposalTarget(m, agents) : null;
   return (
@@ -197,10 +198,10 @@ function Rail({ room, now, busy, onOpenMemory, onSelectBot }: {
   );
 }
 
-function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active }: {
+function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active, replyHint, onOpenThread, onReply }: {
   onResolve: Resolve;
   onAnswer: Answer;
-  onSend: (text: string, mode?: BusyInputMode) => void;
+  onSend: (text: string) => void;
   /** Id de la seule carte à trancher maintenant. */
   active: string | null;
   m: Message;
@@ -208,6 +209,9 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
   presence: RoomState["presence"];
   now: number;
   tourLabel?: string;
+  replyHint?: { count: number; lastSpeaker: string } | null;
+  onOpenThread?: (threadId: string) => void;
+  onReply?: (rootId: string) => void;
 }) {
   if (m.kind === "proposal") {
     // Une seule carte se tranche à la fois, dans le fil : la plus ancienne. Les autres attendent leur tour.
@@ -216,8 +220,6 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
     return <div className="system-note">{m.setup ? "✗ Branchement refusé" : isQuestion(m) ? "Question passée" : "✗ Décision refusée"} : « {m.text} »</div>;
   }
   if (m.kind === "system") return <div className="system-note">{m.text}</div>;
-  if (m.kind === "queued") return <div className="system-note">Queued · « {m.text} »</div>;
-  if (m.kind === "steer") return <div className="system-note">Note to running bot · « {m.text} »</div>;
 
   const agent = findAgent(agents, m.authorId);
   // Auteur inconnu (ex. bot retiré de la liste) : on l'affiche tel quel, jamais sous le nom de l'humain.
@@ -225,6 +227,22 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
   const author = agent ?? (unknown ? { initials: "?", color: "#9a9aa5" } : HUMAN);
   const name = agent ? agent.name : unknown ? m.authorId : HUMAN.name;
   const sub = agent ? `${agent.subtitle || agent.house} · ${fmt(m.ts)}` : fmt(m.ts);
+
+  const replyBar =
+    onReply || replyHint ? (
+      <div className="msg-card__thread">
+        {replyHint && onOpenThread ? (
+          <button type="button" className="thread-summary" onClick={() => onOpenThread(m.id)}>
+            {replyHint.count} réponse{replyHint.count > 1 ? "s" : ""} · dernier : {replyHint.lastSpeaker}
+          </button>
+        ) : null}
+        {onReply ? (
+          <button type="button" className="thread-reply" onClick={() => onReply(m.id)}>
+            Répondre
+          </button>
+        ) : null}
+      </div>
+    ) : null;
 
   if (agent?.id === "orchestrator") {
     return (
@@ -238,6 +256,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
           {tourLabel && <span className="orchestrator-card__tour">{tourLabel}</span>}
         </header>
         <MessageBody text={m.text} agents={agents} />
+        {replyBar}
       </article>
     );
   }
@@ -280,6 +299,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
           <pre className="detail__body">{m.detail}</pre>
         </details>
       )}
+      {replyBar}
     </article>
   );
 }
@@ -288,7 +308,9 @@ export function Chat({
   room,
   roomName,
   archived = false,
+  uid = null,
   onSend,
+  sendError = null,
   onInterrupt,
   onLoadOlder,
   onResolveProposal,
@@ -296,13 +318,16 @@ export function Chat({
   onResolveApproval,
   onOpenMemory,
   onSelectBot,
-  onBusyDefaultChange,
 }: {
   room: RoomState;
   roomName: string;
   /** Archived rooms: composer is hidden; Maestro and bots stay silent server-side. */
   archived?: boolean;
-  onSend: (text: string, mode?: BusyInputMode) => void;
+  /** Signed-in human; used to hide Allow / Reject when this person is not an expected decider. */
+  uid?: string | null;
+  onSend: (text: string, threadId?: string) => void;
+  /** Failed human send (e.g. clock skew vs the ±60 s create window). */
+  sendError?: string | null;
   onInterrupt: () => void;
   /** Affiche une page de messages plus anciens. */
   onLoadOlder: () => Promise<boolean>;
@@ -311,18 +336,18 @@ export function Chat({
   onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
-  onBusyDefaultChange?: (mode: BusyInputMode) => void;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const now = useNow(10_000);
+  const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   const { turn } = room;
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
-  const steerResolved = resolveBusyMode("steer", { id: turn.speakerId, mode: speaker?.mode ?? null });
-  const steerFallbackHint = steerResolved.fallback ? steerResolved.reason : null;
   const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
-  const active = activeProposal(room.messages)?.id ?? null;
-  const { thread, waiting } = buildThread(room.messages, room.approvals, now, !!room.hasOlderMessages);
+  const timelineMessages = mainTimelineMessages(room.messages);
+  const active = activeProposal(timelineMessages)?.id ?? null;
+  const { thread, waiting } = buildThread(timelineMessages, room.approvals, now, !!room.hasOlderMessages);
+  const speakerName = (id: string) => findAgent(room.agents, id)?.name ?? (id === HUMAN.id ? HUMAN.name : id);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -377,7 +402,26 @@ export function Chat({
           {thread.map((entry) => {
             if (entry.type === "approval") return <ApprovalTrace key={`approval:${entry.approval.id}`} approval={entry.approval} now={now} />;
             const m = entry.message;
-            return <Item key={m.id} onResolve={onResolveProposal} onAnswer={onAnswerProposal} onSend={onSend} active={active} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />;
+            const preview = replyPreview(room.messages, m.id);
+            const hint = preview ? { count: preview.count, lastSpeaker: speakerName(preview.lastAuthorId) } : null;
+            const canReply = m.kind === "text" && !archived;
+            return (
+              <Item
+                key={m.id}
+                onResolve={onResolveProposal}
+                onAnswer={onAnswerProposal}
+                onSend={(text) => onSend(text)}
+                active={active}
+                m={m}
+                agents={room.agents}
+                presence={room.presence}
+                now={now}
+                tourLabel={tour?.messageId === m.id ? tour.label : undefined}
+                replyHint={hint}
+                onOpenThread={setOpenThreadId}
+                onReply={canReply ? setOpenThreadId : undefined}
+              />
+            );
           })}
           {busy && (
             <div className="typing">
@@ -391,7 +435,7 @@ export function Chat({
             </div>
           )}
           {waiting.map((a) => (
-            <ApprovalCard key={a.id} approval={a} now={now} onResolve={onResolveApproval} />
+            <ApprovalCard key={a.id} approval={a} now={now} uid={uid} onResolve={onResolveApproval} onOpenThread={setOpenThreadId} />
           ))}
           <div ref={endRef} />
         </div>
@@ -399,16 +443,24 @@ export function Chat({
           agents={room.agents}
           presence={room.presence}
           roomName={roomName}
-          onSend={onSend}
+          onSend={(text) => onSend(text)}
+          sendError={sendError}
           disabled={archived}
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
-          busy={busy}
-          busyDefault={normalizeBusyInputDefault(room.busyInputDefault)}
-          steerFallbackHint={steerFallbackHint}
-          onBusyDefaultChange={onBusyDefaultChange}
         />
       </main>
       <Rail room={room} now={now} busy={busy} onOpenMemory={onOpenMemory} onSelectBot={onSelectBot} />
+      {openThreadId && (
+        <ThreadPanel
+          rootId={openThreadId}
+          room={room}
+          roomName={roomName}
+          archived={archived}
+          onClose={() => setOpenThreadId(null)}
+          onSend={(text, threadId) => onSend(text, threadId)}
+          disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
+        />
+      )}
     </div>
   );
 }

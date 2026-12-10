@@ -1,0 +1,95 @@
+import { useEffect, useRef } from "react";
+import { findAgent, HUMAN } from "../data/agents";
+import { messagesInThread } from "../data/replyThreads";
+import type { Agent, Message, RoomState } from "../types";
+import { Composer } from "./Composer";
+import { MentionText } from "./MentionText";
+import { useEscapeClose } from "./modalHooks";
+import { Avatar } from "./Sidebar";
+
+const fmt = (ts: number) => new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+function ThreadMessage({ m, agents }: { m: Message; agents: Agent[] }) {
+  const agent = findAgent(agents, m.authorId);
+  const unknown = !agent && m.authorId !== HUMAN.id;
+  const author = agent ?? (unknown ? { initials: "?", color: "#9a9aa5" } : HUMAN);
+  const name = agent ? agent.name : unknown ? m.authorId : HUMAN.name;
+  return (
+    <article className={agent?.id === "orchestrator" ? "orchestrator-card" : "msg-card"}>
+      <header className="msg-card__head">
+        <Avatar initials={author.initials} color={author.color} size={34} />
+        <span className="msg-card__id">
+          <strong>{name}</strong>
+          <span>{fmt(m.ts)}</span>
+        </span>
+      </header>
+      <div className="msg__text">
+        <p className="msg__p">
+          <MentionText text={m.text} agents={agents} />
+        </p>
+      </div>
+    </article>
+  );
+}
+
+/**
+ * Reply-thread panel: root + replies, Escape closes like the other modals.
+ * Sending posts with `threadId` set to the root; the room floor stays shared.
+ */
+export function ThreadPanel({
+  rootId,
+  room,
+  roomName,
+  archived = false,
+  onClose,
+  onSend,
+  disabledReason,
+}: {
+  rootId: string;
+  room: RoomState;
+  roomName: string;
+  archived?: boolean;
+  onClose: () => void;
+  onSend: (text: string, threadId: string) => void;
+  disabledReason?: string;
+}) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEscapeClose(onClose);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [rootId]);
+
+  const thread = messagesInThread(room.messages, rootId);
+  const root = thread.find((m) => m.id === rootId) ?? room.messages.find((m) => m.id === rootId);
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="thread-title" onClick={onClose}>
+      <div className="modal__card thread-panel" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="modal__close" onClick={onClose}>
+          Fermer
+        </button>
+        <h2 id="thread-title" ref={titleRef} tabIndex={-1}>
+          Fil de réponses
+        </h2>
+        <p className="modal__muted">
+          Une seule parole dans le salon : ce fil partage le tour et la limite de 5 messages sans humain.
+        </p>
+        <div className="thread-panel__scroll">
+          {!root && <p className="modal__muted">Le message d&apos;origine n&apos;est plus dans la fenêtre affichée. Chargez les messages plus anciens, ou répondez quand même.</p>}
+          {thread.map((m) => (
+            <ThreadMessage key={m.id} m={m} agents={room.agents} />
+          ))}
+          {thread.length === 0 && root && <ThreadMessage m={root} agents={room.agents} />}
+        </div>
+        <Composer
+          agents={room.agents}
+          presence={room.presence}
+          roomName={roomName}
+          onSend={(text) => onSend(text, rootId)}
+          disabled={archived}
+          disabledReason={disabledReason}
+        />
+      </div>
+    </div>
+  );
+}

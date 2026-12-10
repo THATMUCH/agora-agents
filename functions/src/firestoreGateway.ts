@@ -100,9 +100,32 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
       if (!ref) return [];
       const snap = await ref.collection("messages").orderBy("ts", "desc").limit(limit).get();
       return snap.docs
-        .map((d) => d.data() as { authorId: string; text: string; ts: number })
-        .reverse()
-        .map(({ authorId, text, ts }) => ({ authorId, text, ts }));
+        .map((d) => {
+          const data = d.data() as { authorId: string; text: string; ts: number; threadId?: string };
+          return {
+            id: d.id,
+            authorId: data.authorId,
+            text: data.text,
+            ts: data.ts,
+            ...(typeof data.threadId === "string" && data.threadId ? { threadId: data.threadId } : {}),
+          };
+        })
+        .reverse();
+    },
+
+    async getMessage(id, room) {
+      const ref = await resolveRoom(room);
+      if (!ref || !id) return null;
+      const snap = await ref.collection("messages").doc(id).get();
+      if (!snap.exists) return null;
+      const data = snap.data() as { authorId: string; text: string; ts: number; threadId?: string };
+      return {
+        id: snap.id,
+        authorId: data.authorId,
+        text: data.text,
+        ts: data.ts,
+        ...(typeof data.threadId === "string" && data.threadId ? { threadId: data.threadId } : {}),
+      };
     },
 
     async facts(limit, room) {
@@ -129,6 +152,7 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
         if (!data || isRoomArchived(data)) return false;
         const turn = data.turn as TurnInfo | undefined;
         if (!turn || turn.state !== "waiting_bot" || turn.speakerId !== agentId) return false;
+        const threadId = typeof turn.threadId === "string" && turn.threadId ? turn.threadId : undefined;
         tx.set(w.ref.collection("messages").doc(), {
           authorId: agentId,
           kind: "text",
@@ -138,6 +162,8 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
           // La consigne de Maestro pour CE tour reste attachée à la réponse (bloc « Consigne de Maestro » du design), le détail aussi.
           ...(turn.instruction ? { instruction: turn.instruction } : {}),
           ...(detail ? { detail } : {}),
+          // Bots never invent a thread: they inherit the room turn's threadId when the human started from one.
+          ...(threadId ? { threadId } : {}),
         });
         tx.set(w.ref, { turn: { ...turn, speakerId: null } }, { merge: true });
         return true;

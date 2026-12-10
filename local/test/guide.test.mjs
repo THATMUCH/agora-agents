@@ -59,7 +59,11 @@ const quiet = () => new Promise((r) => setTimeout(r, 200));
 async function human(text, expected) {
   const id = `h${++n}`;
   const before = (await messages()).length;
-  await ui("/api/db/write", { op: "set", path: `rooms/${room}/messages/${id}`, data: { authorId: "human", kind: "text", text, ts: Date.now() } });
+  await ui("/api/db/write", {
+    op: "set",
+    path: `rooms/${room}/messages/${id}`,
+    data: { authorId: "human", authorUid: "local", kind: "text", text, ts: Date.now() },
+  });
   if (!expected) return quiet();
   return waitFor(`réponse à « ${text} »`, async () => (await messages()).slice(before).find((m) => m.authorId === "orchestrator" && expected.test(m.text)));
 }

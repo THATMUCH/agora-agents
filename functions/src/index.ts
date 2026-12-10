@@ -4,6 +4,21 @@ export { createRoutine, deleteRoutine, listRoutines, routineWebhook, routinesTic
 export { mcp } from "./mcpHttp.js";
 export { createBotLink, createLauncherTokenCall as createLauncherToken, launcher, requestWakeCall as requestWake, joinSalonCall as joinSalon, oauth, oauthApprove, oauthPrepare, removeBotCall as removeBot, renameBotCall as renameBot, setBotRestCall as setBotRest } from "./oauthHttp.js";
 export { createApiBotCall as createApiBot, updateApiBotKeyCall as updateApiBotKey, updateApiBotModelCall as updateApiBotModel, listApiModelsCall as listApiModels, listBotProvidersCall as listBotProviders } from "./apiBotHttp.js";
-export { archiveRoomCall as archiveRoom, createRoomCall as createRoom, deleteRoomCall as deleteRoom, unarchiveRoomCall as unarchiveRoom } from "./roomsHttp.js";
+export { archiveRoomCall as archiveRoom, createRoomCall as createRoom, deleteRoomCall as deleteRoom, interruptRoomCall as interruptRoom, unarchiveRoomCall as unarchiveRoom } from "./roomsHttp.js";
 export { listPending, resolvePending } from "./pendingHttp.js";
 export { saveSharedNote } from "./sharedHttp.js";
+export {
+  clearRoomBridge,
+  configureRoomBridge,
+  getRoomBridge,
+  setRoomBridgeEnabled,
+  telegramBridgeWebhook,
+} from "./bridgeHttp.js";
+export {
+  disableRoomShareCall as disableRoomShare,
+  enableRoomShareCall as enableRoomShare,
+  exportRoomShareCall as exportRoomShare,
+  getRoomShareStatusCall as getRoomShareStatus,
+  roomShare,
+  rotateRoomShareCall as rotateRoomShare,
+} from "./shareHttp.js";

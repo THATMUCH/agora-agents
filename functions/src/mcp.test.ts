@@ -5,7 +5,6 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { RoomContext } from "./roomContext.js";
 import { extractToken } from "./oauthCore.js";
 import { checkOutgoing, containsSecret } from "./guards.js";
-import type { SteerNote } from "./busyInput.js";
 import { buildMcpServer, type RoomGateway, type TurnInfo } from "./mcpServer.js";
 import { emptyBoard, type SharedBoard } from "./sharedBoard.js";
 
@@ -42,8 +41,8 @@ test("filtre de secrets", () => {
   assert.deepEqual(checkOutgoing("  salut  "), { ok: true, text: "salut" });
 });
 
-/** In-memory room with the same turn rule as the Firestore transaction. */
-function fakeRoom(turn: TurnInfo | null) {
+/** Faux salon en mémoire avec la même règle de tour que la transaction Firestore. */
+function fakeRoom(turn: TurnInfo | null, recentLines?: { id?: string; authorId: string; text: string; ts: number; threadId?: string }[]) {
   const state = {
     context: null as RoomContext | null,
     rules: [] as string[],
@@ -51,29 +50,42 @@ function fakeRoom(turn: TurnInfo | null) {
     turn,
     activity: [] as { agentId: string; text: string | null }[],
     touched: [] as string[],
-    posts: [] as { agentId: string; text: string }[],
+    posts: [] as { agentId: string; text: string; threadId?: string }[],
     facts: [] as { agentId: string; text: string }[],
     rest: null as { until: number; reason: string } | null,
     shared: emptyBoard() as SharedBoard,
     sharedCalls: 0,
-    steers: [] as SteerNote[],
+    recent:
+      recentLines ??
+      ([
+        { id: "m1", authorId: "human", text: "Il faut refaire la page tarifs.", ts: 1 },
+        { id: "m2", authorId: "atlas", text: "Je passe la main.", ts: 2 },
+      ] as { id?: string; authorId: string; text: string; ts: number; threadId?: string }[]),
   };
   const gateway: RoomGateway = {
     async getTurn() {
       return state.turn;
     },
     async recent() {
-      return [
-        { authorId: "human", text: "Il faut refaire la page tarifs.", ts: 1 },
-        { authorId: "atlas", text: "Je passe la main.", ts: 2 },
-      ];
+      return state.recent;
+    },
+    async getMessage(id) {
+      return state.recent.find((m) => m.id === id) ?? null;
     },
     async facts() {
       return [{ text: "ACME en capitales", source: "Atlas" }];
     },
     async postIfTurn(agentId, text, chips, detail) {
       if (!state.turn || state.turn.state !== "waiting_bot" || state.turn.speakerId !== agentId) return false;
-      state.posts.push({ agentId, text, ...(chips?.length ? { chips } : {}), ...(detail ? { detail } : {}), ...(state.turn.instruction ? { instruction: state.turn.instruction } : {}) } as { agentId: string; text: string });
+      const threadId = state.turn.threadId || undefined;
+      state.posts.push({
+        agentId,
+        text,
+        ...(chips?.length ? { chips } : {}),
+        ...(detail ? { detail } : {}),
+        ...(state.turn.instruction ? { instruction: state.turn.instruction } : {}),
+        ...(threadId ? { threadId } : {}),
+      } as { agentId: string; text: string; threadId?: string });
       state.turn = { ...state.turn, speakerId: null };
       return true;
     },
@@ -113,12 +125,6 @@ function fakeRoom(turn: TurnInfo | null) {
       const result = change(state.shared);
       if (result.ok) state.shared = result.board;
       return result;
-    },
-    async takeSteers(agentId) {
-      if (!state.turn || state.turn.state !== "waiting_bot" || state.turn.speakerId !== agentId) return [];
-      const notes = state.steers;
-      state.steers = [];
-      return notes;
     },
   };
   return { state, gateway };
@@ -433,36 +439,35 @@ test("note partagée : lue au tour, écrite avec version, journal sans message n
   assert.equal(state.sharedCalls, before);
 });
 
-test("steer: delivered once on set_status, work_note and read_room, labelled from human", async () => {
-  const turn = { state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 1 };
-  const { state, gateway } = fakeRoom(turn);
-  state.steers = [{ id: "s1", text: "also handle leap years", ts: 42 }];
+test("next_turn: threaded turn returns thread_id and thread-scoped transcript", async () => {
+  const lines = [
+    { id: "root", authorId: "atlas", text: "API ready", ts: 1 },
+    { id: "main", authorId: "human", text: "Other topic on the main timeline", ts: 2 },
+    { id: "r1", authorId: "human", text: "Which tests?", ts: 3, threadId: "root" },
+  ];
+  const { gateway } = fakeRoom({ state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 0, threadId: "root" }, lines);
   const c = await connect("atlas", gateway);
-
-  const status = await call(c, "set_status", { text: "coding" });
-  assert.equal(status.body.ok, true);
-  assert.deepEqual(status.body.human_steer, [{ from: "human", text: "also handle leap years", ts: 42 }]);
-  assert.equal(state.steers.length, 0);
-
-  // Already delivered: next call has no human_steer.
-  const again = await call(c, "set_status", { text: "still coding" });
-  assert.equal(again.body.human_steer, undefined);
-
-  state.steers = [{ id: "s2", text: "and DST", ts: 43 }];
-  const note = await call(c, "work_note", { text: "mid progress" });
-  assert.equal(note.body.ok, true);
-  assert.deepEqual(note.body.human_steer, [{ from: "human", text: "and DST", ts: 43 }]);
-
-  state.steers = [{ id: "s3", text: "read this", ts: 44 }];
-  const room = await call(c, "read_room");
-  assert.deepEqual(room.body.human_steer, [{ from: "human", text: "read this", ts: 44 }]);
+  const { body } = await call(c, "next_turn", { wait_seconds: 5 });
+  assert.equal(body.your_turn, true);
+  assert.equal(body.thread_id, "root");
+  assert.deepEqual(
+    body.transcript.map((row: { text: string }) => row.text),
+    ["API ready", "Which tests?"],
+  );
 });
 
-test("steer: not delivered to a bot that does not hold the floor", async () => {
-  const { state, gateway } = fakeRoom({ state: "waiting_bot", speakerId: "ceo", turnsSinceHuman: 0 });
-  state.steers = [{ id: "s1", text: "secret-to-atlas", ts: 1 }];
+test("post: inherits turn.threadId so bots that ignore threads still write into the active thread", async () => {
+  const { state, gateway } = fakeRoom({ state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 0, threadId: "root" });
   const c = await connect("atlas", gateway);
-  const status = await call(c, "set_status", { text: "idle" });
-  assert.equal(status.body.human_steer, undefined);
-  assert.equal(state.steers.length, 1); // still pending for the speaker
+  const result = await call(c, "post", { text: "Twelve unit tests." });
+  assert.equal(result.body.ok, true);
+  assert.deepEqual(state.posts, [{ agentId: "atlas", text: "Twelve unit tests.", threadId: "root" }]);
+});
+
+test("next_turn: main-timeline turns keep thread_id null and the room transcript", async () => {
+  const { gateway } = fakeRoom({ state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 0, threadId: null });
+  const c = await connect("atlas", gateway);
+  const { body } = await call(c, "next_turn", { wait_seconds: 5 });
+  assert.equal(body.thread_id, null);
+  assert.equal(body.transcript.length, 2);
 });

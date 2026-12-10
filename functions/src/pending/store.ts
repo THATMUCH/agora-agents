@@ -20,7 +20,7 @@ export interface QueryLike {
 }
 
 export interface CollectionLike extends QueryLike {
-  where(field: string, op: "==", value: string): QueryLike;
+  where(field: string, op: "==" | "array-contains", value: string): QueryLike;
 }
 
 export interface TxLike {
@@ -87,9 +87,13 @@ export function memoryStore(): PendingStore & { paths(): string[] } {
       }
       return out;
     },
-    async listRooms(ownerUid) {
+    async listRooms(uid) {
       const rooms = await api.listDocs("rooms");
-      return rooms.filter((room) => room.data.ownerUid === ownerUid);
+      return rooms.filter((room) => {
+        if (room.data.ownerUid === uid) return true;
+        const members = Array.isArray(room.data.memberUids) ? room.data.memberUids : [];
+        return members.includes(uid);
+      });
     },
     transaction(fn) {
       const run = queue.then(async () => {
@@ -140,12 +144,15 @@ export function docStore(db: DbLike): PendingStore {
         return data ? [{ id: doc.id, data }] : [];
       });
     },
-    async listRooms(ownerUid) {
-      const snap = await db.collection("rooms").where("ownerUid", "==", ownerUid).get();
-      return snap.docs.flatMap((doc) => {
+    async listRooms(uid) {
+      const owned = await db.collection("rooms").where("ownerUid", "==", uid).get();
+      const shared = await db.collection("rooms").where("memberUids", "array-contains", uid).get();
+      const byId = new Map<string, Record<string, unknown>>();
+      for (const doc of [...owned.docs, ...shared.docs]) {
         const data = dataOf(doc);
-        return data ? [{ id: doc.id, data }] : [];
-      });
+        if (data) byId.set(doc.id, data);
+      }
+      return [...byId.entries()].map(([id, data]) => ({ id, data }));
     },
     transaction(fn) {
       return db.runTransaction(async (tx) => {

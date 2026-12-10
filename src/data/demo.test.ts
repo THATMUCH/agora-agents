@@ -13,6 +13,16 @@ const languages = JSON.parse(
 const NOW = 1_000_000_000_000;
 
 describe("demo mode seed", () => {
+  it("includes a labelled sample reply thread under Atlas", () => {
+    for (const code of SUPPORTED_LANGUAGES) {
+      const s = demoStore(NOW, code).getSnapshot();
+      const replies = s.messages.filter((m) => m.threadId === "m3");
+      expect(replies.length).toBe(2);
+      expect(replies.every((m) => /\[Demo\]|\[Démo\]/i.test(m.text))).toBe(true);
+      expect(s.messages.some((m) => m.id === "m3" && !m.threadId)).toBe(true);
+    }
+  });
+
   it("seeds a coherent room: every author, owner and role is a known participant", () => {
     for (const code of SUPPORTED_LANGUAGES) {
       const s = demoStore(NOW, code).getSnapshot();

@@ -23,6 +23,9 @@ type DemoCopy = {
     orchestratorAssign: string;
     atlasInstruction: string;
     atlas: string;
+    /** Sample reply-thread under Atlas (clearly labelled simulated data). */
+    threadHuman: string;
+    threadAtlas: string;
     novaInstruction: string;
     nova: string;
     proposal: string;
@@ -67,6 +70,8 @@ const COPY: Record<UiLanguage, DemoCopy> = {
         "Atlas, create the branch for the sign-in API and add its tests. Nova will build the screen next, then Scout checks both.",
       atlasInstruction: "Create the branch for the sign-in API and add its tests.",
       atlas: "The sign-in endpoint is on its own branch and the 12 new tests pass. Nova can plug the screen into it.",
+      threadHuman: "[Demo] Which tests cover the password reset path?",
+      threadAtlas: "[Demo] Two unit tests on reset tokens, plus one integration check on the email link.",
       novaInstruction: "Build the sign-in screen on top of Atlas's endpoint.",
       nova: "The screen is ready, with the error states. Scout, please check it on a small phone.",
       proposal: "Approve merging feature/sign-in-api into main",
@@ -134,6 +139,8 @@ const COPY: Record<UiLanguage, DemoCopy> = {
         "Atlas, crée la branche pour l'API de connexion et ajoute ses tests. Nova construira l'écran ensuite, puis Scout vérifiera les deux.",
       atlasInstruction: "Créer la branche pour l'API de connexion et ajouter ses tests.",
       atlas: "Le point de terminaison de connexion est sur sa propre branche et les 12 nouveaux tests passent. Nova peut y brancher l'écran.",
+      threadHuman: "[Démo] Quels tests couvrent la réinitialisation du mot de passe ?",
+      threadAtlas: "[Démo] Deux tests unitaires sur les jetons de reset, plus un contrôle d'intégration sur le lien e-mail.",
       novaInstruction: "Construire l'écran de connexion au-dessus du point de terminaison d'Atlas.",
       nova: "L'écran est prêt, avec les états d'erreur. Scout, vérifie-le sur un petit téléphone.",
       proposal: "Valider la fusion de feature/sign-in-api dans main",
@@ -194,7 +201,7 @@ function languageOf(language?: string): UiLanguage {
 /** Demo room list for the sidebar. Description follows the interface language. */
 export function demoRooms(language?: string): RoomInfo[] {
   const copy = COPY[languageOf(language)];
-  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo", archivedAt: null }];
+  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo", project: "acme/mobile-app", archivedAt: null }];
 }
 
 /** Full simulated reply text for the given language (always marked as a demo). */
@@ -231,6 +238,9 @@ function seedState(now: number, language: UiLanguage): Partial<RoomState> {
         { kind: "check", label: copy.chips.atlasCheck },
       ],
     },
+    // Sample reply thread under Atlas (collapsed on the main timeline).
+    { id: "m3a", authorId: "human", kind: "text", text: copy.messages.threadHuman, ts: now - 7 * min, threadId: "m3" },
+    { id: "m3b", authorId: "atlas", kind: "text", text: copy.messages.threadAtlas, ts: now - 6 * min, threadId: "m3" },
     {
       id: "m4",
       authorId: "nova",
@@ -309,6 +319,8 @@ function seedState(now: number, language: UiLanguage): Partial<RoomState> {
         command: "npm run migrate -- --env staging",
         cwd: "/work/mobile-app/api",
         status: "pending",
+        requestedBy: "local",
+        expectedDeciders: ["local"],
         createdAt: now - min,
         expiresAt: now + 9 * min,
       },
@@ -340,12 +352,17 @@ export function demoStore(now = Date.now(), language?: string): MemoryRoomStore 
 /**
  * Demo-mode send: post the human message, then a labelled simulated orchestrator reply.
  * No network call and no secret. Empty input is ignored, like `sendHumanMessage`.
+ * Optional `threadId` keeps the simulated reply inside that reply thread.
  */
-export function sendDemoHumanMessage(store: RoomStore, text: string, language?: string, mode: import("../types").BusyInputMode = "interrupt"): void {
+export function sendDemoHumanMessage(store: RoomStore, text: string, language?: string, threadId?: string): void {
   const before = store.getSnapshot().messages.length;
-  const result = sendHumanMessage(store, text, mode);
-  if (!result.ok || store.getSnapshot().messages.length === before) return;
-  // Only simulate a Maestro reply for a real interrupt (new round). Queue/steer wait.
-  if (result.mode !== "interrupt") return;
-  store.postMessage({ authorId: "orchestrator", kind: "text", text: demoReplyText(language) });
+  sendHumanMessage(store, text, threadId);
+  if (store.getSnapshot().messages.length === before) return;
+  const root = threadId?.trim();
+  store.postMessage({
+    authorId: "orchestrator",
+    kind: "text",
+    text: demoReplyText(language),
+    ...(root ? { threadId: root } : {}),
+  });
 }

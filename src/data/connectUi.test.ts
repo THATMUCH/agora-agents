@@ -39,9 +39,11 @@ describe("connect UI copy", () => {
   it("keeps jargon out of primary button and section headings", () => {
     for (const code of connectUiLanguages()) {
       const ui = connectUi(code);
-      for (const text of [ui.button, ui.onlineHeading, ui.connectedHeading, ui.launcherHeading, ui.remoteHeading, ui.authorizeTitle]) {
+      for (const text of [ui.button, ui.onlineHeading, ui.connectedHeading, ui.launcherHeading, ui.remoteHeading, ui.authorizeTitle, ui.projectHeading]) {
         expect(text).not.toMatch(HEADING_JARGON);
       }
+      expect(ui.projectTechNote).toMatch(/agora-room project/);
+      expect(ui.copyProjectSection.trim().length).toBeGreaterThan(0);
       // Technical names stay visible next to the section, not title-only.
       expect(ui.onlineTechNote).toMatch(/next_turn/);
       expect(ui.launcherTechNote.trim().length).toBeGreaterThan(0);
