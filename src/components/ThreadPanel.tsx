@@ -9,13 +9,14 @@ import { Avatar } from "./Sidebar";
 
 const fmt = (ts: number) => new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
-function ThreadMessage({ m, agents }: { m: Message; agents: Agent[] }) {
+function ThreadMessage({ m, agents, focused = false }: { m: Message; agents: Agent[]; focused?: boolean }) {
   const agent = findAgent(agents, m.authorId);
   const unknown = !agent && m.authorId !== HUMAN.id;
   const author = agent ?? (unknown ? { initials: "?", color: "#9a9aa5" } : HUMAN);
   const name = agent ? agent.name : unknown ? m.authorId : HUMAN.name;
+  const focusClass = focused ? " msg--focus" : "";
   return (
-    <article className={agent?.id === "orchestrator" ? "orchestrator-card" : "msg-card"}>
+    <article id={`msg-${m.id}`} className={`${agent?.id === "orchestrator" ? "orchestrator-card" : "msg-card"}${focusClass}`}>
       <header className="msg-card__head">
         <Avatar initials={author.initials} color={author.color} size={34} />
         <span className="msg-card__id">
@@ -41,6 +42,7 @@ export function ThreadPanel({
   room,
   roomName,
   archived = false,
+  focusMessageId = null,
   onClose,
   onSend,
   disabledReason,
@@ -49,6 +51,8 @@ export function ThreadPanel({
   room: RoomState;
   roomName: string;
   archived?: boolean;
+  /** Scroll/highlight this reply after a search hit (issue #133). */
+  focusMessageId?: string | null;
   onClose: () => void;
   onSend: (text: string, threadId: string) => void;
   disabledReason?: string;
@@ -58,6 +62,13 @@ export function ThreadPanel({
   useEffect(() => {
     titleRef.current?.focus();
   }, [rootId]);
+
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const el = document.getElementById(`msg-${focusMessageId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusMessageId, rootId, room.messages]);
 
   const thread = messagesInThread(room.messages, rootId);
   const root = thread.find((m) => m.id === rootId) ?? room.messages.find((m) => m.id === rootId);
@@ -77,9 +88,9 @@ export function ThreadPanel({
         <div className="thread-panel__scroll">
           {!root && <p className="modal__muted">Le message d&apos;origine n&apos;est plus dans la fenêtre affichée. Chargez les messages plus anciens, ou répondez quand même.</p>}
           {thread.map((m) => (
-            <ThreadMessage key={m.id} m={m} agents={room.agents} />
+            <ThreadMessage key={m.id} m={m} agents={room.agents} focused={focusMessageId === m.id} />
           ))}
-          {thread.length === 0 && root && <ThreadMessage m={root} agents={room.agents} />}
+          {thread.length === 0 && root && <ThreadMessage m={root} agents={room.agents} focused={focusMessageId === root.id} />}
         </div>
         <Composer
           agents={room.agents}

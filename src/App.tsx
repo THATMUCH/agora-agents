@@ -15,6 +15,7 @@ import { RoomHeader } from "./components/RoomHeader";
 import { BridgePanel } from "./components/BridgePanel";
 import { RoutinesPanel } from "./components/RoutinesPanel";
 import type { RoomTab } from "./components/roomTabsLogic";
+import { SearchPanel } from "./components/SearchPanel";
 import { Sidebar } from "./components/Sidebar";
 import { auth } from "./firebase";
 import { answerProposal, interruptRoom, resolveProposal, sendHumanMessage } from "./data/actions";
@@ -23,8 +24,11 @@ import { demoRooms, demoStore, sendDemoHumanMessage } from "./data/demo";
 import { FirestoreRoomStore } from "./data/firestoreStore";
 import { applyRoomSetupToStore, type RoomSetup } from "./data/roomSetup";
 import { archiveRoom, createRoom, deleteRoom, renameRoom, selectableRooms, unarchiveRoom, updateRoomMeta, useRooms, type RoomInfo } from "./data/rooms";
+import type { SearchHit } from "./data/roomSearch";
 import { createRoutine, listRoutines } from "./data/routinesApi";
+import { setPendingSearchFocus, takePendingSearchFocus } from "./data/searchFocus";
 import { isRoomId, rememberRoom, restoreSelectedRoom, ROOM_STORAGE_KEY } from "./data/selectedRoom";
+import { opensSearchShortcut } from "./data/searchUi";
 import { currentLanguage, demoBanner, runtimeMode } from "./data/runtimeMode";
 import { MemoryRoomStore, useRoom, type RoomStore } from "./data/store";
 import type { Agent } from "./types";
@@ -144,12 +148,38 @@ function Salon({
   const [planOpen, setPlanOpen] = useState(false);
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const [creatingSetup, setCreatingSetup] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [focusMessageId, setFocusMessageId] = useState<string | null>(() => takePendingSearchFocus(room.id));
   const [bridgeOpen, setBridgeOpen] = useState(false);
   const [profileBotId, setProfileBotId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoomTab>(initialTab);
   const profileBot = state.agents.find((a) => a.id === profileBotId && (a.mode === "mcp" || a.mode === "api")) ?? null;
   const clearPending = onClearPendingSetup ?? (() => undefined);
   useApplyPendingSetup(store, room.id, uid, pendingSetup, clearPending);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!opensSearchShortcut(e)) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const openSearchHit = (hit: SearchHit) => {
+    setSearchOpen(false);
+    setTab("conversation");
+    const scrollToMessage = hit.path.includes("/messages/") || hit.kind === "message" || hit.kind === "decision";
+    if (hit.roomId !== room.id) {
+      if (scrollToMessage) setPendingSearchFocus(hit.roomId, hit.docId);
+      onSelectRoom(hit.roomId);
+      return;
+    }
+    setFocusMessageId(scrollToMessage ? hit.docId : null);
+  };
 
   return (
     <div className={banner ? "app app--demo" : "app"}>
@@ -175,6 +205,7 @@ function Salon({
         onManageBots={uid ? () => setManaging(true) : undefined}
         onOpenPlan={() => setPlanOpen(true)}
         onOpenRoutines={uid ? () => setRoutinesOpen(true) : undefined}
+        onOpenSearch={() => setSearchOpen(true)}
         onOpenBridge={uid ? () => setBridgeOpen(true) : undefined}
         taskCount={state.tasks.length}
         onSelectBot={setProfileBotId}
@@ -183,7 +214,25 @@ function Salon({
       <div className="room-main">
         <RoomHeader room={room} botCount={state.agents.filter((a) => a.id !== "orchestrator").length} tab={tab} onTab={setTab} onConnect={() => setConnecting(true)} />
         <div className="room-tabpanel" role="tabpanel" id={`room-panel-${tab}`} aria-labelledby={`room-tab-${tab}`}>
-          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} uid={uid} onSend={postHuman} sendError={sendError} onInterrupt={() => interruptRoom(store)} onLoadOlder={() => store.loadOlderMessages()} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
+          {tab === "conversation" && (
+            <Chat
+              room={state}
+              roomName={room.name}
+              archived={!!room.archivedAt}
+              uid={uid}
+              onSend={postHuman}
+              sendError={sendError}
+              onInterrupt={() => interruptRoom(store)}
+              onLoadOlder={() => store.loadOlderMessages()}
+              onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)}
+              onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)}
+              onResolveApproval={(id, allow) => store.resolveApproval(id, allow)}
+              onOpenMemory={() => setTab("memoire")}
+              onSelectBot={setProfileBotId}
+              focusMessageId={focusMessageId}
+              onFocusMessageHandled={() => setFocusMessageId(null)}
+            />
+          )}
           {tab === "contexte" && (
             <RoomContextView
               room={state}
@@ -251,6 +300,23 @@ function Salon({
           roomProject={room.project}
           onTest={postHuman}
           onClose={() => setConnecting(false)}
+        />
+      )}
+      {searchOpen && (
+        <SearchPanel
+          uid={uid ?? "demo"}
+          rooms={rooms.map((r) => ({
+            id: r.id,
+            name: r.name,
+            ownerUid: uid ?? "demo",
+            archivedAt: r.archivedAt,
+          }))}
+          currentRoomId={room.id}
+          currentRoomName={room.name}
+          currentRoomState={state}
+          currentArchived={!!room.archivedAt}
+          onOpenHit={openSearchHit}
+          onClose={() => setSearchOpen(false)}
         />
       )}
       {profileBot && (

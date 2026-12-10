@@ -2,7 +2,7 @@ import { AGENT_NAME } from "../config";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HUMAN, findAgent } from "../data/agents";
 import { buildThread } from "../data/approvals";
-import { mainTimelineMessages, replyPreview } from "../data/replyThreads";
+import { mainTimelineMessages, replyPreview, searchFocusTarget } from "../data/replyThreads";
 import { MAX_TURNS_WITHOUT_HUMAN } from "../data/rules";
 import { activityOf, seenAgo } from "../data/presence";
 import type { Agent, Message, RoomState } from "../types";
@@ -198,7 +198,7 @@ function Rail({ room, now, busy, onOpenMemory, onSelectBot }: {
   );
 }
 
-function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active, replyHint, onOpenThread, onReply }: {
+function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active, focused, replyHint, onOpenThread, onReply }: {
   onResolve: Resolve;
   onAnswer: Answer;
   onSend: (text: string) => void;
@@ -209,17 +209,40 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
   presence: RoomState["presence"];
   now: number;
   tourLabel?: string;
+  /** Highlighted after opening a search hit. */
+  focused?: boolean;
   replyHint?: { count: number; lastSpeaker: string } | null;
   onOpenThread?: (threadId: string) => void;
   onReply?: (rootId: string) => void;
 }) {
+  const focusClass = focused ? " msg--focus" : "";
   if (m.kind === "proposal") {
     // Une seule carte se tranche à la fois, dans le fil : la plus ancienne. Les autres attendent leur tour.
-    if (m.status === "pending") return active === m.id ? <ProposalCard m={m} onResolve={onResolve} onAnswer={onAnswer} /> : <div className="system-note">{isQuestion(m) ? "Question en attente" : "Décision en attente"} (après la précédente) : « {m.text} »</div>;
-    if (m.status === "validated") return <ValidatedNote m={m} agents={agents} onSend={onSend} />;
-    return <div className="system-note">{m.setup ? "✗ Branchement refusé" : isQuestion(m) ? "Question passée" : "✗ Décision refusée"} : « {m.text} »</div>;
+    if (m.status === "pending") {
+      return active === m.id ? (
+        <div id={`msg-${m.id}`} className={focused ? "msg--focus" : undefined}>
+          <ProposalCard m={m} onResolve={onResolve} onAnswer={onAnswer} />
+        </div>
+      ) : (
+        <div id={`msg-${m.id}`} className={`system-note${focusClass}`}>
+          {isQuestion(m) ? "Question en attente" : "Décision en attente"} (après la précédente) : « {m.text} »
+        </div>
+      );
+    }
+    if (m.status === "validated") {
+      return (
+        <div id={`msg-${m.id}`} className={focused ? "msg--focus" : undefined}>
+          <ValidatedNote m={m} agents={agents} onSend={onSend} />
+        </div>
+      );
+    }
+    return (
+      <div id={`msg-${m.id}`} className={`system-note${focusClass}`}>
+        {m.setup ? "✗ Branchement refusé" : isQuestion(m) ? "Question passée" : "✗ Décision refusée"} : « {m.text} »
+      </div>
+    );
   }
-  if (m.kind === "system") return <div className="system-note">{m.text}</div>;
+  if (m.kind === "system") return <div id={`msg-${m.id}`} className={`system-note${focusClass}`}>{m.text}</div>;
 
   const agent = findAgent(agents, m.authorId);
   // Auteur inconnu (ex. bot retiré de la liste) : on l'affiche tel quel, jamais sous le nom de l'humain.
@@ -246,7 +269,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
 
   if (agent?.id === "orchestrator") {
     return (
-      <article className="orchestrator-card">
+      <article id={`msg-${m.id}`} className={`orchestrator-card${focusClass}`}>
         <header className="msg-card__head">
           <Avatar initials={author.initials} color={author.color} size={34} />
           <span className="msg-card__id">
@@ -263,7 +286,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
 
   const badge = agent ? badgeFor(agent, presence, now) : null;
   return (
-    <article className="msg-card">
+    <article id={`msg-${m.id}`} className={`msg-card${focusClass}`}>
       <header className="msg-card__head">
         <Avatar initials={author.initials} color={author.color} size={38} />
         <span className="msg-card__id">
@@ -318,6 +341,8 @@ export function Chat({
   onResolveApproval,
   onOpenMemory,
   onSelectBot,
+  focusMessageId = null,
+  onFocusMessageHandled,
 }: {
   room: RoomState;
   roomName: string;
@@ -336,6 +361,9 @@ export function Chat({
   onResolveApproval: (id: string, allow: boolean) => Promise<void>;
   onOpenMemory?: () => void;
   onSelectBot?: (id: string) => void;
+  /** Scroll to this message id after a search hit (issue #133). */
+  focusMessageId?: string | null;
+  onFocusMessageHandled?: () => void;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const now = useNow(10_000);
@@ -376,12 +404,43 @@ export function Chat({
   }, [room.messages[0]?.id]);
 
   useEffect(() => {
+    if (focusMessageId) return;
     if (keepPosition.current) {
       keepPosition.current = null;
       return;
     }
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [room.messages.length, waiting.length, turn.state]);
+  }, [room.messages.length, waiting.length, turn.state, focusMessageId]);
+
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const target = searchFocusTarget(room.messages, focusMessageId);
+    if (!target) {
+      if (room.hasOlderMessages && !loadingOlder) {
+        void loadOlder();
+        return;
+      }
+      onFocusMessageHandled?.();
+      return;
+    }
+    if (target.kind === "thread") {
+      setOpenThreadId(target.rootId);
+      document.getElementById(`msg-${target.rootId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const timer = window.setTimeout(() => onFocusMessageHandled?.(), 1600);
+      return () => window.clearTimeout(timer);
+    }
+    const el = document.getElementById(`msg-${target.messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const timer = window.setTimeout(() => onFocusMessageHandled?.(), 1600);
+      return () => window.clearTimeout(timer);
+    }
+    if (room.hasOlderMessages && !loadingOlder) {
+      void loadOlder();
+      return;
+    }
+    onFocusMessageHandled?.();
+  }, [focusMessageId, room.messages, room.hasOlderMessages, loadingOlder]);
 
   return (
     <div className="conv">
@@ -417,6 +476,7 @@ export function Chat({
                 presence={room.presence}
                 now={now}
                 tourLabel={tour?.messageId === m.id ? tour.label : undefined}
+                focused={focusMessageId === m.id}
                 replyHint={hint}
                 onOpenThread={setOpenThreadId}
                 onReply={canReply ? setOpenThreadId : undefined}
@@ -456,6 +516,11 @@ export function Chat({
           room={room}
           roomName={roomName}
           archived={archived}
+          focusMessageId={
+            focusMessageId && searchFocusTarget(room.messages, focusMessageId)?.kind === "thread"
+              ? focusMessageId
+              : null
+          }
           onClose={() => setOpenThreadId(null)}
           onSend={(text, threadId) => onSend(text, threadId)}
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}

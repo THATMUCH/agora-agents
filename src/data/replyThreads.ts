@@ -48,3 +48,25 @@ export function replyPreview(messages: ThreadMessage[], threadId: string): Reply
   const last = replies[replies.length - 1]!;
   return { count: replies.length, lastAuthorId: last.authorId };
 }
+
+export type SearchFocusTarget =
+  | { kind: "timeline"; messageId: string }
+  | { kind: "thread"; rootId: string; replyId: string };
+
+/**
+ * Where a search hit should open: the main timeline, or a reply-thread panel.
+ * Replies are hidden from the main list (`mainTimelineMessages`), so a hit on a
+ * reply must open its root thread instead of scrolling the timeline.
+ */
+export function searchFocusTarget(
+  messages: readonly Pick<ThreadMessage, "id" | "threadId">[],
+  messageId: string,
+): SearchFocusTarget | null {
+  if (!messageId) return null;
+  const msg = messages.find((m) => m.id === messageId);
+  if (!msg) return null;
+  if (isThreadReply(msg) && typeof msg.threadId === "string" && msg.threadId) {
+    return { kind: "thread", rootId: msg.threadId, replyId: msg.id };
+  }
+  return { kind: "timeline", messageId: msg.id };
+}
