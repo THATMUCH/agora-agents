@@ -135,12 +135,15 @@ Remote bots, `npm run local` (no window), Windows and the hosted version do not 
 | --- | --- |
 | Location (macOS) | `~/Library/Application Support/Agora Agents/` (menu *Salon → Ouvrir le dossier des données*) |
 | Messages, memory, bots | `salon.db` (and its `-wal`, `-shm` files) |
+| Search index | same `salon.db` (SQLite FTS5, kept in step with writes) |
 | AI settings | `settings.json` (keys encrypted) |
 | Update check | `update-check.json` (on or off; not a secret) |
 | Back up | quit the app, copy the folder |
 | Start over | quit the app, move `salon.db*` elsewhere |
 
 The database is not encrypted: it is protected by file permissions (you only). Messages are sent to the AI provider you choose, so the orchestrator can run the room. A hosted Firebase room is **not** imported.
+
+**Search.** Local mode indexes messages, approval cards, memory, the room note and the work log in FTS5. Results only come from rooms you own or belong to. Hosted mode has no server index yet: the UI searches the messages already loaded in the open room and says so.
 
 ## How it works
 
