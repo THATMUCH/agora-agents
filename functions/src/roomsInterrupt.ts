@@ -3,6 +3,7 @@
  * system note. Used by the interruptRoom callable (hosted + local). The
  * browser must not write the orchestrator/system message itself.
  */
+import { randomUUID } from "node:crypto";
 import { AGENT_NAME, HUMAN_NAME } from "./config.js";
 import { memberUidsOf } from "./pending/model.js";
 import { isRoomArchived } from "./roomsLifecycle.js";
@@ -40,45 +41,61 @@ export type InterruptResult =
   | { ok: true; skipped: false; epoch: number; messageId: string; text: string }
   | { ok: false; code: "not-found" | "permission-denied" | "failed-precondition"; error: string };
 
-type DocLike = {
-  get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
-  update(data: Record<string, unknown>): Promise<unknown>;
-  collection(name: string): { add(data: Record<string, unknown>): Promise<{ id: string }> };
+type SnapLike = { exists: boolean; data(): Record<string, unknown> | undefined };
+type RefLike = unknown;
+type TxLike = {
+  get(ref: RefLike): Promise<SnapLike>;
+  update(ref: RefLike, data: Record<string, unknown>): void;
+  set(ref: RefLike, data: Record<string, unknown>): void;
+};
+
+/** Firestore admin and local DocDb both expose doc() + runTransaction(). */
+export type InterruptDb = {
+  doc(path: string): RefLike;
+  runTransaction<T>(fn: (tx: TxLike) => Promise<T>): Promise<T>;
 };
 
 /**
- * Apply an interrupt for an authenticated room member. Writes turn + system
- * message with the admin SDK (bypasses client message create rules).
+ * Apply an interrupt for an authenticated room member. Reads and writes the
+ * room (and the system note) in one transaction so a concurrent orchestrator
+ * epoch bump is not overwritten with a stale value.
  */
 export async function interruptRoomFor(
-  db: { doc(path: string): DocLike },
+  db: InterruptDb,
   uid: string,
   roomId: string,
   now = Date.now(),
 ): Promise<InterruptResult> {
   if (!roomId || /[/\\]/.test(roomId)) return { ok: false, code: "not-found", error: "Unknown room." };
-  const ref = db.doc(`rooms/${roomId}`);
-  const snap = await ref.get();
-  if (!snap.exists) return { ok: false, code: "not-found", error: "Unknown room." };
-  const room = snap.data() ?? {};
-  if (isRoomArchived(room)) return { ok: false, code: "failed-precondition", error: "This room is archived." };
-  const members = memberUidsOf(room);
-  if (!members.includes(uid)) return { ok: false, code: "permission-denied", error: "Only a member of this room can interrupt." };
-  const turn = (room.turn && typeof room.turn === "object" ? room.turn : {}) as InterruptTurn;
-  if (!mayInterrupt(turn)) return { ok: true, skipped: true };
-  const patch = interruptTurnPatch(turn);
+  const roomRef = db.doc(`rooms/${roomId}`);
+  const messageId = randomUUID().replace(/-/g, "").slice(0, 20);
+  const messageRef = db.doc(`rooms/${roomId}/messages/${messageId}`);
   const text = interruptSystemText();
-  await ref.update({
-    "turn.state": patch.state,
-    "turn.speakerId": patch.speakerId,
-    "turn.instruction": patch.instruction,
-    "turn.epoch": patch.epoch,
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(roomRef);
+    if (!snap.exists) return { ok: false as const, code: "not-found" as const, error: "Unknown room." };
+    const room = snap.data() ?? {};
+    if (isRoomArchived(room)) return { ok: false as const, code: "failed-precondition" as const, error: "This room is archived." };
+    const members = memberUidsOf(room);
+    if (!members.includes(uid)) {
+      return { ok: false as const, code: "permission-denied" as const, error: "Only a member of this room can interrupt." };
+    }
+    const turn = (room.turn && typeof room.turn === "object" ? room.turn : {}) as InterruptTurn;
+    if (!mayInterrupt(turn)) return { ok: true as const, skipped: true as const };
+    const patch = interruptTurnPatch(turn);
+    tx.update(roomRef, {
+      "turn.state": patch.state,
+      "turn.speakerId": patch.speakerId,
+      "turn.instruction": patch.instruction,
+      "turn.epoch": patch.epoch,
+    });
+    tx.set(messageRef, {
+      authorId: "orchestrator",
+      kind: "system",
+      text,
+      ts: now,
+    });
+    return { ok: true as const, skipped: false as const, epoch: patch.epoch, messageId, text };
   });
-  const msg = await ref.collection("messages").add({
-    authorId: "orchestrator",
-    kind: "system",
-    text,
-    ts: now,
-  });
-  return { ok: true, skipped: false, epoch: patch.epoch, messageId: msg.id, text };
 }

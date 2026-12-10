@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import { botsOf } from "../data/agents";
 import { evaluateTest, testMessage } from "../data/botTest";
 import { createApiBot, createLauncherToken, listApiModels, listBotProviders, removeBot, renameBot, type BotProviderInfo } from "../data/botsApi";
+import { formatAgoraProjectSection, wrapAgoraSection } from "../data/agoraProjectSection";
 import { listeningPrompt, workPrompt } from "../data/connectGuides";
 import { connectUi, type ConnectUiCopy } from "../data/connectUi";
 import { agentStatus } from "../data/presence";
@@ -119,7 +120,25 @@ function BotRow({ bot, presence, now, messages, roomName, onTest, locked = false
 }
 
 /** Connect a bot: one link, per-AI steps, and live bot status. Single entry point from the room header. */
-export function ConnectBot({ agents, presence, messages, roomName, onTest, onClose }: { agents: Agent[]; presence: RoomState["presence"]; messages: Message[]; roomName: string; onTest: (text: string) => void; onClose: () => void }) {
+export function ConnectBot({
+  agents,
+  presence,
+  messages,
+  roomName,
+  roomDescription = "",
+  roomProject = "",
+  onTest,
+  onClose,
+}: {
+  agents: Agent[];
+  presence: RoomState["presence"];
+  messages: Message[];
+  roomName: string;
+  roomDescription?: string;
+  roomProject?: string;
+  onTest: (text: string) => void;
+  onClose: () => void;
+}) {
   useEscapeClose(onClose);
   const mode = runtimeMode();
   const language = currentLanguage();
@@ -275,6 +294,20 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
 
   const launcherExample = mode === "demo" ? "" : launcherConfigExample(mcpBots, launcher?.url ?? window.location.origin);
 
+  const projectSection =
+    mode === "demo"
+      ? ""
+      : wrapAgoraSection(
+          formatAgoraProjectSection({
+            roomName,
+            origin: window.location.origin,
+            mode: mode === "local" ? "local" : "cloud",
+            description: roomDescription,
+            project: roomProject,
+            language,
+          }),
+        );
+
   return (
     <div className="modal" onClick={onClose}>
       <div className="modal__card" role="dialog" aria-label={ui.dialogLabel} onClick={(e) => e.stopPropagation()}>
@@ -392,6 +425,19 @@ export function ConnectBot({ agents, presence, messages, roomName, onTest, onClo
             {guide.commands.map((c, i) => (
               <Fragment key={c}>{copyLine(c, `cmd-${i}`)}</Fragment>
             ))}
+          </>
+        )}
+
+        {mode !== "demo" && projectSection && (
+          <>
+            <h3 aria-describedby="connect-project-tech">{ui.projectHeading}</h3>
+            <p className="modal__muted">
+              {ui.projectHelp} <span id="connect-project-tech">{ui.projectTechNote}</span>
+            </p>
+            <div className="copyline">
+              <button onClick={() => copy(projectSection, "project-section")}>{copied === "project-section" ? ui.copied : ui.copyProjectSection}</button>
+            </div>
+            <p className="botrow__hint">{ui.projectCliHint(window.location.origin)}</p>
           </>
         )}
 

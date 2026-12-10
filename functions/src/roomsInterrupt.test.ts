@@ -5,6 +5,7 @@ import {
   interruptSystemText,
   interruptTurnPatch,
   mayInterrupt,
+  type InterruptDb,
 } from "./roomsInterrupt.js";
 
 test("mayInterrupt is false when the human already has the floor", () => {
@@ -25,33 +26,36 @@ test("interruptTurnPatch bumps epoch and clears the speaker", () => {
 });
 
 test("interruptRoomFor posts a system message and refuses strangers", async () => {
-  const messages: Record<string, unknown>[] = [];
+  const messages = new Map<string, Record<string, unknown>>();
   let turn: Record<string, unknown> = { state: "waiting_bot", speakerId: "atlas", epoch: 2, instruction: "go" };
-  const db = {
+  let room = { ownerUid: "owner", memberUids: ["alice"], turn } as Record<string, unknown>;
+
+  const db: InterruptDb = {
     doc(path: string) {
-      assert.equal(path, "rooms/room1");
-      return {
-        async get() {
-          return {
-            exists: true,
-            data: () => ({ ownerUid: "owner", memberUids: ["alice"], turn }),
-          };
+      return { path };
+    },
+    async runTransaction(fn) {
+      return fn({
+        async get(ref) {
+          const path = (ref as { path: string }).path;
+          if (path === "rooms/room1") {
+            return { exists: true, data: () => ({ ...room, turn: { ...turn } }) };
+          }
+          return { exists: false, data: () => undefined };
         },
-        async update(data: Record<string, unknown>) {
+        update(ref, data) {
+          assert.equal((ref as { path: string }).path, "rooms/room1");
           for (const [key, value] of Object.entries(data)) {
             if (key.startsWith("turn.")) turn[key.slice(5)] = value;
           }
+          room = { ...room, turn };
         },
-        collection(name: string) {
-          assert.equal(name, "messages");
-          return {
-            async add(data: Record<string, unknown>) {
-              messages.push(data);
-              return { id: "sys1" };
-            },
-          };
+        set(ref, data) {
+          const path = (ref as { path: string }).path;
+          assert.match(path, /^rooms\/room1\/messages\//);
+          messages.set(path, data);
         },
-      };
+      });
     },
   };
 
@@ -66,12 +70,46 @@ test("interruptRoomFor posts a system message and refuses strangers", async () =
   assert.equal(turn.state, "waiting_human");
   assert.equal(turn.speakerId, null);
   assert.equal(turn.epoch, 3);
-  assert.equal(messages.length, 1);
-  assert.equal(messages[0].authorId, "orchestrator");
-  assert.equal(messages[0].kind, "system");
-  assert.match(String(messages[0].text), /tour interrompu/);
+  assert.equal(messages.size, 1);
+  const stored = [...messages.values()][0];
+  assert.equal(stored.authorId, "orchestrator");
+  assert.equal(stored.kind, "system");
+  assert.match(String(stored.text), /tour interrompu/);
 
   const again = await interruptRoomFor(db, "owner", "room1", 9_001);
   assert.deepEqual(again, { ok: true, skipped: true });
-  assert.equal(messages.length, 1);
+  assert.equal(messages.size, 1);
+});
+
+test("interruptRoomFor re-reads the turn inside the transaction", async () => {
+  let turn: Record<string, unknown> = { state: "waiting_bot", speakerId: "atlas", epoch: 7 };
+  let reads = 0;
+  const db: InterruptDb = {
+    doc(path: string) {
+      return { path };
+    },
+    async runTransaction(fn) {
+      return fn({
+        async get(ref) {
+          reads += 1;
+          assert.equal((ref as { path: string }).path, "rooms/room1");
+          // Concurrent orchestrator moved the floor before our write.
+          if (reads === 1) turn = { state: "waiting_human", speakerId: null, epoch: 8 };
+          return {
+            exists: true,
+            data: () => ({ ownerUid: "owner", turn: { ...turn } }),
+          };
+        },
+        update() {
+          assert.fail("must not write when the floor is already with the human");
+        },
+        set() {
+          assert.fail("must not write when the floor is already with the human");
+        },
+      });
+    },
+  };
+  const result = await interruptRoomFor(db, "owner", "room1", 1);
+  assert.deepEqual(result, { ok: true, skipped: true });
+  assert.equal(reads, 1);
 });
