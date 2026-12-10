@@ -183,6 +183,13 @@ button, input { font: inherit; }
 .setup-role-map label { display: grid; grid-template-columns: 1fr minmax(140px, 40%); gap: 8px; align-items: center; }
 .setup-role-map small { display: block; color: #55555f; font-size: 12px; }
 .setup-preview { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.setup-trust { margin: 0; padding: 10px 12px; background: #fff6e8; border: 1px solid #e6c48a; border-radius: 8px; color: #5c3b00; font-size: 13px; line-height: 1.45; }
+.setup-details { border-top: 1px solid #e6e6ee; padding-top: 8px; }
+.setup-details summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.setup-fulltext { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.setup-note { margin: 6px 0 0; padding: 8px 10px; background: #f6f6f8; border-radius: 8px; white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.setup-consent { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
+.setup-consent input { margin-top: 3px; }
 .context-title { font-size: 24px; font-weight: 700; line-height: 32px; }
 .context-intro { font-size: 14px; line-height: 20px; color: var(--secondary); }
 .btn-dark { flex: none; border: 0; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; line-height: 19px; padding: 9px 16px; border-radius: 10px; cursor: pointer; }
@@ -306,7 +313,17 @@ button, input { font: inherit; }
 .room-lifecycle .fact__danger { padding: 5px 10px; border-radius: 6px; border: 1px solid #c0392b; background: #c0392b; color: #fff; font-size: 12.5px; cursor: pointer; }
 .room-lifecycle .fact__danger:disabled { opacity: 0.5; cursor: default; }
 .room-lifecycle .room-rename__actions button { padding: 5px 10px; border-radius: 6px; border: 1px solid #c9c4d6; background: #fff; color: #383842; font-size: 12.5px; cursor: pointer; }
+.share-panel { margin: -8px 8px 20px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 220px; }
+.share-panel__open { margin: -16px 8px 20px; }
+.share-panel__title { font-size: 12px; color: var(--sidebar-sub); }
+.share-panel__opt { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--sidebar-sub); }
+.share-panel__actions { flex-wrap: wrap; }
+.share-panel__actions button { padding: 5px 10px; border-radius: 6px; border: 1px solid #c9c4d6; background: #fff; color: #383842; font-size: 12.5px; cursor: pointer; }
+.share-panel__actions .fact__danger { border-color: #c0392b; background: #c0392b; color: #fff; }
+.share-panel__link { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.share-panel__url { font-size: 11px; word-break: break-all; color: #383842; background: #fff; border: 1px solid #c9c4d6; border-radius: 6px; padding: 4px 6px; }
 .composer-wrap__archived { margin: 0; padding: 12px 14px; font-size: 13px; line-height: 18px; color: var(--secondary); background: var(--file-bg); border-radius: 10px; }
+.composer-wrap__error { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: #b42318; }
 
 /* ---- Cartes à valider proposées par l’orchestrateur (colonne « Décision en attente ») ---- */
 .proposal--inline { flex: none; align-self: stretch; border: 2px solid var(--ink); }
@@ -496,3 +513,13 @@ textarea:focus-visible,
 /* Bouton en haut du fil : affiche une page de messages plus anciens. */
 .chat__load-older { align-self: center; flex: none; padding: 6px 14px; border: 1px solid var(--line, #d8d8d8); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .chat__load-older:disabled { opacity: 0.6; cursor: default; }
+
+.msg-card__thread { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
+.thread-summary, .thread-reply, .thread-link {
+  border: 0; background: transparent; color: var(--accent, #5c6bf2); font: inherit; font-size: 13px; cursor: pointer; padding: 0;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.thread-summary { color: var(--muted, #55555f); text-decoration: none; }
+.thread-summary:hover, .thread-reply:hover, .thread-link:hover { color: var(--accent, #5c6bf2); }
+.modal__card.thread-panel { width: min(720px, 100%); gap: 12px; }
+.thread-panel__scroll { flex: 1; min-height: 120px; max-height: 50dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 0 8px; }

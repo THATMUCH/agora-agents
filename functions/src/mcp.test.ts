@@ -35,6 +35,7 @@ test("filtre de secrets", () => {
   assert.ok(containsSecret("-----BEGIN PRIVATE KEY-----"));
   assert.ok(containsSecret(TOKEN));
   assert.ok(containsSecret("sar_" + "0f".repeat(24)));
+  assert.ok(containsSecret("AKIAIOSFODNN7EXAMPLE"));
   assert.ok(!containsSecret("La page tarifs est livrée jeudi."));
   assert.equal(checkOutgoing("   ").ok, false);
   assert.equal(checkOutgoing("x".repeat(2001)).ok, false);
@@ -42,24 +43,50 @@ test("filtre de secrets", () => {
 });
 
 /** Faux salon en mémoire avec la même règle de tour que la transaction Firestore. */
-function fakeRoom(turn: TurnInfo | null) {
-  const state = { context: null as RoomContext | null, rules: [] as string[], kinds: [] as (string | undefined)[], turn, activity: [] as { agentId: string; text: string | null }[], touched: [] as string[], posts: [] as { agentId: string; text: string }[], facts: [] as { agentId: string; text: string }[], rest: null as { until: number; reason: string } | null, shared: emptyBoard() as SharedBoard, sharedCalls: 0 };
+function fakeRoom(turn: TurnInfo | null, recentLines?: { id?: string; authorId: string; text: string; ts: number; threadId?: string }[]) {
+  const state = {
+    context: null as RoomContext | null,
+    rules: [] as string[],
+    kinds: [] as (string | undefined)[],
+    turn,
+    activity: [] as { agentId: string; text: string | null }[],
+    touched: [] as string[],
+    posts: [] as { agentId: string; text: string; threadId?: string }[],
+    facts: [] as { agentId: string; text: string }[],
+    rest: null as { until: number; reason: string } | null,
+    shared: emptyBoard() as SharedBoard,
+    sharedCalls: 0,
+    recent:
+      recentLines ??
+      ([
+        { id: "m1", authorId: "human", text: "Il faut refaire la page tarifs.", ts: 1 },
+        { id: "m2", authorId: "atlas", text: "Je passe la main.", ts: 2 },
+      ] as { id?: string; authorId: string; text: string; ts: number; threadId?: string }[]),
+  };
   const gateway: RoomGateway = {
     async getTurn() {
       return state.turn;
     },
     async recent() {
-      return [
-        { authorId: "human", text: "Il faut refaire la page tarifs.", ts: 1 },
-        { authorId: "atlas", text: "Je passe la main.", ts: 2 },
-      ];
+      return state.recent;
+    },
+    async getMessage(id) {
+      return state.recent.find((m) => m.id === id) ?? null;
     },
     async facts() {
       return [{ text: "ACME en capitales", source: "Atlas" }];
     },
     async postIfTurn(agentId, text, chips, detail) {
       if (!state.turn || state.turn.state !== "waiting_bot" || state.turn.speakerId !== agentId) return false;
-      state.posts.push({ agentId, text, ...(chips?.length ? { chips } : {}), ...(detail ? { detail } : {}), ...(state.turn.instruction ? { instruction: state.turn.instruction } : {}) } as { agentId: string; text: string });
+      const threadId = state.turn.threadId || undefined;
+      state.posts.push({
+        agentId,
+        text,
+        ...(chips?.length ? { chips } : {}),
+        ...(detail ? { detail } : {}),
+        ...(state.turn.instruction ? { instruction: state.turn.instruction } : {}),
+        ...(threadId ? { threadId } : {}),
+      } as { agentId: string; text: string; threadId?: string });
       state.turn = { ...state.turn, speakerId: null };
       return true;
     },
@@ -411,4 +438,37 @@ test("note partagée : lue au tour, écrite avec version, journal sans message n
   const before = state.sharedCalls;
   await call(c, "work_start", { text: "x", room: "../autre" });
   assert.equal(state.sharedCalls, before);
+});
+
+test("next_turn: threaded turn returns thread_id and thread-scoped transcript", async () => {
+  const lines = [
+    { id: "root", authorId: "atlas", text: "API ready", ts: 1 },
+    { id: "main", authorId: "human", text: "Other topic on the main timeline", ts: 2 },
+    { id: "r1", authorId: "human", text: "Which tests?", ts: 3, threadId: "root" },
+  ];
+  const { gateway } = fakeRoom({ state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 0, threadId: "root" }, lines);
+  const c = await connect("atlas", gateway);
+  const { body } = await call(c, "next_turn", { wait_seconds: 5 });
+  assert.equal(body.your_turn, true);
+  assert.equal(body.thread_id, "root");
+  assert.deepEqual(
+    body.transcript.map((row: { text: string }) => row.text),
+    ["API ready", "Which tests?"],
+  );
+});
+
+test("post: inherits turn.threadId so bots that ignore threads still write into the active thread", async () => {
+  const { state, gateway } = fakeRoom({ state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 0, threadId: "root" });
+  const c = await connect("atlas", gateway);
+  const result = await call(c, "post", { text: "Twelve unit tests." });
+  assert.equal(result.body.ok, true);
+  assert.deepEqual(state.posts, [{ agentId: "atlas", text: "Twelve unit tests.", threadId: "root" }]);
+});
+
+test("next_turn: main-timeline turns keep thread_id null and the room transcript", async () => {
+  const { gateway } = fakeRoom({ state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 0, threadId: null });
+  const c = await connect("atlas", gateway);
+  const { body } = await call(c, "next_turn", { wait_seconds: 5 });
+  assert.equal(body.thread_id, null);
+  assert.equal(body.transcript.length, 2);
 });

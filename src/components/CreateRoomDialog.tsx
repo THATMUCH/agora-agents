@@ -20,6 +20,8 @@ export type CreateRoomRequest = {
   /** Role slot id → bot id. */
   roleMap: Record<string, string>;
   setup: RoomSetup;
+  /** True only when the human checked the box after reading schedule prompts. */
+  createScheduleRoutines: boolean;
 };
 
 type Step = "pick" | "map" | "preview";
@@ -47,6 +49,7 @@ export function CreateRoomDialog({ roomNames, bots, language, onCreate, onClose 
   const [roleMap, setRoleMap] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [allowRoutines, setAllowRoutines] = useState(false);
   const mcpBots = bots.filter((b) => b.mode === "mcp" || b.mode === "api");
 
   const chooseTemplate = (id: RoomTemplateId) => {
@@ -55,6 +58,7 @@ export function CreateRoomDialog({ roomNames, bots, language, onCreate, onClose 
     setPreview(previewRoomSetup(next));
     setName(next.name ?? "");
     setRoleMap({});
+    setAllowRoutines(false);
     setError("");
     setStep("map");
   };
@@ -77,6 +81,7 @@ export function CreateRoomDialog({ roomNames, bots, language, onCreate, onClose 
       setPreview(previewRoomSetup(parsed.setup));
       setName(parsed.setup.name ?? file.name.replace(/\.json$/i, ""));
       setRoleMap({});
+      setAllowRoutines(false);
       setStep("map");
     } catch (e) {
       setError(userErrorMessage(e));
@@ -102,11 +107,13 @@ export function CreateRoomDialog({ roomNames, bots, language, onCreate, onClose 
       setError(prepared.error);
       return;
     }
+    const scheduleCount = preview?.scheduleRoutines.length ?? 0;
+    const createScheduleRoutines = allowRoutines && scheduleCount > 0;
     const botIds = [...new Set(Object.values(roleMap).filter(Boolean))];
     setBusy(true);
     setError("");
     try {
-      await onCreate({ name: prepared.name, botIds, roleMap, setup });
+      await onCreate({ name: prepared.name, botIds, roleMap, setup, createScheduleRoutines });
       onClose();
     } catch (e) {
       setError(userErrorMessage(e));
@@ -221,10 +228,77 @@ export function CreateRoomDialog({ roomNames, bots, language, onCreate, onClose 
                   : "aucun (tu pourras en ajouter)"}
               </li>
             </ul>
+            <p className="setup-trust" role="note">
+              N&apos;importe que des fichiers auxquels tu fais confiance. Les règles, les skills et la note partagée sont injectées dans le contexte de chaque bot. Les routines planifiées s&apos;exécutent seules, sur tes bots, selon l&apos;horaire indiqué.
+            </p>
+            <details className="setup-details" open>
+              <summary>Règles ({setup.rules.length})</summary>
+              {setup.rules.length === 0 ? (
+                <p className="modal__muted">Aucune règle.</p>
+              ) : (
+                <ul className="setup-fulltext">
+                  {setup.rules.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
+              )}
+            </details>
+            <details className="setup-details" open>
+              <summary>Skills ({setup.skills.length})</summary>
+              {setup.skills.length === 0 ? (
+                <p className="modal__muted">Aucune skill.</p>
+              ) : (
+                <ul className="setup-fulltext">
+                  {setup.skills.map((skill) => (
+                    <li key={`${skill.name}-${skill.ownerRole ?? ""}`}>
+                      <strong>{skill.name}</strong>
+                      {skill.description ? <span> — {skill.description}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </details>
+            <details className="setup-details" open>
+              <summary>Note partagée</summary>
+              <pre className="setup-note">{setup.note || "(vide)"}</pre>
+            </details>
+            <details className="setup-details" open>
+              <summary>Routines planifiées ({preview.scheduleRoutines.length})</summary>
+              {preview.scheduleRoutines.length === 0 ? (
+                <p className="modal__muted">Aucune routine planifiée.</p>
+              ) : (
+                <ul className="setup-fulltext">
+                  {preview.scheduleRoutines.map((routine) => {
+                    const trigger = routine.trigger;
+                    const cron = trigger.type === "schedule" ? trigger.cron : "";
+                    const timezone = trigger.type === "schedule" ? (trigger.timezone ?? "UTC") : "";
+                    const botId = roleMap[routine.botRole];
+                    const botName = botId ? (mcpBots.find((b) => b.id === botId)?.name ?? botId) : "non associé";
+                    const roleLabel = setup.roles.find((r) => r.id === routine.botRole)?.label ?? routine.botRole;
+                    return (
+                      <li key={`${routine.name}-${routine.botRole}`}>
+                        <strong>{routine.name}</strong>
+                        <span>
+                          {" "}
+                          — {roleLabel} → {botName} · {cron} ({timezone})
+                        </span>
+                        <pre className="setup-note">{routine.prompt}</pre>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </details>
             {preview.webhookRoutines.length > 0 && (
               <p className="modal__muted" role="status">
                 {preview.webhookRoutines.length} routine(s) webhook listée(s) : elles ne seront pas créées (il faut un secret fourni par toi plus tard).
               </p>
+            )}
+            {preview.scheduleRoutines.length > 0 && (
+              <label className="setup-consent">
+                <input type="checkbox" checked={allowRoutines} onChange={(e) => setAllowRoutines(e.target.checked)} />
+                <span>Créer ces routines planifiées. J&apos;ai lu chaque consigne et j&apos;accepte qu&apos;elles s&apos;exécutent sur mes bots.</span>
+              </label>
             )}
             <div className="context-form__actions">
               <button type="button" className="btn-dark" disabled={busy} onClick={() => void submit()}>

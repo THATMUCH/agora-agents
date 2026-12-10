@@ -34,7 +34,11 @@ test("owner can archive, restore, and delete a room with cascade; archive first;
   const roomId = created.body.data.id;
   assert.equal(typeof roomId, "string");
 
-  await ui("/api/db/write", { op: "set", path: `rooms/${roomId}/messages/m1`, data: { authorId: "human", text: "hi", ts: 1 } });
+  await ui("/api/db/write", {
+    op: "set",
+    path: `rooms/${roomId}/messages/m1`,
+    data: { authorId: "human", authorUid: "local", kind: "text", text: "hi", ts: Date.now() },
+  });
   await ui("/api/db/write", { op: "set", path: `rooms/${roomId}/memory/f1`, data: { text: "fact", source: "human", ts: 1 } });
   await ui("/api/db/write", { op: "set", path: `rooms/${roomId}/skills/s1`, data: { name: "s", description: "d", owner: "human", ts: 1 } });
   await ui("/api/db/write", { op: "set", path: `rooms/${roomId}/tasks/t1`, data: { title: "t", owner: "human", status: "todo", ts: 1 } });
@@ -64,7 +68,16 @@ test("owner can archive, restore, and delete a room with cascade; archive first;
   assert.equal(afterArchive.data.turn?.speakerId, null);
 
   // Client writes under an archived room are refused.
-  assert.equal((await ui("/api/db/write", { op: "set", path: `rooms/${roomId}/messages/m2`, data: { authorId: "human", text: "no", ts: 2 } })).status, 403);
+  assert.equal(
+    (
+      await ui("/api/db/write", {
+        op: "set",
+        path: `rooms/${roomId}/messages/m2`,
+        data: { authorId: "human", authorUid: "local", kind: "text", text: "no", ts: Date.now() },
+      })
+    ).status,
+    403,
+  );
 
   const restored = await ui("/api/call/unarchiveRoom", { roomId });
   assert.equal(restored.status, 200);

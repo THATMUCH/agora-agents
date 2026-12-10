@@ -8,6 +8,7 @@ const room = (id: string, archivedAt: number | null = null): RoomInfo => ({
   createdAt: 1,
   description: "",
   tag: "",
+  project: "",
   archivedAt,
 });
 

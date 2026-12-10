@@ -123,6 +123,12 @@ export interface SetupPreview {
   setup: RoomSetup;
   /** Human-readable summary lines for the import preview. */
   summary: string[];
+  /** Full rule texts that will be written into the room context. */
+  rules: string[];
+  /** Skills (name + description) that will be created. */
+  skills: SetupSkill[];
+  /** Shared note text that every bot will see. Empty when there is none. */
+  note: string;
   /** Schedule routines that can be created after bots are mapped. */
   scheduleRoutines: SetupRoutine[];
   /** Webhook routines that need a human-supplied secret later (never auto-created). */
@@ -499,7 +505,7 @@ export function parseRoomSetup(raw: unknown, options: { byteLength?: number; exi
   return { ok: true, setup };
 }
 
-/** Build the preview shown before an import is applied. */
+/** Build the preview shown before an import is applied. Includes full texts, not just counts. */
 export function previewRoomSetup(setup: RoomSetup): SetupPreview {
   const scheduleRoutines = setup.routines.filter((r) => r.trigger.type === "schedule");
   const webhookRoutines = setup.routines.filter((r) => r.trigger.type === "webhook");
@@ -515,7 +521,15 @@ export function previewRoomSetup(setup: RoomSetup): SetupPreview {
       ? `Webhook routines: ${webhookRoutines.length} (listed only — you add a secret later; never imported)`
       : "Webhook routines: 0",
   ];
-  return { setup, summary, scheduleRoutines, webhookRoutines };
+  return {
+    setup,
+    summary,
+    rules: [...setup.rules],
+    skills: setup.skills.map((skill) => ({ ...skill })),
+    note: setup.note,
+    scheduleRoutines,
+    webhookRoutines,
+  };
 }
 
 /**
@@ -560,6 +574,11 @@ export async function applyRoomSetupToStore(
   roleMap: Record<string, string>,
   options: {
     now?: number;
+    /**
+     * When omitted or false, schedule routines are not created even if the file
+     * contains them. The human must opt in after reading the prompts.
+     */
+    createScheduleRoutines?: boolean;
     createScheduleRoutine?: (input: {
       name: string;
       botId: string;
@@ -580,7 +599,7 @@ export async function applyRoomSetupToStore(
     const saved = await store.saveSharedNote(setup.note, version);
     if (!saved.ok) return { ok: false, error: saved.error };
   }
-  if (options.createScheduleRoutine) {
+  if (options.createScheduleRoutines && options.createScheduleRoutine) {
     for (const routine of setup.routines) {
       if (routine.trigger.type !== "schedule") continue;
       const botId = roleMap[routine.botRole];

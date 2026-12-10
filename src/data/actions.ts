@@ -1,25 +1,32 @@
-import { AGENT_NAME } from "../config";
 import { HUMAN } from "./agents";
 import { takeAddressedBotIds } from "./agentMentions";
 import type { RoomStore } from "./store";
 
-/** Admin écrit dans le salon. Maestro (côté serveur) réagit à ce message : le navigateur ne pilote plus rien. */
-export function sendHumanMessage(store: RoomStore, text: string) {
+/**
+ * Admin écrit dans le salon. Maestro (côté serveur) réagit à ce message : le navigateur ne pilote plus rien.
+ * Optional `threadId` starts or continues a reply thread under that root message (bots cannot invent one).
+ */
+export function sendHumanMessage(store: RoomStore, text: string, threadId?: string) {
   const targets = takeAddressedBotIds();
   const clean = text.trim();
   if (!clean) return;
-  store.postMessage({ authorId: "human", kind: "text", text: clean, ...(targets ? { targets } : {}) });
+  const root = threadId?.trim();
+  store.postMessage({
+    authorId: "human",
+    kind: "text",
+    text: clean,
+    ...(targets ? { targets } : {}),
+    ...(root ? { threadId: root } : {}),
+  });
 }
 
 /**
  * « Interrompre » : on rend la main à Admin et on change d'epoch, ce qui périme toute étape de Maestro en cours
  * côté serveur (elle s'arrête sans rien écrire) et refuse la réponse tardive d'un bot.
+ * Hosted/local: the system note is written by the interruptRoom callable, not by the browser.
  */
 export function interruptRoom(store: RoomStore) {
-  const t = store.getSnapshot().turn;
-  if (t.state === "idle" || t.state === "waiting_human") return;
-  store.setTurn({ state: "waiting_human", speakerId: null, instruction: null, epoch: (t.epoch ?? 0) + 1 });
-  store.postMessage({ authorId: "orchestrator", kind: "system", text: `${AGENT_NAME} · tour interrompu, la main est à ${HUMAN.name}.` });
+  store.interruptTurn();
 }
 
 /**

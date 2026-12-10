@@ -15,6 +15,9 @@ function stub(): RoomGateway {
     async recent() {
       return [];
     },
+    async getMessage() {
+      return null;
+    },
     async facts() {
       return [];
     },

@@ -12,6 +12,7 @@ import { Denied, Login } from "./components/Login";
 import { HUMAN, ORCHESTRATOR } from "./data/agents"; const SidePanelLazy = lazy(() => import("./components/SidePanel").then((m) => ({ default: m.SidePanel }))); function SidePanel(props: ComponentProps<typeof SidePanelLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><SidePanelLazy {...props} /></Suspense>); }
 import { RoomContextView } from "./components/RoomContextView";
 import { RoomHeader } from "./components/RoomHeader";
+import { BridgePanel } from "./components/BridgePanel";
 import { RoutinesPanel } from "./components/RoutinesPanel";
 import type { RoomTab } from "./components/roomTabsLogic";
 import { Sidebar } from "./components/Sidebar";
@@ -30,7 +31,14 @@ import type { Agent } from "./types";
 
 const USE_FIRESTORE = import.meta.env.VITE_USE_FIRESTORE === "true";
 
-type PendingSetup = { setup: RoomSetup; roleMap: Record<string, string>; description?: string; tag?: string };
+type PendingSetup = {
+  setup: RoomSetup;
+  roleMap: Record<string, string>;
+  description?: string;
+  tag?: string;
+  /** Only create schedule routines when the human opted in on the preview. */
+  createScheduleRoutines: boolean;
+};
 
 /** Onglet ouvert au chargement : `?tab=contexte|skills|memoire` (pratique pour partager un lien vers un écran). */
 const initialTab = (): RoomTab => {
@@ -54,17 +62,18 @@ function useApplyPendingSetup(
     clearPending();
     void (async () => {
       await applyRoomSetupToStore(store, work.setup, work.roleMap, {
-        createScheduleRoutine: uid
-          ? async (input) => {
-              await createRoutine({
-                name: input.name,
-                roomId,
-                botId: input.botId,
-                prompt: input.prompt,
-                trigger: { type: "schedule", cron: input.cron, ...(input.timezone ? { timezone: input.timezone } : {}) },
-              });
-            }
-          : undefined,
+        createScheduleRoutine:
+          work.createScheduleRoutines && uid
+            ? async (input) => {
+                await createRoutine({
+                  name: input.name,
+                  roomId,
+                  botId: input.botId,
+                  prompt: input.prompt,
+                  trigger: { type: "schedule", cron: input.cron, ...(input.timezone ? { timezone: input.timezone } : {}) },
+                });
+              }
+            : undefined,
       });
       if (uid && (work.description || work.tag)) {
         await updateRoomMeta(roomId, { description: work.description ?? "", tag: work.tag ?? "" });
@@ -116,17 +125,26 @@ function Salon({
 }) {
   // Un store par salon. L'orchestrateur ne tourne pas ici : il est côté serveur et réagit aux messages du salon.
   // En mode démo (pas d'uid), le navigateur simule une réponse de Maestro — pas d'appel réseau.
+  const [sendError, setSendError] = useState<string | null>(null);
   const store = useMemo<RoomStore>(
-    () => (uid ? new FirestoreRoomStore(uid, room.id) : (demoStoreFactory?.(room.id) ?? demoStore(Date.now(), language))),
+    () =>
+      uid
+        ? new FirestoreRoomStore(uid, room.id, (e) => setSendError(e.message))
+        : (demoStoreFactory?.(room.id) ?? demoStore(Date.now(), language)),
     [uid, room.id, language, demoStoreFactory],
   );
   const state = useRoom(store);
-  const postHuman = (text: string) => (uid ? sendHumanMessage(store, text) : sendDemoHumanMessage(store, text, language));
+  const postHuman = (text: string, threadId?: string) => {
+    setSendError(null);
+    if (uid) sendHumanMessage(store, text, threadId);
+    else sendDemoHumanMessage(store, text, language, threadId);
+  };
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const [creatingSetup, setCreatingSetup] = useState(false);
+  const [bridgeOpen, setBridgeOpen] = useState(false);
   const [profileBotId, setProfileBotId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoomTab>(initialTab);
   const profileBot = state.agents.find((a) => a.id === profileBotId && (a.mode === "mcp" || a.mode === "api")) ?? null;
@@ -157,6 +175,7 @@ function Salon({
         onManageBots={uid ? () => setManaging(true) : undefined}
         onOpenPlan={() => setPlanOpen(true)}
         onOpenRoutines={uid ? () => setRoutinesOpen(true) : undefined}
+        onOpenBridge={uid ? () => setBridgeOpen(true) : undefined}
         taskCount={state.tasks.length}
         onSelectBot={setProfileBotId}
         onSignOut={onSignOut}
@@ -164,7 +183,7 @@ function Salon({
       <div className="room-main">
         <RoomHeader room={room} botCount={state.agents.filter((a) => a.id !== "orchestrator").length} tab={tab} onTab={setTab} onConnect={() => setConnecting(true)} />
         <div className="room-tabpanel" role="tabpanel" id={`room-panel-${tab}`} aria-labelledby={`room-tab-${tab}`}>
-          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} onSend={postHuman} onInterrupt={() => interruptRoom(store)} onLoadOlder={() => store.loadOlderMessages()} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
+          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} uid={uid} onSend={postHuman} sendError={sendError} onInterrupt={() => interruptRoom(store)} onLoadOlder={() => store.loadOlderMessages()} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
           {tab === "contexte" && (
             <RoomContextView
               room={state}
@@ -209,6 +228,7 @@ function Salon({
           onClose={() => setRoutinesOpen(false)}
         />
       )}
+      {bridgeOpen && uid && <BridgePanel roomId={room.id} roomName={room.name} onClose={() => setBridgeOpen(false)} />}
       {planOpen && (
         <PlanBoard
           tasks={state.tasks}
@@ -221,7 +241,18 @@ function Salon({
         />
       )}
       {managing && <RoomMembers roomName={room.name} accountBots={state.accountBots} roomBotIds={state.roomBotIds} presence={state.presence} onChange={(ids) => store.setRoomBots(ids)} onClose={() => setManaging(false)} />}
-      {connecting && <ConnectBot agents={state.agents} presence={state.presence} messages={state.messages} roomName={room.name} onTest={postHuman} onClose={() => setConnecting(false)} />}
+      {connecting && (
+        <ConnectBot
+          agents={state.agents}
+          presence={state.presence}
+          messages={state.messages}
+          roomName={room.name}
+          roomDescription={room.description}
+          roomProject={room.project}
+          onTest={postHuman}
+          onClose={() => setConnecting(false)}
+        />
+      )}
       {profileBot && (
         <BotProfile
           bot={profileBot}
@@ -306,6 +337,7 @@ function Workspace({ user }: { user: User }) {
           roleMap: request.roleMap,
           description: request.setup.description,
           tag: request.setup.tag,
+          createScheduleRoutines: request.createScheduleRoutines,
         });
         openRoom(id);
       }}
@@ -371,7 +403,7 @@ function DemoWorkspace() {
       onCreateRoom={async (name) => {
         const id = `demo-${Date.now().toString(36)}`;
         emptyRooms.current.add(id);
-        setRooms((prev) => [...prev, { id, name, createdAt: Date.now(), description: "", tag: "", archivedAt: null }]);
+        setRooms((prev) => [...prev, { id, name, createdAt: Date.now(), description: "", tag: "", project: "", archivedAt: null }]);
         setRoomId(id);
       }}
       onCreateFromSetup={async (request) => {
@@ -385,10 +417,17 @@ function DemoWorkspace() {
             createdAt: Date.now(),
             description: request.setup.description ?? "",
             tag: request.setup.tag ?? "",
+            project: "",
             archivedAt: null,
           },
         ]);
-        setPendingSetup({ setup: request.setup, roleMap: request.roleMap, description: request.setup.description, tag: request.setup.tag });
+        setPendingSetup({
+          setup: request.setup,
+          roleMap: request.roleMap,
+          description: request.setup.description,
+          tag: request.setup.tag,
+          createScheduleRoutines: request.createScheduleRoutines,
+        });
         setRoomId(id);
       }}
       pendingSetup={pendingSetup}

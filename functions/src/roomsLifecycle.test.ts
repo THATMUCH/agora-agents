@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isRoomActive, isRoomArchived, ROOM_SUBCOLLECTIONS } from "./roomsLifecycle.js";
+import { isRoomActive, isRoomArchived, ROOM_SUBCOLLECTIONS, roomShareTokenHash } from "./roomsLifecycle.js";
 
 describe("isRoomArchived / isRoomActive", () => {
   it("accepts a finite positive timestamp only", () => {
@@ -25,5 +25,14 @@ describe("isRoomArchived / isRoomActive", () => {
 describe("ROOM_SUBCOLLECTIONS", () => {
   it("lists every room subcollection that delete must clear", () => {
     assert.deepEqual([...ROOM_SUBCOLLECTIONS], ["messages", "memory", "skills", "tasks", "approvals", "questions", "presence"]);
+  });
+});
+
+describe("roomShareTokenHash", () => {
+  it("returns a 64-hex hash only", () => {
+    const hash = "a".repeat(64);
+    assert.equal(roomShareTokenHash({ share: { tokenHash: hash, enabled: true } }), hash);
+    assert.equal(roomShareTokenHash({ share: { tokenHash: "short" } }), "");
+    assert.equal(roomShareTokenHash({}), "");
   });
 });

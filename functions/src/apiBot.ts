@@ -310,7 +310,7 @@ export async function removeApiBotArtifacts(botId: string): Promise<void> {
  * Archived rooms are never open for posts (same rule as MCP `postIfTurn`).
  */
 export function apiReplyAllowed(
-  data: { archivedAt?: unknown; turn?: { state?: string; speakerId?: string | null; instruction?: string | null } } | null | undefined,
+  data: { archivedAt?: unknown; turn?: { state?: string; speakerId?: string | null; instruction?: string | null; threadId?: string | null } } | null | undefined,
   botId: string,
 ): boolean {
   if (!data || isRoomArchived(data)) return false;
@@ -324,15 +324,20 @@ export async function postApiBotReply(roomId: string, botId: string, text: strin
   const ref = db.doc(`rooms/${roomId}`);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const data = snap.data() as { archivedAt?: unknown; turn?: { state?: string; speakerId?: string | null; instruction?: string | null } } | undefined;
+    const data = snap.data() as {
+      archivedAt?: unknown;
+      turn?: { state?: string; speakerId?: string | null; instruction?: string | null; threadId?: string | null };
+    } | undefined;
     if (!apiReplyAllowed(data, botId)) return false;
     const turn = data!.turn!;
+    const threadId = typeof turn.threadId === "string" && turn.threadId ? turn.threadId : undefined;
     tx.set(ref.collection("messages").doc(), {
       authorId: botId,
       kind: "text",
       text,
       ts: Date.now(),
       ...(instruction || turn.instruction ? { instruction: instruction ?? turn.instruction } : {}),
+      ...(threadId ? { threadId } : {}),
     });
     tx.set(ref, { turn: { ...turn, speakerId: null } }, { merge: true });
     return true;
@@ -346,6 +351,8 @@ export interface ApiBotRunInput {
   messages: Msg[];
   context: string;
   names: Map<string, string>;
+  /** When set, only the root and replies of this thread are sent to the model. */
+  threadId?: string | null;
   cryptoKey?: string;
   send?: typeof fetch;
   allowPrivateBaseUrl?: boolean;
@@ -366,9 +373,10 @@ export async function runApiBotTurn(input: ApiBotRunInput): Promise<{ ok: true }
   if (!apiKey) return { ok: false, error: `Clé API manquante pour ${input.bot.name}. Rouvre le branchement et enregistre une clé.` };
 
   const author = (id: string) => (id === "human" ? HUMAN_NAME : id === "orchestrator" ? AGENT_NAME : (input.names.get(id) ?? id));
-  const transcript = input.messages
-    .filter((m) => m.kind === "text")
-    .map((m) => ({ author: author(m.authorId), text: m.text }));
+  const scoped = input.threadId
+    ? input.messages.filter((m) => m.kind === "text" && (m.id === input.threadId || m.threadId === input.threadId))
+    : input.messages.filter((m) => m.kind === "text");
+  const transcript = scoped.map((m) => ({ author: author(m.authorId), text: m.text }));
   const messages = botTurnMessages({
     botName: input.bot.name,
     instruction: input.instruction,

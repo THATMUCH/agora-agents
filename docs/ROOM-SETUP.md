@@ -63,7 +63,7 @@ Import runs a strict schema check (no code execution):
 - Role / skill / routine references that do not resolve
 - A suggested `name` that already exists on the account (import always creates a **new** room)
 
-Webhook routines may appear in a file so people can share the shape of the trigger. Import **lists** them in the preview and does **not** create them: a human must add a secret later in the Routines panel. Schedule routines are created when the role is mapped to a bot.
+Webhook routines may appear in a file so people can share the shape of the trigger. Import **lists** them in the preview and does **not** create them: a human must add a secret later in the Routines panel. Schedule routines are created only when the role is mapped to a bot **and** the human checks the consent box after reading each full prompt. The preview shows every rule, skill (name and description), the shared note, and each schedule routine (name, role → bot, cron, timezone, full prompt). A warning states that imported text is injected into bot context and that routines run unattended.
 
 ### Export
 

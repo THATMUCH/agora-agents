@@ -45,7 +45,13 @@ describe("parseRoomSetup", () => {
     if (!parsed.ok) return;
     const preview = previewRoomSetup(parsed.setup);
     expect(preview.summary.some((line) => line.includes("Roles:"))).toBe(true);
+    expect(preview.rules).toEqual(BASE.rules);
+    expect(preview.skills.map((s) => s.name)).toEqual(["Diff summary"]);
+    expect(preview.skills[0]?.description).toBe("Summarise a PR.");
+    expect(preview.note).toBe(BASE.note);
     expect(preview.scheduleRoutines).toHaveLength(1);
+    expect(preview.scheduleRoutines[0]?.prompt).toBe("List open findings.");
+    expect(preview.scheduleRoutines[0]?.trigger).toEqual({ type: "schedule", cron: "0 9 * * 1-5", timezone: "UTC" });
     expect(preview.webhookRoutines).toHaveLength(0);
   });
 
@@ -77,6 +83,7 @@ describe("parseRoomSetup", () => {
       ).ok,
     ).toBe(false);
     expect(parseRoomSetup(JSON.stringify({ ...BASE, objective: "Use sk-abcdefghijklmnopqrstuv now" })).ok).toBe(false);
+    expect(parseRoomSetup(JSON.stringify({ ...BASE, note: "aws AKIAIOSFODNN7EXAMPLE in the note" })).ok).toBe(false);
     expect(
       parseRoomSetup(JSON.stringify({ ...BASE, skills: [{ name: "X", description: "Y", ownerRole: "missing" }] })).ok,
     ).toBe(false);
@@ -196,10 +203,20 @@ describe("applyRoomSetupToStore", () => {
         },
       ],
     };
+    const skipped = await applyRoomSetupToStore(store, setup, { author: "atlas", reviewer: "nova" }, {
+      createScheduleRoutine: async () => {
+        created.push("should-not-run");
+      },
+    });
+    expect(skipped).toEqual({ ok: true });
+    expect(created).toEqual([]);
+
     const result = await applyRoomSetupToStore(store, setup, { author: "atlas", reviewer: "nova" }, {
+      createScheduleRoutines: true,
       createScheduleRoutine: async (input) => {
         created.push(input.name);
         expect(input.botId).toBe("nova");
+        expect(input.prompt).toBe("List open findings.");
       },
     });
     expect(result).toEqual({ ok: true });

@@ -15,7 +15,8 @@
 ## Data
 
 `rooms/{id}` (with `messages`, `memory`, `skills`, `tasks`, `presence`, and a `shared` note plus work log), `bots/{id}`, `users/{uid}`, and
-server-only collections for OAuth, launcher tokens, sealed bot API keys (`bot_secrets`), and admission counters (`admission_counters`, written only by the server).
+server-only collections for OAuth, launcher tokens, sealed bot API keys (`bot_secrets`), sealed room-bridge credentials (`bridge_secrets`), and admission counters (`admission_counters`, written only by the server).
+Optional per-room Telegram bridge flags live on `rooms/{id}.bridge` (enabled off by default; the client cannot write that field). See [BRIDGE.md](BRIDGE.md).
 A bot document may set `mode: "api"` with `provider` / `model` / `hasApiKey` (and optional `baseUrl` for OpenAI-compatible); the plaintext key never leaves `bot_secrets`. Custom base URLs are checked for SSRF (`functions/src/providers/ssrf.ts`) on save and again before every request (IPv4/IPv6 including mapped/NAT64/6to4; DNS pinned via undici): https only in cloud mode; private / loopback addresses only when `AGORA_LOCAL=1` (refused if `K_SERVICE` / `FUNCTION_TARGET` is set).
 
 The id `human` stands for the account owner and `orchestrator` for the orchestrator; display names are settings.
@@ -52,6 +53,10 @@ orchestrator engine changes it, always through conditional (transactional) updat
 - **The shared work log is not a message.** `work_start`, `work_note` and `work_done` update `rooms/{id}.shared` inside a transaction. They do not create a document under `messages`, so they do not start a turn. See [SHARED-CONTEXT.md](SHARED-CONTEXT.md).
 
 The engine rules are tested in `functions/src/engine.test.ts`.
+
+## Reply threads
+
+A room can show **reply threads** under a root message (`threadId` on message documents equals that root id). Threads are a presentation and bot-context feature: the floor, `epoch`, and the 5-turn limit stay **per room** on `rooms/{id}.turn`. When a human replies inside a thread, `turn.threadId` is set for that round so MCP `next_turn` returns a thread-scoped transcript and `post` / API replies write into the same thread. Bots cannot start a thread. Approvals and `ask_human` requests keep an optional `threadId` link to the thread where they were raised. Old rooms without `threadId` behave as before.
 
 ## Routines
 
