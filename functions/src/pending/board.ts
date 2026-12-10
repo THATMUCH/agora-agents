@@ -86,6 +86,7 @@ export type PublicApproval = {
   decidedAt?: number;
   createdAt: number;
   expiresAt: number;
+  threadId?: string;
 };
 
 export type PublicQuestion = {
@@ -105,6 +106,7 @@ export type PublicQuestion = {
   decidedAt?: number;
   createdAt: number;
   expiresAt: number;
+  threadId?: string;
 };
 
 const fail = (code: Fail["code"], error: string): Fail => ({ ok: false, code, error });
@@ -234,6 +236,7 @@ export function publishApproval(record: ApprovalRecord): PublicApproval {
     ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
+    ...(record.threadId ? { threadId: record.threadId } : {}),
   };
 }
 
@@ -255,6 +258,7 @@ export function publishQuestion(record: QuestionRecord): PublicQuestion {
     ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
+    ...(record.threadId ? { threadId: record.threadId } : {}),
   };
 }
 
@@ -285,6 +289,7 @@ export class PendingBoard {
         requestedBy: routing.requestedBy,
         expectedDeciders: routing.expectedDeciders,
         timeoutMs: parsed.value.timeoutMs,
+        ...(parsed.value.threadId ? { threadId: parsed.value.threadId } : {}),
       },
       now,
     );
@@ -324,6 +329,7 @@ export class PendingBoard {
         requestedBy: routing.requestedBy,
         expectedDeciders: routing.expectedDeciders,
         timeoutMs: parsed.value.timeoutMs,
+        ...(parsed.value.threadId ? { threadId: parsed.value.threadId } : {}),
       },
       now,
     );

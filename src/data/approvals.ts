@@ -29,6 +29,8 @@ export interface RoomApproval {
   decidedAt?: number;
   createdAt: number;
   expiresAt: number;
+  /** Reply-thread root id when the ask was raised inside a thread. */
+  threadId?: string;
 }
 
 /** What the UI shows: a pending request past its deadline is denied even if the server has not written yet. */
@@ -63,6 +65,7 @@ export function approvalFromData(id: string, data: Record<string, unknown>): Roo
   const cwd = text(action.cwd);
   if (!agentId || !title || (kind === "command" && !command)) return null;
   const decision = (data.decision && typeof data.decision === "object" ? data.decision : {}) as Record<string, unknown>;
+  const threadId = text(data.threadId);
   const requestedBy = text(data.requestedBy);
   const expectedDeciders = stringList(data.expectedDeciders);
   const decidedBy = text(data.decidedBy) || text(data.resolvedBy);
@@ -84,6 +87,7 @@ export function approvalFromData(id: string, data: Record<string, unknown>): Roo
     ...(decidedAt !== undefined ? { decidedAt } : {}),
     createdAt,
     expiresAt,
+    ...(threadId ? { threadId } : {}),
   };
 }
 

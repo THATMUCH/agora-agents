@@ -44,6 +44,11 @@ export interface Turn {
   errEpoch: number;
   /** Vrai quand une routine a donné ce tour : la réponse du bot rend la main, sans relais. */
   routineHold?: boolean;
+  /**
+   * Active reply thread (root message id) for posts in this room turn.
+   * Floor, epoch and the 5-turn limit stay per room — never per thread.
+   */
+  threadId?: string | null;
 }
 
 export const IDLE_TURN: Turn = {
@@ -56,6 +61,7 @@ export const IDLE_TURN: Turn = {
   handled: null,
   lastSpeakerId: null,
   errEpoch: -1,
+  threadId: null,
 };
 
 export interface BotInfo {
@@ -93,6 +99,8 @@ export interface Msg {
   chips?: { kind: string; label: string }[];
   /** Bot ids chosen by the mention picker. Absent when the text was not picked from the list. */
   targets?: string[];
+  /** Reply-thread root id when this message belongs to a thread. */
+  threadId?: string;
 }
 export interface BrainInput {
   mode: "route" | "summarize" | "answer";
@@ -126,9 +134,11 @@ export interface RoomPort {
   update(fn: (t: Turn) => Partial<Turn> | null): Promise<Turn | null>;
   turn(): Promise<Turn>;
   messages(): Promise<Msg[]>;
+  /** One message by id; null when missing. Keeps a thread root available outside the recent window. */
+  message(id: string): Promise<Msg | null>;
   bots(): Promise<BotInfo[]>;
-  /** Écrit un message au nom de Maestro. */
-  post(m: { kind: "text" | "system" | "proposal"; text: string; status?: "pending" }): Promise<void>;
+  /** Écrit un message au nom de Maestro. Optional threadId keeps proposals/notes inside the active reply thread. */
+  post(m: { kind: "text" | "system" | "proposal"; text: string; status?: "pending"; threadId?: string }): Promise<void>;
   addFact(f: { text: string; source: string; kind?: string }): Promise<void>;
   /** Contexte du salon (objectif, règles, rôles) ; null = aucun. */
   context(): Promise<RoomContext | null>;
@@ -203,7 +213,19 @@ export class Engine {
     const t = await this.port.update((t) =>
       t.handled === msg.id
         ? null
-        : { state: "waiting_bot", speakerId: "orchestrator", instruction: null, routineHold: false, turnsSinceHuman: 0, epoch: t.epoch + 1, since: this.now(), handled: msg.id, lastSpeakerId: null },
+        : {
+            state: "waiting_bot",
+            speakerId: "orchestrator",
+            instruction: null,
+            routineHold: false,
+            turnsSinceHuman: 0,
+            epoch: t.epoch + 1,
+            since: this.now(),
+            handled: msg.id,
+            lastSpeakerId: null,
+            // Floor stays per room; threadId only scopes bot context and where replies are written.
+            threadId: msg.threadId || null,
+          },
     );
     if (!t) return; // déjà traité (livraison en double)
     const bots = await this.port.bots();
@@ -560,11 +582,14 @@ export class Engine {
   }
 
   private async release(epoch: number): Promise<void> {
-    await this.port.update((t) => (t.epoch === epoch ? { state: "waiting_human", speakerId: null, instruction: null, routineHold: false, since: this.now() } : null));
+    await this.port.update((t) =>
+      t.epoch === epoch ? { state: "waiting_human", speakerId: null, instruction: null, routineHold: false, threadId: null, since: this.now() } : null,
+    );
   }
 
-  private note(text: string) {
-    return this.port.post({ kind: "system", text: `${AGENT_NAME} · ${text}` });
+  private async note(text: string) {
+    const threadId = (await this.port.turn()).threadId || undefined;
+    return this.port.post({ kind: "system", text: `${AGENT_NAME} · ${text}`, ...(threadId ? { threadId } : {}) });
   }
 
   private async nameOf(id: string) {

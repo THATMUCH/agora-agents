@@ -11,6 +11,9 @@ export interface ApprovalUiCopy {
   waitingForAnyone: string;
   decidedBy: (who: string, when: string) => string;
   allowHint: string;
+  /** Shown when the ask was raised inside a reply thread. */
+  threadHint: string;
+  openThread: string;
   commandLabel: string;
   folderLabel: string;
   allow: string;
@@ -31,6 +34,8 @@ const EN: ApprovalUiCopy = {
   waitingForAnyone: "Waiting for a member of this room",
   decidedBy: (who, when) => `Decided by ${who} · ${when}`,
   allowHint: "Allowing gives the bot the green light; it acts on its side. The room runs nothing.",
+  threadHint: "Requested in a reply thread",
+  openThread: "Open thread",
   commandLabel: "Exact command",
   folderLabel: "Folder",
   allow: "Allow",
@@ -56,6 +61,8 @@ const FR: ApprovalUiCopy = {
   waitingForAnyone: "En attente d'un membre de ce salon",
   decidedBy: (who, when) => `Tranché par ${who} · ${when}`,
   allowHint: "Valider donne le feu vert au bot, qui agit de son côté : le salon n'exécute rien.",
+  threadHint: "Demandée dans un fil de réponses",
+  openThread: "Ouvrir le fil",
   commandLabel: "Commande exacte",
   folderLabel: "Dossier",
   allow: "Valider",

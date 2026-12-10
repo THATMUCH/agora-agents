@@ -6,6 +6,8 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
  * Base de documents locale (un fichier SQLite) qui offre le petit sous-ensemble de l'API Firestore utilisé par le salon :
  * documents et sous-collections, where « == », orderBy, limit, set (fusion), update (chemins pointés), batch,
  * transactions, et un signal « document créé » / « collection modifiée ». Le code de `functions/` tourne dessus tel quel.
+ *
+ * Message documents are opaque JSON: optional `threadId` (reply-thread root id) needs no schema change here.
  */
 
 export type Data = Record<string, unknown>;

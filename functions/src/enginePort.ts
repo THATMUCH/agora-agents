@@ -29,9 +29,36 @@ export function roomPort(roomId: string, uid: string): RoomPort {
 
     async messages(): Promise<Msg[]> {
       const snap = await ref.collection("messages").orderBy("ts", "desc").limit(60).get();
-      return snap.docs
-        .reverse()
-        .map((d) => ({ id: d.id, authorId: String(d.data().authorId), kind: String(d.data().kind ?? "text"), text: String(d.data().text ?? ""), ts: Number(d.data().ts) || 0, chips: Array.isArray(d.data().chips) ? d.data().chips.map((c: { kind?: unknown; label?: unknown }) => ({ kind: String(c.kind), label: String(c.label) })) : undefined }));
+      return snap.docs.reverse().map((d) => {
+        const data = d.data();
+        const threadId = typeof data.threadId === "string" && data.threadId ? data.threadId : undefined;
+        return {
+          id: d.id,
+          authorId: String(data.authorId),
+          kind: String(data.kind ?? "text"),
+          text: String(data.text ?? ""),
+          ts: Number(data.ts) || 0,
+          chips: Array.isArray(data.chips) ? data.chips.map((c: { kind?: unknown; label?: unknown }) => ({ kind: String(c.kind), label: String(c.label) })) : undefined,
+          ...(threadId ? { threadId } : {}),
+        };
+      });
+    },
+
+    async message(id) {
+      if (!id) return null;
+      const snap = await ref.collection("messages").doc(id).get();
+      if (!snap.exists) return null;
+      const data = snap.data()!;
+      const threadId = typeof data.threadId === "string" && data.threadId ? data.threadId : undefined;
+      return {
+        id: snap.id,
+        authorId: String(data.authorId),
+        kind: String(data.kind ?? "text"),
+        text: String(data.text ?? ""),
+        ts: Number(data.ts) || 0,
+        chips: Array.isArray(data.chips) ? data.chips.map((c: { kind?: unknown; label?: unknown }) => ({ kind: String(c.kind), label: String(c.label) })) : undefined,
+        ...(threadId ? { threadId } : {}),
+      };
     },
 
     async bots(): Promise<BotInfo[]> {
@@ -57,7 +84,16 @@ export function roomPort(roomId: string, uid: string): RoomPort {
     },
 
     async post(m) {
-      await ref.collection("messages").add({ authorId: "orchestrator", kind: m.kind, text: m.text, ts: Date.now(), ...(m.status ? { status: m.status } : {}) });
+      const turn = asTurn((await ref.get()).data()?.turn);
+      const threadId = m.threadId || turn.threadId || undefined;
+      await ref.collection("messages").add({
+        authorId: "orchestrator",
+        kind: m.kind,
+        text: m.text,
+        ts: Date.now(),
+        ...(m.status ? { status: m.status } : {}),
+        ...(threadId ? { threadId } : {}),
+      });
     },
 
     async tasks(): Promise<PlanTask[]> {

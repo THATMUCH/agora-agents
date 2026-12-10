@@ -2,6 +2,7 @@ import { AGENT_NAME } from "../config";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HUMAN, findAgent } from "../data/agents";
 import { buildThread } from "../data/approvals";
+import { mainTimelineMessages, replyPreview } from "../data/replyThreads";
 import { MAX_TURNS_WITHOUT_HUMAN } from "../data/rules";
 import { activityOf, seenAgo } from "../data/presence";
 import type { Agent, Message, RoomState } from "../types";
@@ -9,6 +10,7 @@ import { ApprovalCard, ApprovalTrace } from "./ApprovalCard";
 import { Composer } from "./Composer";
 import { MentionText } from "./MentionText";
 import { Avatar } from "./Sidebar";
+import { ThreadPanel } from "./ThreadPanel";
 import { currentLanguage } from "../data/runtimeMode";
 import { roomLifecycleUi } from "../data/roomLifecycleUi";
 import { activeProposal, badgeFor, isQuestion, orchestratorTour, latestFact, parseBlocks, proposalTarget, railStatus } from "./chatLogic";
@@ -196,7 +198,7 @@ function Rail({ room, now, busy, onOpenMemory, onSelectBot }: {
   );
 }
 
-function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active }: {
+function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend, active, replyHint, onOpenThread, onReply }: {
   onResolve: Resolve;
   onAnswer: Answer;
   onSend: (text: string) => void;
@@ -207,6 +209,9 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
   presence: RoomState["presence"];
   now: number;
   tourLabel?: string;
+  replyHint?: { count: number; lastSpeaker: string } | null;
+  onOpenThread?: (threadId: string) => void;
+  onReply?: (rootId: string) => void;
 }) {
   if (m.kind === "proposal") {
     // Une seule carte se tranche à la fois, dans le fil : la plus ancienne. Les autres attendent leur tour.
@@ -223,6 +228,22 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
   const name = agent ? agent.name : unknown ? m.authorId : HUMAN.name;
   const sub = agent ? `${agent.subtitle || agent.house} · ${fmt(m.ts)}` : fmt(m.ts);
 
+  const replyBar =
+    onReply || replyHint ? (
+      <div className="msg-card__thread">
+        {replyHint && onOpenThread ? (
+          <button type="button" className="thread-summary" onClick={() => onOpenThread(m.id)}>
+            {replyHint.count} réponse{replyHint.count > 1 ? "s" : ""} · dernier : {replyHint.lastSpeaker}
+          </button>
+        ) : null}
+        {onReply ? (
+          <button type="button" className="thread-reply" onClick={() => onReply(m.id)}>
+            Répondre
+          </button>
+        ) : null}
+      </div>
+    ) : null;
+
   if (agent?.id === "orchestrator") {
     return (
       <article className="orchestrator-card">
@@ -235,6 +256,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
           {tourLabel && <span className="orchestrator-card__tour">{tourLabel}</span>}
         </header>
         <MessageBody text={m.text} agents={agents} />
+        {replyBar}
       </article>
     );
   }
@@ -277,6 +299,7 @@ function Item({ m, agents, presence, now, tourLabel, onResolve, onAnswer, onSend
           <pre className="detail__body">{m.detail}</pre>
         </details>
       )}
+      {replyBar}
     </article>
   );
 }
@@ -302,7 +325,7 @@ export function Chat({
   archived?: boolean;
   /** Signed-in human; used to hide Allow / Reject when this person is not an expected decider. */
   uid?: string | null;
-  onSend: (text: string) => void;
+  onSend: (text: string, threadId?: string) => void;
   /** Failed human send (e.g. clock skew vs the ±60 s create window). */
   sendError?: string | null;
   onInterrupt: () => void;
@@ -316,12 +339,15 @@ export function Chat({
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const now = useNow(10_000);
+  const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   const { turn } = room;
   const busy = turn.state === "waiting_bot" || turn.state === "summarizing";
   const speaker = findAgent(room.agents, turn.speakerId ?? "");
   const tour = orchestratorTour(room.messages, turn.turnsSinceHuman);
-  const active = activeProposal(room.messages)?.id ?? null;
-  const { thread, waiting } = buildThread(room.messages, room.approvals, now, !!room.hasOlderMessages);
+  const timelineMessages = mainTimelineMessages(room.messages);
+  const active = activeProposal(timelineMessages)?.id ?? null;
+  const { thread, waiting } = buildThread(timelineMessages, room.approvals, now, !!room.hasOlderMessages);
+  const speakerName = (id: string) => findAgent(room.agents, id)?.name ?? (id === HUMAN.id ? HUMAN.name : id);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -376,7 +402,26 @@ export function Chat({
           {thread.map((entry) => {
             if (entry.type === "approval") return <ApprovalTrace key={`approval:${entry.approval.id}`} approval={entry.approval} now={now} />;
             const m = entry.message;
-            return <Item key={m.id} onResolve={onResolveProposal} onAnswer={onAnswerProposal} onSend={onSend} active={active} m={m} agents={room.agents} presence={room.presence} now={now} tourLabel={tour?.messageId === m.id ? tour.label : undefined} />;
+            const preview = replyPreview(room.messages, m.id);
+            const hint = preview ? { count: preview.count, lastSpeaker: speakerName(preview.lastAuthorId) } : null;
+            const canReply = m.kind === "text" && !archived;
+            return (
+              <Item
+                key={m.id}
+                onResolve={onResolveProposal}
+                onAnswer={onAnswerProposal}
+                onSend={(text) => onSend(text)}
+                active={active}
+                m={m}
+                agents={room.agents}
+                presence={room.presence}
+                now={now}
+                tourLabel={tour?.messageId === m.id ? tour.label : undefined}
+                replyHint={hint}
+                onOpenThread={setOpenThreadId}
+                onReply={canReply ? setOpenThreadId : undefined}
+              />
+            );
           })}
           {busy && (
             <div className="typing">
@@ -390,7 +435,7 @@ export function Chat({
             </div>
           )}
           {waiting.map((a) => (
-            <ApprovalCard key={a.id} approval={a} now={now} uid={uid} onResolve={onResolveApproval} />
+            <ApprovalCard key={a.id} approval={a} now={now} uid={uid} onResolve={onResolveApproval} onOpenThread={setOpenThreadId} />
           ))}
           <div ref={endRef} />
         </div>
@@ -398,13 +443,24 @@ export function Chat({
           agents={room.agents}
           presence={room.presence}
           roomName={roomName}
-          onSend={onSend}
+          onSend={(text) => onSend(text)}
           sendError={sendError}
           disabled={archived}
           disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
         />
       </main>
       <Rail room={room} now={now} busy={busy} onOpenMemory={onOpenMemory} onSelectBot={onSelectBot} />
+      {openThreadId && (
+        <ThreadPanel
+          rootId={openThreadId}
+          room={room}
+          roomName={roomName}
+          archived={archived}
+          onClose={() => setOpenThreadId(null)}
+          onSend={(text, threadId) => onSend(text, threadId)}
+          disabledReason={roomLifecycleUi(currentLanguage()).composerDisabled}
+        />
+      )}
     </div>
   );
 }
