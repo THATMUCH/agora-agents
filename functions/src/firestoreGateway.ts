@@ -112,6 +112,21 @@ export function firestoreGateway(ctx: { uid: string; botId: string }): RoomGatew
         .reverse();
     },
 
+    async getMessage(id, room) {
+      const ref = await resolveRoom(room);
+      if (!ref || !id) return null;
+      const snap = await ref.collection("messages").doc(id).get();
+      if (!snap.exists) return null;
+      const data = snap.data() as { authorId: string; text: string; ts: number; threadId?: string };
+      return {
+        id: snap.id,
+        authorId: data.authorId,
+        text: data.text,
+        ts: data.ts,
+        ...(typeof data.threadId === "string" && data.threadId ? { threadId: data.threadId } : {}),
+      };
+    },
+
     async facts(limit, room) {
       const ref = await resolveRoom(room);
       if (!ref) return [];

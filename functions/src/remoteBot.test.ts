@@ -55,6 +55,7 @@ function memStore(): OAuthStore {
 const gateway: RoomGateway = {
   async getTurn() { return null; },
   async recent() { return [{ authorId: "human", text: "Bienvenue dans le salon.", ts: 1 }]; },
+  async getMessage() { return null; },
   async facts() { return []; },
   async skills() { return []; },
   async context() { return null; },

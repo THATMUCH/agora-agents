@@ -44,6 +44,23 @@ export function roomPort(roomId: string, uid: string): RoomPort {
       });
     },
 
+    async message(id) {
+      if (!id) return null;
+      const snap = await ref.collection("messages").doc(id).get();
+      if (!snap.exists) return null;
+      const data = snap.data()!;
+      const threadId = typeof data.threadId === "string" && data.threadId ? data.threadId : undefined;
+      return {
+        id: snap.id,
+        authorId: String(data.authorId),
+        kind: String(data.kind ?? "text"),
+        text: String(data.text ?? ""),
+        ts: Number(data.ts) || 0,
+        chips: Array.isArray(data.chips) ? data.chips.map((c: { kind?: unknown; label?: unknown }) => ({ kind: String(c.kind), label: String(c.label) })) : undefined,
+        ...(threadId ? { threadId } : {}),
+      };
+    },
+
     async bots(): Promise<BotInfo[]> {
       // Seulement les bots invités dans CE salon (liste `botIds` ; sans liste : tous les bots du compte).
       const [snap, room] = await Promise.all([db.collection("bots").where("ownerUid", "==", uid).get(), ref.get()]);

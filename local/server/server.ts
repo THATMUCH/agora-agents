@@ -69,6 +69,8 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 /** Les mêmes adresses que les réécritures de `firebase.json`. */
 function route(path: string): string | null {
   if (path.startsWith("/routines/hook/")) return "routineWebhook";
+  if (path.startsWith("/bridge/telegram/")) return "telegramBridgeWebhook";
+  if (path.startsWith("/share/")) return "roomShare";
   if (path === "/mcp" || path.startsWith("/mcp/")) return "mcp";
   if (path.startsWith("/launcher/")) return "launcher";
   if (path.startsWith("/.well-known/") || path === "/register" || path === "/token") return "oauth";
@@ -242,8 +244,8 @@ export async function startServer(options: ServerOptions) {
       return res.end();
     }
 
-    if (path.startsWith("/routines/hook/")) {
-      const fn = functions.routineWebhook;
+    if (path.startsWith("/routines/hook/") || path.startsWith("/bridge/telegram/")) {
+      const fn = path.startsWith("/bridge/telegram/") ? functions.telegramBridgeWebhook : functions.routineWebhook;
       if (fn?.kind !== "request") return json(res, 404, { error: "not_found" });
       const rawBody = req.method === "POST" ? await readRaw(req, MAX_BODY) : "";
       return fn.handler(...adapt(req, res, path, undefined, { rawBody }));

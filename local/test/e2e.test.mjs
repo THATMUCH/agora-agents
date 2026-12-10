@@ -165,7 +165,11 @@ test("une conversation complète : demande, relais par Maestro, réponses du bot
 
   const events = await fetch(`${server.origin}/api/events`, { headers: { Cookie: cookie() } });
   const reader = events.body.getReader();
-  await ui("/api/db/write", { op: "set", path: `rooms/${roomId}/messages/demande`, data: { authorId: "human", kind: "text", text: "Vérifie le mode local.", ts: Date.now() } });
+  await ui("/api/db/write", {
+    op: "set",
+    path: `rooms/${roomId}/messages/demande`,
+    data: { authorId: "human", authorUid: "local", kind: "text", text: "Vérifie le mode local.", ts: Date.now() },
+  });
   let stream = "";
   await until("signal en direct", async () => {
     stream += new TextDecoder().decode((await reader.read()).value);

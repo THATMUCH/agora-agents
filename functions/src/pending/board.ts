@@ -1,5 +1,7 @@
+import { notifyBridgePending } from "../bridge/notify.js";
 import { inRoom } from "../membership.js";
 import { isRoomArchived } from "../roomsLifecycle.js";
+import { requesterFromRoom } from "../messageWrite.js";
 import {
   type Actor,
   type ApprovalRecord,
@@ -9,9 +11,11 @@ import {
   approvalDecisionSchema,
   approvalLabel,
   approvalPatch,
+  approvalPolicyOf,
   authorizeResolver,
   buildApprovalRecord,
   buildQuestionRecord,
+  computeExpectedDeciders,
   isDocId,
   memberUidsOf,
   parseApprovalRequest,
@@ -23,12 +27,40 @@ import {
 } from "./model.js";
 import type { DocReader, PendingStore } from "./store.js";
 
+/** Optional hook after a pending request is stored (Telegram bridge notify, etc.). */
+export type PendingCreatedHook = (event: {
+  kind: "approval" | "question";
+  roomId: string;
+  agentName: string;
+  title: string;
+  summary?: string;
+  actionKind?: string;
+  expiresAt: number;
+  now: number;
+}) => void;
+
+/** Production hook: best-effort Telegram notice. Tests omit this. */
+export const bridgePendingHook: PendingCreatedHook = (event) => {
+  void notifyBridgePending(
+    {
+      kind: event.kind,
+      roomId: event.roomId,
+      agentName: event.agentName,
+      title: event.title,
+      ...(event.summary ? { summary: event.summary } : {}),
+      ...(event.actionKind ? { actionKind: event.actionKind } : {}),
+      expiresAt: event.expiresAt,
+    },
+    event.now,
+  );
+};
+
 /**
  * Pending approvals and structured questions stored as room documents.
  * Hosted Firestore and the local SQLite store use the same records. Writing
  * them does not create a chat message, so it does not start a bot turn.
- * Timeout denies an approval and cancels a question. A human member resolves;
- * the requesting bot cannot.
+ * Timeout denies an approval and cancels a question. Only an expected human
+ * decider resolves; the requesting bot cannot.
  */
 
 export interface BotCaller {
@@ -48,6 +80,10 @@ export type PublicApproval = {
   action: ApprovalRecord["action"];
   status: ApprovalRecord["status"];
   decision?: ApprovalRecord["decision"];
+  requestedBy: string;
+  expectedDeciders: string[];
+  decidedBy?: string;
+  decidedAt?: number;
   createdAt: number;
   expiresAt: number;
   threadId?: string;
@@ -64,6 +100,10 @@ export type PublicQuestion = {
   state: QuestionRecord["state"];
   content?: QuestionRecord["content"];
   reason?: string;
+  requestedBy: string;
+  expectedDeciders: string[];
+  decidedBy?: string;
+  decidedAt?: number;
   createdAt: number;
   expiresAt: number;
   threadId?: string;
@@ -94,12 +134,40 @@ function isState(value: unknown): value is QuestionRecord["state"] {
   return value === "pending" || value === "accepted" || value === "declined" || value === "cancelled";
 }
 
+function asStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim());
+}
+
+function legacyDecidedBy(data: Record<string, unknown>): string | undefined {
+  if (typeof data.decidedBy === "string" && data.decidedBy.trim()) return data.decidedBy.trim();
+  if (typeof data.resolvedBy === "string" && data.resolvedBy.trim()) return data.resolvedBy.trim();
+  if (typeof data.respondedBy === "string" && data.respondedBy.trim()) return data.respondedBy.trim();
+  return undefined;
+}
+
+function legacyDecidedAt(data: Record<string, unknown>): number | undefined {
+  if (typeof data.decidedAt === "number") return data.decidedAt;
+  if (typeof data.resolvedAt === "number") return data.resolvedAt;
+  return undefined;
+}
+
 function asApproval(data: Record<string, unknown> | null): ApprovalRecord | null {
   if (!data || data.kind !== "approval" || typeof data.id !== "string" || !isStatus(data.status)) return null;
   if (typeof data.roomId !== "string" || typeof data.sessionId !== "string" || typeof data.agentId !== "string") return null;
   if (typeof data.createdAt !== "number" || typeof data.expiresAt !== "number") return null;
   if (!data.action || typeof data.action !== "object" || !Array.isArray(data.options)) return null;
-  return data as unknown as ApprovalRecord;
+  const requestedBy = typeof data.requestedBy === "string" && data.requestedBy.trim() ? data.requestedBy.trim() : "";
+  const expectedDeciders = asStringList(data.expectedDeciders);
+  const decidedBy = legacyDecidedBy(data);
+  const decidedAt = legacyDecidedAt(data);
+  return {
+    ...(data as unknown as ApprovalRecord),
+    requestedBy,
+    expectedDeciders,
+    ...(decidedBy ? { decidedBy } : {}),
+    ...(decidedAt !== undefined ? { decidedAt } : {}),
+  };
 }
 
 function asQuestion(data: Record<string, unknown> | null): QuestionRecord | null {
@@ -107,7 +175,17 @@ function asQuestion(data: Record<string, unknown> | null): QuestionRecord | null
   if (typeof data.roomId !== "string" || typeof data.sessionId !== "string" || typeof data.agentId !== "string") return null;
   if (typeof data.createdAt !== "number" || typeof data.expiresAt !== "number" || typeof data.message !== "string") return null;
   if (!Array.isArray(data.fields)) return null;
-  return data as unknown as QuestionRecord;
+  const requestedBy = typeof data.requestedBy === "string" && data.requestedBy.trim() ? data.requestedBy.trim() : "";
+  const expectedDeciders = asStringList(data.expectedDeciders);
+  const decidedBy = legacyDecidedBy(data);
+  const decidedAt = legacyDecidedAt(data);
+  return {
+    ...(data as unknown as QuestionRecord),
+    requestedBy,
+    expectedDeciders,
+    ...(decidedBy ? { decidedBy } : {}),
+    ...(decidedAt !== undefined ? { decidedAt } : {}),
+  };
 }
 
 async function readIndex(reader: DocReader, sessionId: string): Promise<string[]> {
@@ -152,6 +230,10 @@ export function publishApproval(record: ApprovalRecord): PublicApproval {
     action: structuredClone(record.action),
     status: record.status,
     ...(record.decision ? { decision: structuredClone(record.decision) } : {}),
+    requestedBy: record.requestedBy,
+    expectedDeciders: [...record.expectedDeciders],
+    ...(record.decidedBy ? { decidedBy: record.decidedBy } : {}),
+    ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
     ...(record.threadId ? { threadId: record.threadId } : {}),
@@ -170,14 +252,21 @@ export function publishQuestion(record: QuestionRecord): PublicQuestion {
     state: record.state,
     ...(record.content ? { content: structuredClone(record.content) } : {}),
     ...(record.reason ? { reason: record.reason } : {}),
-    ...(record.threadId ? { threadId: record.threadId } : {}),
+    requestedBy: record.requestedBy,
+    expectedDeciders: [...record.expectedDeciders],
+    ...(record.decidedBy ? { decidedBy: record.decidedBy } : {}),
+    ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
+    ...(record.threadId ? { threadId: record.threadId } : {}),
   };
 }
 
 export class PendingBoard {
-  constructor(private readonly store: PendingStore) {}
+  constructor(
+    private readonly store: PendingStore,
+    private readonly onCreated: PendingCreatedHook | null = null,
+  ) {}
 
   async requestApproval(bot: BotCaller, raw: unknown, now: number): Promise<{ ok: true; record: PublicApproval } | Fail> {
     const parsed = parseApprovalRequest(raw);
@@ -186,6 +275,9 @@ export class PendingBoard {
     if (!gate.ok) return gate;
     const sessionId = sessionForBot(bot.id, parsed.value.sessionId);
     if (!sessionId) return fail("invalid-argument", "Invalid request (sessionId).");
+    const room = await this.room(parsed.value.roomId);
+    if (!room) return fail("not-found", "Unknown room.");
+    const routing = this.routingFor(bot, room, parsed.value.roomId, parsed.value.kind);
     const record = buildApprovalRecord(
       {
         roomId: parsed.value.roomId,
@@ -194,6 +286,8 @@ export class PendingBoard {
         agentName: gate.name,
         title: parsed.value.title,
         action: { kind: parsed.value.kind, summary: parsed.value.summary, ...(parsed.value.command ? { command: parsed.value.command } : {}), ...(parsed.value.cwd ? { cwd: parsed.value.cwd } : {}) },
+        requestedBy: routing.requestedBy,
+        expectedDeciders: routing.expectedDeciders,
         timeoutMs: parsed.value.timeoutMs,
         ...(parsed.value.threadId ? { threadId: parsed.value.threadId } : {}),
       },
@@ -201,6 +295,16 @@ export class PendingBoard {
     );
     const saved = await this.insert("approval", record, plain(record), now);
     if (!saved.ok) return saved;
+    this.onCreated?.({
+      kind: "approval",
+      roomId: record.roomId,
+      agentName: record.agentName,
+      title: record.title,
+      summary: record.action.summary,
+      actionKind: record.action.kind,
+      expiresAt: record.expiresAt,
+      now,
+    });
     return { ok: true, record: publishApproval(record) };
   }
 
@@ -211,6 +315,9 @@ export class PendingBoard {
     if (!gate.ok) return gate;
     const sessionId = sessionForBot(bot.id, parsed.value.sessionId);
     if (!sessionId) return fail("invalid-argument", "Invalid request (sessionId).");
+    const room = await this.room(parsed.value.roomId);
+    if (!room) return fail("not-found", "Unknown room.");
+    const routing = this.routingFor(bot, room, parsed.value.roomId, "question");
     const record = buildQuestionRecord(
       {
         roomId: parsed.value.roomId,
@@ -219,6 +326,8 @@ export class PendingBoard {
         agentName: gate.name,
         message: parsed.value.message,
         fields: parsed.value.fields,
+        requestedBy: routing.requestedBy,
+        expectedDeciders: routing.expectedDeciders,
         timeoutMs: parsed.value.timeoutMs,
         ...(parsed.value.threadId ? { threadId: parsed.value.threadId } : {}),
       },
@@ -226,6 +335,14 @@ export class PendingBoard {
     );
     const saved = await this.insert("question", record, plain(record), now);
     if (!saved.ok) return saved;
+    this.onCreated?.({
+      kind: "question",
+      roomId: record.roomId,
+      agentName: record.agentName,
+      title: record.message,
+      expiresAt: record.expiresAt,
+      now,
+    });
     return { ok: true, record: publishQuestion(record) };
   }
 
@@ -249,10 +366,15 @@ export class PendingBoard {
     const room = await this.room(roomId);
     if (!room) return fail("not-found", "Unknown room.");
     const members = memberUidsOf(room);
+    const roomOwnerUid = typeof room.ownerUid === "string" ? room.ownerUid.trim() : "";
     const result = await this.store.transaction(async (tx) => {
       const record = asApproval(asRecord(await tx.getDoc(approvalPath(roomId, id))));
       if (!record || record.roomId !== roomId) return fail("not-found", "Unknown approval.");
-      const settled = settleApproval(record, { type: "resolve", decision: decision.data, actor: { kind: "human", uid }, members }, now);
+      const settled = settleApproval(
+        record,
+        { type: "resolve", decision: decision.data, actor: { kind: "human", uid }, members, roomOwnerUid },
+        now,
+      );
       if (settled.changed) await this.persistApproval(tx, settled.record);
       return settled.ok ? { ok: true as const, record: settled.record } : fail(settled.code, settled.error);
     });
@@ -266,14 +388,15 @@ export class PendingBoard {
     const room = await this.room(roomId);
     if (!room) return fail("not-found", "Unknown room.");
     const members = memberUidsOf(room);
+    const roomOwnerUid = typeof room.ownerUid === "string" ? room.ownerUid.trim() : "";
     const actor: Actor = { kind: "human", uid };
     const result = await this.store.transaction(async (tx) => {
       const record = asQuestion(asRecord(await tx.getDoc(questionPath(roomId, id))));
       if (!record || record.roomId !== roomId) return fail("not-found", "Unknown question.");
       const settled =
         body.action === "accept"
-          ? settleQuestion(record, { type: "accept", content: body.content, actor, members }, now)
-          : settleQuestion(record, { type: "decline", actor, members }, now);
+          ? settleQuestion(record, { type: "accept", content: body.content, actor, members, roomOwnerUid }, now)
+          : settleQuestion(record, { type: "decline", actor, members, roomOwnerUid }, now);
       if (settled.changed) await this.persistQuestion(tx, settled.record);
       return settled.ok ? { ok: true as const, record: settled.record } : fail(settled.code, settled.error);
     });
@@ -368,6 +491,32 @@ export class PendingBoard {
   private async room(roomId: string): Promise<Record<string, unknown> | null> {
     if (!isDocId(roomId)) return null;
     return this.store.getDoc(`rooms/${roomId}`);
+  }
+
+  /**
+   * Requester comes from server-written `lastHumanUid` on the room (set by the
+   * orchestrator when a validated human message is created). Client-written
+   * message fields are never consulted. Expected deciders follow the room policy.
+   */
+  private routingFor(
+    bot: BotCaller,
+    room: Record<string, unknown>,
+    _roomId: string,
+    kind: Parameters<typeof computeExpectedDeciders>[0]["kind"],
+  ): { requestedBy: string; expectedDeciders: string[] } {
+    const members = memberUidsOf(room);
+    const roomOwnerUid = typeof room.ownerUid === "string" ? room.ownerUid.trim() : "";
+    const requestedBy = requesterFromRoom(room, members, bot.ownerUid);
+    const expectedDeciders = computeExpectedDeciders({
+      members,
+      roomOwnerUid,
+      botOwnerUid: bot.ownerUid,
+      requestedBy,
+      policy: approvalPolicyOf(room),
+      kind,
+      machineOwnerUid: bot.ownerUid,
+    });
+    return { requestedBy, expectedDeciders };
   }
 
   private async insert(
@@ -475,8 +624,8 @@ export class PendingBoard {
   }
 }
 
-export function createPendingBoard(store: PendingStore): PendingBoard {
-  return new PendingBoard(store);
+export function createPendingBoard(store: PendingStore, onCreated: PendingCreatedHook | null = bridgePendingHook): PendingBoard {
+  return new PendingBoard(store, onCreated);
 }
 
 export { authorizeResolver };

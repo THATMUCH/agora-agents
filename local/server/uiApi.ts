@@ -1,7 +1,8 @@
-// Ce que l'interface a le droit de lire et d'écrire : l'équivalent local de `firestore.rules`.
+// What the UI may read and write: the local equivalent of `firestore.rules`.
 import { assertCanAdmit } from "../../functions/src/admission/guard.js";
 import type { CounterDb } from "../../functions/src/admission/ledger.js";
 import { cleanCreatedRoomName, DUPLICATE_ROOM_MESSAGE, roomNameTaken } from "../../functions/src/admission/roomDraft.js";
+import { cleanMemberUids, humanMessageCreate } from "../../functions/src/messageWrite.js";
 import { isRoomArchived } from "../../functions/src/roomsLifecycle.js";
 import type { Data, DocDb, Op, QuerySpec } from "./db.js";
 import { checkPath } from "./db.js";
@@ -11,10 +12,12 @@ export const LOCAL_UID = "local";
 export class Forbidden extends Error {}
 
 const READ_SUB = "(messages|memory|skills|tasks|approvals|questions)";
-const WRITE_SUB = "(messages|memory|skills|tasks)";
+const WRITE_SUB = "(memory|skills|tasks)";
 const ROOM = /^rooms\/[^/]+$/;
 const ROOM_SUB_COL = new RegExp(`^rooms/[^/]+/${READ_SUB}$`);
 const ROOM_SUB_DOC = new RegExp(`^rooms/[^/]+/${WRITE_SUB}/[^/]+$`);
+const ROOM_MESSAGE = /^rooms\/[^/]+\/messages\/[^/]+$/;
+const SERVER_ROOM_FIELDS = new Set(["shared", "share", "bridge", "ownerUid", "lastHumanUid", "lastHumanAt"]);
 
 const deny = (path: string): never => {
   throw new Forbidden(`Accès refusé : ${path}`);
@@ -25,7 +28,7 @@ export interface QueryRequest extends QuerySpec {
   doc?: boolean;
 }
 
-/** Les jetons (`oauth_*`, `launcher_tokens`) ne sont jamais accessibles : seuls les chemins listés passent. */
+/** Tokens (`oauth_*`, `launcher_tokens`) are never reachable: only listed paths pass. */
 export async function readForUi(db: DocDb, q: QueryRequest) {
   const path = String(q.path ?? "");
   if (q.doc) {
@@ -60,8 +63,41 @@ export async function writeForUi(db: DocDb, raw: { op?: unknown; path?: unknown;
   }
   if (ROOM.test(path)) {
     if (op === "delete") deny(path);
-    if (op === "set" && (data.ownerUid !== LOCAL_UID || "shared" in data || db.read(path))) deny(path);
-    if (op === "update" && Object.keys(data).some((k) => { const head = k.split(".")[0]; return head === "ownerUid" || head === "shared"; })) deny(path);
+    if (op === "set" && (data.ownerUid !== LOCAL_UID || "shared" in data || "share" in data || "bridge" in data || db.read(path))) deny(path);
+    if (op === "update") {
+      if (Object.keys(data).some((k) => SERVER_ROOM_FIELDS.has(k.split(".")[0]))) deny(path);
+      if ("memberUids" in data) {
+        const cleaned = cleanMemberUids(data.memberUids, LOCAL_UID);
+        if (!cleaned) deny(path);
+        data.memberUids = cleaned;
+      }
+      if ("approvalPolicy" in data && data.approvalPolicy !== "routed" && data.approvalPolicy !== "any_member") deny(path);
+    }
+  } else if (ROOM_MESSAGE.test(path)) {
+    const roomPath = path.split("/").slice(0, 2).join("/");
+    const room = db.read(roomPath);
+    if (!room || isRoomArchived(room)) deny(path);
+    // Create-only for human text messages (mirrors firestore.rules). Owner may update/delete for proposals.
+    if (op === "set") {
+      if (db.read(path)) deny(path);
+      const now = Date.now();
+      const checked = humanMessageCreate(data, LOCAL_UID, now, {
+        messageExists: (id) => !!db.read(`${roomPath}/messages/${id}`),
+      });
+      if (!checked.ok) return deny(path);
+      // Server-written requester for approval routing (mirrors orchestratorOnMessage).
+      await db.write([
+        { type: "set", path, data: checked.data },
+        { type: "update", path: roomPath, data: { lastHumanUid: LOCAL_UID, lastHumanAt: now } },
+      ]);
+      return;
+    }
+    if (op === "update" || op === "delete") {
+      // Local mode is single-user (owner). Members would be denied here on hosted rules.
+      await db.write([{ type: op, path, data } as Op]);
+      return;
+    }
+    deny(path);
   } else if (!ROOM_SUB_DOC.test(path) || !db.read(path.split("/").slice(0, 2).join("/"))) deny(path);
   else if (isRoomArchived(db.read(path.split("/").slice(0, 2).join("/")))) deny(path);
   // A new room is an admission. Updates of a room that already exists are not.

@@ -27,6 +27,9 @@ function fakePort(bots: BotInfo[]) {
     async messages() {
       return state.msgs;
     },
+    async message(id) {
+      return state.msgs.find((m) => m.id === id) ?? null;
+    },
     async bots() {
       return state.bots;
     },

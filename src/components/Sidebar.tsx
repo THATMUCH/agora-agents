@@ -10,6 +10,7 @@ import { prepareRoomCreation } from "../data/roomName";
 import { partitionRooms, type RoomInfo } from "../data/rooms";
 import { roomLifecycleUi } from "../data/roomLifecycleUi";
 import { prepareRename } from "./renameRoomLogic";
+import { SharePanel } from "./SharePanel";
 import { WakeButton } from "./WakeButton";
 import { wakeLabel } from "./wakeLogic";
 
@@ -58,6 +59,8 @@ interface SidebarProps {
   onOpenPlan?: () => void;
   /** Routines de ce salon (horaire ou webhook). Indisponible en mode démo. */
   onOpenRoutines?: () => void;
+  /** Bridge Telegram (notifications d'approbation). Indisponible en mode démo. */
+  onOpenBridge?: () => void;
   taskCount?: number;
   /** Ouvrir la fiche d'un bot (bots MCP uniquement) */
   onSelectBot?: (id: string) => void;
@@ -80,6 +83,7 @@ export function Sidebar({
   onManageBots,
   onOpenPlan,
   onOpenRoutines,
+  onOpenBridge,
   taskCount,
   onSelectBot,
   onSignOut,
@@ -307,6 +311,8 @@ export function Sidebar({
         </div>
       )}
 
+      {currentRoom && <SharePanel roomId={currentRoom.id} archived={currentArchived} />}
+
       <h2 className="eyebrow eyebrow--dark">AGENTS DE CE SALON</h2>
       <ul className="agents">
         {agents.map((a) => {
@@ -356,6 +362,11 @@ export function Sidebar({
       {onOpenRoutines && (
         <button className="connect-btn" onClick={onOpenRoutines}>
           Routines
+        </button>
+      )}
+      {onOpenBridge && (
+        <button className="connect-btn" onClick={onOpenBridge}>
+          Bridge Telegram
         </button>
       )}
       {onManageBots && (

@@ -1,9 +1,11 @@
 import type { Message } from "../types";
+import { approvalUi } from "./approvalUi";
+import { currentLanguage } from "./uiLanguage";
 import { messageForError } from "./userError";
 
 /**
- * Demandes de validation déposées par les bots (outil MCP `request_approval`, `functions/src/pending`).
- * L'interface les lit dans `rooms/{salon}/approvals` ; seule la fonction serveur `resolvePending` les tranche.
+ * Pending approvals opened by bots (MCP `request_approval`, `functions/src/pending`).
+ * The UI reads `rooms/{room}/approvals`; only the server callable `resolvePending` decides.
  */
 
 export type ApprovalKind = "merge" | "deploy" | "command" | "other";
@@ -19,28 +21,38 @@ export interface RoomApproval {
   command?: string;
   cwd?: string;
   status: ApprovalStatus;
-  /** Refus faute de réponse à temps. */
+  /** Denied because nobody answered in time. */
   timedOut?: boolean;
+  requestedBy?: string;
+  expectedDeciders?: string[];
+  decidedBy?: string;
+  decidedAt?: number;
   createdAt: number;
   expiresAt: number;
   /** Reply-thread root id when the ask was raised inside a thread. */
   threadId?: string;
 }
 
-/** Ce qu'on affiche : une demande en attente dont le délai est passé est refusée, même si le serveur ne l'a pas encore écrit. */
+/** What the UI shows: a pending request past its deadline is denied even if the server has not written yet. */
 export type ApprovalState = ApprovalStatus | "expired";
 
-/** Nombre de demandes les plus récentes lues par l'interface. */
+/** Most recent approvals the UI loads. */
 export const APPROVAL_WINDOW = 50;
 
 const KINDS: readonly string[] = ["merge", "deploy", "command", "other"];
 const STATUSES: readonly string[] = ["pending", "allowed", "denied", "cancelled"];
 
-export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { merge: "Fusion", deploy: "Déploiement", command: "Commande", other: "Action" };
+/** @deprecated Prefer `approvalUi(lang).kindLabel`. Kept for existing French-only call sites. */
+export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = approvalUi("fr").kindLabel;
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** Document lu en base → demande affichable, ou `null` s'il est incomplet : on n'affiche jamais de bouton sur un document douteux. */
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim());
+}
+
+/** Document from the store → displayable request, or `null` if incomplete: never show buttons on a dubious document. */
 export function approvalFromData(id: string, data: Record<string, unknown>): RoomApproval | null {
   const action = (data.action && typeof data.action === "object" ? data.action : {}) as Record<string, unknown>;
   const kind = text(action.kind);
@@ -54,6 +66,10 @@ export function approvalFromData(id: string, data: Record<string, unknown>): Roo
   if (!agentId || !title || (kind === "command" && !command)) return null;
   const decision = (data.decision && typeof data.decision === "object" ? data.decision : {}) as Record<string, unknown>;
   const threadId = text(data.threadId);
+  const requestedBy = text(data.requestedBy);
+  const expectedDeciders = stringList(data.expectedDeciders);
+  const decidedBy = text(data.decidedBy) || text(data.resolvedBy);
+  const decidedAt = typeof data.decidedAt === "number" ? data.decidedAt : typeof data.resolvedAt === "number" ? data.resolvedAt : undefined;
   return {
     id,
     agentId,
@@ -65,6 +81,10 @@ export function approvalFromData(id: string, data: Record<string, unknown>): Roo
     ...(cwd ? { cwd } : {}),
     status: status as ApprovalStatus,
     ...(decision.reason === "timeout" ? { timedOut: true } : {}),
+    ...(requestedBy ? { requestedBy } : {}),
+    ...(expectedDeciders.length ? { expectedDeciders } : {}),
+    ...(decidedBy ? { decidedBy } : {}),
+    ...(decidedAt !== undefined ? { decidedAt } : {}),
     createdAt,
     expiresAt,
     ...(threadId ? { threadId } : {}),
@@ -76,18 +96,26 @@ export function approvalState(a: RoomApproval, now: number): ApprovalState {
   return a.status === "denied" && a.timedOut ? "expired" : a.status;
 }
 
-/** Temps restant, arrondi vers le bas pour ne jamais promettre plus que le délai réel. */
-export function timeLeft(a: Pick<RoomApproval, "expiresAt">, now: number): string {
-  const minutes = Math.floor((a.expiresAt - now) / 60_000);
-  return minutes < 1 ? "Expire dans moins d'une minute" : `Expire dans ${minutes} min`;
+/**
+ * True when this human may click Allow / Reject in the UI.
+ * Missing uid (demo mode) keeps the buttons visible; the server still enforces when signed in.
+ */
+export function canDecideApproval(a: Pick<RoomApproval, "expectedDeciders">, uid: string | null | undefined): boolean {
+  if (!uid) return true;
+  const deciders = a.expectedDeciders;
+  if (!deciders || deciders.length === 0) return true;
+  return deciders.includes(uid);
 }
 
-export const APPROVAL_OUTCOME: Record<Exclude<ApprovalState, "pending">, string> = {
-  allowed: "✓ Demande validée",
-  denied: "✗ Demande refusée",
-  expired: "✗ Délai dépassé, demande refusée",
-  cancelled: "Demande retirée, rien n'a été autorisé",
-};
+/** Time left, rounded down so the UI never promises more than the real deadline. */
+export function timeLeft(a: Pick<RoomApproval, "expiresAt">, now: number, language?: string): string {
+  const ui = approvalUi(language ?? currentLanguage());
+  const minutes = Math.floor((a.expiresAt - now) / 60_000);
+  return minutes < 1 ? ui.timeLeftSoon : ui.timeLeftMinutes(minutes);
+}
+
+/** @deprecated Prefer `approvalUi(lang).outcome`. */
+export const APPROVAL_OUTCOME: Record<Exclude<ApprovalState, "pending">, string> = approvalUi("fr").outcome;
 
 export type ThreadEntry = { type: "message"; message: Message } | { type: "approval"; approval: RoomApproval };
 
@@ -146,15 +174,16 @@ export function revealText(value: string, markNewlines = false): TextPart[] {
   return parts;
 }
 
-/** Points à vérifier avant de valider une commande et son dossier. */
-export function commandWarnings(command: string, cwd = ""): string[] {
+/** Checks to surface before allowing a command and its folder. */
+export function commandWarnings(command: string, cwd = "", language?: string): string[] {
+  const ui = approvalUi(language ?? currentLanguage());
   const all = [...command, ...cwd];
   const hidden = all.some((ch) => ch !== " " && ch !== "\n" && ch !== "\t" && HIDDEN.test(ch));
   const foreign = all.some((ch) => !ASCII.test(ch) && !HIDDEN.test(ch));
   return [
-    ...(hidden ? ["Caractères invisibles, signalés entre ⟨ ⟩."] : []),
-    ...(command.includes("\n") ? ["Plusieurs lignes : chacune peut lancer une commande."] : []),
-    ...(foreign ? ["Caractères hors ASCII : vérifie qu'aucun n'en imite un autre."] : []),
+    ...(hidden ? [ui.warnings.hidden] : []),
+    ...(command.includes("\n") ? [ui.warnings.multiline] : []),
+    ...(foreign ? [ui.warnings.nonAscii] : []),
   ];
 }
 

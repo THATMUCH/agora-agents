@@ -8,7 +8,7 @@ import { cleanRestRequest, formatRestLabel, type RestState } from "./rest.js";
 import { registerPendingTools, type PendingToolContext } from "./pending/tools.js";
 import type { CommandPort } from "./commandPort.js";
 import { registerCommandTools } from "./commandTools.js";
-import { transcriptForTurn } from "./replyThreads.js";
+import { transcriptForTurn, withThreadRoot } from "./replyThreads.js";
 import { applyWork, boardForAgent, rejectedRoomHint, renderLog, resolveSharedPath, writeNote, type BoardUpdate, type SharedBoard } from "./sharedBoard.js";
 
 export interface TurnInfo {
@@ -36,6 +36,8 @@ export interface RoomGateway {
   getTurn(): Promise<TurnInfo | null>;
   /** `room` (nom ou id) : facultatif ; par défaut le salon où le bot a la parole, sinon le plus ancien. */
   recent(limit: number, room?: string): Promise<RoomLine[]>;
+  /** One message by id in the resolved room; null when missing. Used to keep a thread root in context. */
+  getMessage(id: string, room?: string): Promise<RoomLine | null>;
   facts(limit: number, room?: string): Promise<{ text: string; source: string; kind?: string }[]>;
   /** Contexte du salon (objectif, règles, rôles) ; null = aucun. */
   context(room?: string): Promise<RoomContext | null>;
@@ -113,9 +115,14 @@ export function buildMcpServer(bot: { id: string; name: string; ownerUid?: strin
 
   const transcript = async (limit: number, room?: string, threadId?: string | null) => {
     const names = await gateway.botNames();
-    // Fetch a wider window so a thread root still present in recent history can be included.
+    // Wider recent window, then fetch the root by id when it fell outside that window.
     const window = threadId ? Math.max(limit, 60) : limit;
-    const lines = transcriptForTurn(await gateway.recent(window, room), threadId, limit);
+    let recent = await gateway.recent(window, room);
+    if (threadId && !recent.some((m) => m.id === threadId)) {
+      const root = await gateway.getMessage(threadId, room).catch(() => null);
+      recent = withThreadRoot(recent, threadId, root ?? undefined);
+    }
+    const lines = transcriptForTurn(recent, threadId, limit);
     return lines.map((m) => ({ author: nameIn(names, m.authorId), text: m.text }));
   };
 

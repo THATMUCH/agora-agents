@@ -17,6 +17,8 @@ export type Op =
   | { type: "delete"; path: string };
 export interface QuerySpec {
   where?: [string, unknown][];
+  /** Firestore-style `array-contains` filters, applied after equality clauses. */
+  arrayContains?: [string, unknown][];
   orderBy?: [string, "asc" | "desc"];
   limit?: number;
 }
@@ -92,6 +94,9 @@ export class Query {
     readonly spec: QuerySpec = {},
   ) {}
   where(field: string, op: string, value: unknown): Query {
+    if (op === "array-contains") {
+      return new Query(this.db, this.path, { ...this.spec, arrayContains: [...(this.spec.arrayContains ?? []), [field, value]] });
+    }
     if (op !== "==") throw new Error(`Opérateur non pris en charge : ${op}`);
     return new Query(this.db, this.path, { ...this.spec, where: [...(this.spec.where ?? []), [field, value]] });
   }
@@ -248,11 +253,23 @@ export class DocDb {
       // Comme Firestore : un document sans le champ de tri n'apparaît pas.
       query += ` AND ${field(f)} IS NOT NULL ORDER BY ${field(f)} ${dir === "desc" ? "DESC" : "ASC"}, rowid ${dir === "desc" ? "DESC" : "ASC"}`;
     } else query += " ORDER BY path";
-    if (spec.limit !== undefined) {
+    // array-contains is filtered in memory, so the SQL limit must not run first.
+    if (spec.limit !== undefined && !spec.arrayContains?.length) {
       query += " LIMIT ?";
       args.push(Math.max(0, Math.floor(spec.limit)));
     }
-    const rows = this.sql.prepare(query).all(...args) as { path: string; data: string }[];
+    let rows = this.sql.prepare(query).all(...args) as { path: string; data: string }[];
+    if (spec.arrayContains?.length) {
+      rows = rows.filter((row) => {
+        const data = JSON.parse(row.data) as Data;
+        return spec.arrayContains!.every(([f, value]) => {
+          if (!FIELD.test(f) || f.includes(".")) return false;
+          const list = data[f];
+          return Array.isArray(list) && list.includes(value);
+        });
+      });
+      if (spec.limit !== undefined) rows = rows.slice(0, Math.max(0, Math.floor(spec.limit)));
+    }
     return new QuerySnapshot(rows.map((r) => new DocSnapshot(new DocRef(this, r.path), JSON.parse(r.data) as Data)));
   }
 

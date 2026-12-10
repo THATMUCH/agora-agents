@@ -134,6 +134,8 @@ export interface RoomPort {
   update(fn: (t: Turn) => Partial<Turn> | null): Promise<Turn | null>;
   turn(): Promise<Turn>;
   messages(): Promise<Msg[]>;
+  /** One message by id; null when missing. Keeps a thread root available outside the recent window. */
+  message(id: string): Promise<Msg | null>;
   bots(): Promise<BotInfo[]>;
   /** Écrit un message au nom de Maestro. Optional threadId keeps proposals/notes inside the active reply thread. */
   post(m: { kind: "text" | "system" | "proposal"; text: string; status?: "pending"; threadId?: string }): Promise<void>;

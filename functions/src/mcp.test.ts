@@ -69,6 +69,9 @@ function fakeRoom(turn: TurnInfo | null, recentLines?: { id?: string; authorId: 
     async recent() {
       return state.recent;
     },
+    async getMessage(id) {
+      return state.recent.find((m) => m.id === id) ?? null;
+    },
     async facts() {
       return [{ text: "ACME en capitales", source: "Atlas" }];
     },

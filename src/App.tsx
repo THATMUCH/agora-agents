@@ -11,6 +11,7 @@ import { Denied, Login } from "./components/Login";
 import { HUMAN } from "./data/agents"; const SidePanelLazy = lazy(() => import("./components/SidePanel").then((m) => ({ default: m.SidePanel }))); function SidePanel(props: ComponentProps<typeof SidePanelLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><SidePanelLazy {...props} /></Suspense>); }
 import { RoomContextView } from "./components/RoomContextView";
 import { RoomHeader } from "./components/RoomHeader";
+import { BridgePanel } from "./components/BridgePanel";
 import { RoutinesPanel } from "./components/RoutinesPanel";
 import type { RoomTab } from "./components/roomTabsLogic";
 import { Sidebar } from "./components/Sidebar";
@@ -52,14 +53,22 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
 }) {
   // Un store par salon. L'orchestrateur ne tourne pas ici : il est côté serveur et réagit aux messages du salon.
   // En mode démo (pas d'uid), le navigateur simule une réponse de Maestro — pas d'appel réseau.
-  const store = useMemo<RoomStore>(() => (uid ? new FirestoreRoomStore(uid, room.id) : demoStore(Date.now(), language)), [uid, room.id, language]);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const store = useMemo<RoomStore>(
+    () => (uid ? new FirestoreRoomStore(uid, room.id, (e) => setSendError(e.message)) : demoStore(Date.now(), language)),
+    [uid, room.id, language],
+  );
   const state = useRoom(store);
-  const postHuman = (text: string, threadId?: string) =>
-    uid ? sendHumanMessage(store, text, threadId) : sendDemoHumanMessage(store, text, language, threadId);
+  const postHuman = (text: string, threadId?: string) => {
+    setSendError(null);
+    if (uid) sendHumanMessage(store, text, threadId);
+    else sendDemoHumanMessage(store, text, language, threadId);
+  };
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [routinesOpen, setRoutinesOpen] = useState(false);
+  const [bridgeOpen, setBridgeOpen] = useState(false);
   const [profileBotId, setProfileBotId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoomTab>(initialTab);
   const profileBot = state.agents.find((a) => a.id === profileBotId && (a.mode === "mcp" || a.mode === "api")) ?? null;
@@ -87,6 +96,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
         onManageBots={uid ? () => setManaging(true) : undefined}
         onOpenPlan={() => setPlanOpen(true)}
         onOpenRoutines={uid ? () => setRoutinesOpen(true) : undefined}
+        onOpenBridge={uid ? () => setBridgeOpen(true) : undefined}
         taskCount={state.tasks.length}
         onSelectBot={setProfileBotId}
         onSignOut={onSignOut}
@@ -94,7 +104,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
       <div className="room-main">
         <RoomHeader room={room} botCount={state.agents.filter((a) => a.id !== "orchestrator").length} tab={tab} onTab={setTab} onConnect={() => setConnecting(true)} />
         <div className="room-tabpanel" role="tabpanel" id={`room-panel-${tab}`} aria-labelledby={`room-tab-${tab}`}>
-          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} onSend={postHuman} onInterrupt={() => interruptRoom(store)} onLoadOlder={() => store.loadOlderMessages()} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
+          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} uid={uid} onSend={postHuman} sendError={sendError} onInterrupt={() => interruptRoom(store)} onLoadOlder={() => store.loadOlderMessages()} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
           {tab === "contexte" && <RoomContextView room={state} onSave={(input) => store.setRoomContext(input)} onSaveNote={(text, version) => store.saveSharedNote(text, version)} />}
           {(tab === "skills" || tab === "memoire") && (
             <SidePanel
@@ -120,6 +130,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
           onClose={() => setRoutinesOpen(false)}
         />
       )}
+      {bridgeOpen && uid && <BridgePanel roomId={room.id} roomName={room.name} onClose={() => setBridgeOpen(false)} />}
       {planOpen && (
         <PlanBoard
           tasks={state.tasks}
@@ -132,7 +143,18 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
         />
       )}
       {managing && <RoomMembers roomName={room.name} accountBots={state.accountBots} roomBotIds={state.roomBotIds} presence={state.presence} onChange={(ids) => store.setRoomBots(ids)} onClose={() => setManaging(false)} />}
-      {connecting && <ConnectBot agents={state.agents} presence={state.presence} messages={state.messages} roomName={room.name} onTest={postHuman} onClose={() => setConnecting(false)} />}
+      {connecting && (
+        <ConnectBot
+          agents={state.agents}
+          presence={state.presence}
+          messages={state.messages}
+          roomName={room.name}
+          roomDescription={room.description}
+          roomProject={room.project}
+          onTest={postHuman}
+          onClose={() => setConnecting(false)}
+        />
+      )}
       {profileBot && (
         <BotProfile
           bot={profileBot}

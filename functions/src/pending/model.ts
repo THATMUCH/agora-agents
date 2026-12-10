@@ -4,8 +4,8 @@ import { containsSecret } from "../guards.js";
 
 /**
  * Shared types, Zod schemas, and the decision rules for the pending queue.
- * An approval times out as a denial. Only an authenticated human member of the
- * room may resolve one, and a bot cannot approve its own request.
+ * An approval times out as a denial. Only an authenticated human among the
+ * expected deciders may resolve one, and a bot cannot approve its own request.
  */
 
 export const DEFAULT_PENDING_TIMEOUT_MS = 5 * 60 * 1000;
@@ -57,10 +57,16 @@ export interface ApprovalRecord {
   options: ApprovalOption[];
   status: "pending" | "allowed" | "denied" | "cancelled";
   decision?: ApprovalDecision;
-  resolvedBy?: string;
+  /** Human whose message started the turn (falls back to the bot owner). */
+  requestedBy: string;
+  /** Uids allowed to allow or deny this request. Enforced on resolve. */
+  expectedDeciders: string[];
+  /** Human who allowed or denied; absent on timeout or cancel. */
+  decidedBy?: string;
   createdAt: number;
   expiresAt: number;
-  resolvedAt?: number;
+  /** When the request left pending (allow, deny, timeout, or cancel). */
+  decidedAt?: number;
   /** Reply-thread root id when the ask was raised inside a thread. */
   threadId?: string;
 }
@@ -90,10 +96,16 @@ export interface QuestionRecord {
   state: "pending" | "accepted" | "declined" | "cancelled";
   content?: QuestionAnswer;
   reason?: string;
-  respondedBy?: string;
+  /** Human whose message started the turn (falls back to the bot owner). */
+  requestedBy: string;
+  /** Uids allowed to answer this question. Enforced on resolve. */
+  expectedDeciders: string[];
+  /** Human who answered or declined; absent on timeout or cancel. */
+  decidedBy?: string;
   createdAt: number;
   expiresAt: number;
-  resolvedAt?: number;
+  /** When the question left pending. */
+  decidedAt?: number;
   /** Reply-thread root id when the ask was raised inside a thread. */
   threadId?: string;
 }
@@ -221,11 +233,81 @@ export function memberUidsOf(room: { ownerUid?: unknown; memberUids?: unknown } 
   return [...new Set([owner, ...extra].filter(Boolean))];
 }
 
+/** Room setting: routed (default) or any authenticated member. */
+export type ApprovalPolicy = "routed" | "any_member";
+
+export function approvalPolicyOf(room: { approvalPolicy?: unknown } | null | undefined): ApprovalPolicy {
+  return room?.approvalPolicy === "any_member" ? "any_member" : "routed";
+}
+
+export type PendingKind = ApprovalAction["kind"] | "question";
+
 /**
- * A resolution is accepted only from an authenticated human who is a member of
- * the room. A bot actor is refused, including when it asks to approve itself.
+ * Who may decide. Terminal commands (`command`) are always limited to the
+ * machine owner. Otherwise the room policy applies: routed cards go to the
+ * requester, the bot owner, and the room owner; `any_member` keeps today's
+ * behaviour. A single-person room always resolves to that one member.
  */
-export function authorizeResolver(actor: Actor, members: readonly string[], agentId: string): { ok: true; uid: string } | Fail {
+export function computeExpectedDeciders(input: {
+  members: readonly string[];
+  roomOwnerUid: string;
+  botOwnerUid: string;
+  requestedBy: string;
+  policy: ApprovalPolicy;
+  kind: PendingKind;
+  /** Whose machine would run a terminal command. Defaults to the bot owner. */
+  machineOwnerUid?: string;
+}): string[] {
+  const members = [...new Set(input.members.map((uid) => uid.trim()).filter(Boolean))];
+  if (members.length <= 1) return members;
+
+  if (input.kind === "command") {
+    const machine = (input.machineOwnerUid ?? input.botOwnerUid).trim();
+    if (machine && members.includes(machine)) return [machine];
+    const owner = input.roomOwnerUid.trim();
+    return owner && members.includes(owner) ? [owner] : [];
+  }
+
+  if (input.policy === "any_member") return members;
+
+  const out: string[] = [];
+  for (const uid of [input.requestedBy, input.botOwnerUid, input.roomOwnerUid]) {
+    const trimmed = uid.trim();
+    if (trimmed && members.includes(trimmed) && !out.includes(trimmed)) out.push(trimmed);
+  }
+  if (out.length > 0) return out;
+  const owner = input.roomOwnerUid.trim();
+  return owner && members.includes(owner) ? [owner] : [];
+}
+
+/**
+ * Effective allow-list: stored deciders that are still members.
+ * When none remain, fall back to the room owner only (never to every member).
+ * Legacy records without expectedDeciders also fall back to the owner.
+ */
+export function effectiveDeciders(
+  expectedDeciders: readonly string[] | undefined,
+  members: readonly string[],
+  roomOwnerUid = "",
+): string[] {
+  const owner = roomOwnerUid.trim();
+  const ownerFallback = owner && members.includes(owner) ? [owner] : members.slice(0, 1);
+  if (!expectedDeciders || expectedDeciders.length === 0) return ownerFallback;
+  const allowed = [...new Set(expectedDeciders.map((uid) => uid.trim()).filter((uid) => uid && members.includes(uid)))];
+  return allowed.length > 0 ? allowed : ownerFallback;
+}
+
+/**
+ * A resolution is accepted only from an authenticated human who is both a
+ * member of the room and an expected decider. A bot actor is refused.
+ */
+export function authorizeResolver(
+  actor: Actor,
+  members: readonly string[],
+  agentId: string,
+  expectedDeciders?: readonly string[],
+  roomOwnerUid = "",
+): { ok: true; uid: string } | Fail {
   if (actor.kind === "bot") {
     const own = actor.botId === agentId;
     return fail("permission-denied", own ? "A bot cannot approve its own request." : "A bot cannot resolve an approval.");
@@ -234,6 +316,10 @@ export function authorizeResolver(actor: Actor, members: readonly string[], agen
   if (!uid) return fail("unauthenticated", "Only an authenticated human can resolve this.");
   if (uid === agentId) return fail("permission-denied", "A bot cannot approve its own request.");
   if (!members.includes(uid)) return fail("permission-denied", "Only a member of this room can resolve this.");
+  const deciders = effectiveDeciders(expectedDeciders, members, roomOwnerUid);
+  if (!deciders.includes(uid)) {
+    return fail("permission-denied", "This request is waiting for someone else to decide.");
+  }
   return { ok: true, uid };
 }
 
@@ -249,12 +335,16 @@ export interface BuiltApproval {
   agentName: string;
   title: string;
   action: ApprovalAction;
+  requestedBy: string;
+  expectedDeciders: string[];
   timeoutMs?: number;
   threadId?: string;
 }
 
 export function buildApprovalRecord(input: BuiltApproval, now: number, id = randomUUID()): ApprovalRecord {
   const timeout = input.timeoutMs ?? DEFAULT_PENDING_TIMEOUT_MS;
+  const requestedBy = input.requestedBy.trim();
+  const expectedDeciders = [...new Set(input.expectedDeciders.map((uid) => uid.trim()).filter(Boolean))];
   return {
     id,
     kind: "approval",
@@ -266,6 +356,8 @@ export function buildApprovalRecord(input: BuiltApproval, now: number, id = rand
     action: structuredClone(input.action),
     options: structuredClone(FIXED_OPTIONS),
     status: "pending",
+    requestedBy,
+    expectedDeciders,
     createdAt: now,
     expiresAt: now + timeout,
     ...(input.threadId ? { threadId: input.threadId } : {}),
@@ -280,12 +372,16 @@ export interface BuiltQuestion {
   agentName: string;
   message: string;
   fields: QuestionField[];
+  requestedBy: string;
+  expectedDeciders: string[];
   timeoutMs?: number;
   threadId?: string;
 }
 
 export function buildQuestionRecord(input: BuiltQuestion, now: number, id = randomUUID()): QuestionRecord {
   const timeout = input.timeoutMs ?? DEFAULT_PENDING_TIMEOUT_MS;
+  const requestedBy = input.requestedBy.trim();
+  const expectedDeciders = [...new Set(input.expectedDeciders.map((uid) => uid.trim()).filter(Boolean))];
   return {
     id,
     kind: "question",
@@ -297,6 +393,8 @@ export function buildQuestionRecord(input: BuiltQuestion, now: number, id = rand
     message: input.message,
     fields: structuredClone(input.fields),
     state: "pending",
+    requestedBy,
+    expectedDeciders,
     createdAt: now,
     expiresAt: now + timeout,
     ...(input.threadId ? { threadId: input.threadId } : {}),
@@ -312,14 +410,14 @@ export function approvalLabel(record: Pick<ApprovalRecord, "title" | "action">):
 }
 
 export type ApprovalSettle =
-  | { type: "resolve"; decision: ParsedApprovalDecision; actor: Actor; members: readonly string[] }
+  | { type: "resolve"; decision: ParsedApprovalDecision; actor: Actor; members: readonly string[]; roomOwnerUid?: string }
   | { type: "timeout" }
   | { type: "cancel"; reason: string };
 
 export type SettleHit<T> = { ok: true; record: T; changed: true } | { ok: false; code: PendingCode; error: string; record: T; changed: boolean };
 
-function denyApproval(record: ApprovalRecord, reason: "timeout" | "rejected", now: number, resolvedBy?: string): ApprovalRecord {
-  return { ...record, status: "denied", decision: { decision: "deny", reason }, resolvedAt: now, ...(resolvedBy ? { resolvedBy } : {}) };
+function denyApproval(record: ApprovalRecord, reason: "timeout" | "rejected", now: number, decidedBy?: string): ApprovalRecord {
+  return { ...record, status: "denied", decision: { decision: "deny", reason }, decidedAt: now, ...(decidedBy ? { decidedBy } : {}) };
 }
 
 /** First terminal transition wins. A timed-out approval is denied, never allowed. */
@@ -341,10 +439,10 @@ export function settleApproval(record: ApprovalRecord, action: ApprovalSettle, n
     return {
       ok: true,
       changed: true,
-      record: { ...record, status: "cancelled", decision: { decision: "cancel", reason }, resolvedAt: now },
+      record: { ...record, status: "cancelled", decision: { decision: "cancel", reason }, decidedAt: now },
     };
   }
-  const auth = authorizeResolver(action.actor, action.members, record.agentId);
+  const auth = authorizeResolver(action.actor, action.members, record.agentId, record.expectedDeciders, action.roomOwnerUid ?? "");
   if (!auth.ok) return { ...auth, record, changed: false };
   const decision = action.decision;
   if (decision.decision === "deny") return { ok: true, changed: true, record: denyApproval(record, "rejected", now, auth.uid) };
@@ -359,8 +457,8 @@ export function settleApproval(record: ApprovalRecord, action: ApprovalSettle, n
       ...record,
       status: "allowed",
       decision: { decision: "allow", optionId: option.optionId },
-      resolvedBy: auth.uid,
-      resolvedAt: now,
+      decidedBy: auth.uid,
+      decidedAt: now,
     },
   };
 }
@@ -380,8 +478,8 @@ export function approvalPatch(record: ApprovalRecord): Record<string, unknown> {
   return {
     status: record.status,
     ...(record.decision ? { decision: record.decision } : {}),
-    ...(record.resolvedAt !== undefined ? { resolvedAt: record.resolvedAt } : {}),
-    ...(record.resolvedBy ? { resolvedBy: record.resolvedBy } : {}),
+    ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
+    ...(record.decidedBy ? { decidedBy: record.decidedBy } : {}),
   };
 }
 
@@ -415,8 +513,8 @@ export function parseAnswer(fields: QuestionField[], content: unknown): { ok: tr
 }
 
 export type QuestionSettle =
-  | { type: "accept"; content: unknown; actor: Actor; members: readonly string[] }
-  | { type: "decline"; actor: Actor; members: readonly string[] }
+  | { type: "accept"; content: unknown; actor: Actor; members: readonly string[]; roomOwnerUid?: string }
+  | { type: "decline"; actor: Actor; members: readonly string[]; roomOwnerUid?: string }
   | { type: "timeout" }
   | { type: "cancel"; reason: string };
 
@@ -429,25 +527,25 @@ export function settleQuestion(record: QuestionRecord, action: QuestionSettle, n
     if (action.type === "timeout" && !expired) {
       return { ok: false, code: "failed-precondition", error: "This question has not timed out.", record, changed: false };
     }
-    const cancelled: QuestionRecord = { ...record, state: "cancelled", reason: "timeout", resolvedAt: now };
+    const cancelled: QuestionRecord = { ...record, state: "cancelled", reason: "timeout", decidedAt: now };
     if (action.type === "timeout") return { ok: true, record: cancelled, changed: true };
     return { ok: false, code: "failed-precondition", error: "Timed out. The question was cancelled.", record: cancelled, changed: true };
   }
   if (action.type === "cancel") {
     const reason = action.reason.trim().slice(0, 80) || "cancelled";
-    return { ok: true, changed: true, record: { ...record, state: "cancelled", reason, resolvedAt: now } };
+    return { ok: true, changed: true, record: { ...record, state: "cancelled", reason, decidedAt: now } };
   }
-  const auth = authorizeResolver(action.actor, action.members, record.agentId);
+  const auth = authorizeResolver(action.actor, action.members, record.agentId, record.expectedDeciders, action.roomOwnerUid ?? "");
   if (!auth.ok) return { ...auth, record, changed: false };
   if (action.type === "decline") {
-    return { ok: true, changed: true, record: { ...record, state: "declined", reason: "declined", respondedBy: auth.uid, resolvedAt: now } };
+    return { ok: true, changed: true, record: { ...record, state: "declined", reason: "declined", decidedBy: auth.uid, decidedAt: now } };
   }
   const answer = parseAnswer(record.fields, action.content);
   if (!answer.ok) return { ...answer, record, changed: false };
   return {
     ok: true,
     changed: true,
-    record: { ...record, state: "accepted", content: answer.content, respondedBy: auth.uid, resolvedAt: now },
+    record: { ...record, state: "accepted", content: answer.content, decidedBy: auth.uid, decidedAt: now },
   };
 }
 
@@ -456,8 +554,8 @@ export function questionPatch(record: QuestionRecord): Record<string, unknown> {
     state: record.state,
     ...(record.reason ? { reason: record.reason } : {}),
     ...(record.content ? { content: record.content } : {}),
-    ...(record.resolvedAt !== undefined ? { resolvedAt: record.resolvedAt } : {}),
-    ...(record.respondedBy ? { respondedBy: record.respondedBy } : {}),
+    ...(record.decidedAt !== undefined ? { decidedAt: record.decidedAt } : {}),
+    ...(record.decidedBy ? { decidedBy: record.decidedBy } : {}),
   };
 }
 

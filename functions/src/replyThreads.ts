@@ -27,3 +27,13 @@ export function transcriptForTurn<T extends ThreadLine>(messages: T[], threadId:
   if (!threadId) return messages.slice(-capped);
   return messagesInThread(messages, threadId).slice(-capped);
 }
+
+/**
+ * Ensure a fetched root is present even when it fell outside the recent window.
+ * `root` is ignored when null/undefined or when the id does not match `threadId`.
+ */
+export function withThreadRoot<T extends ThreadLine>(messages: T[], threadId: string, root: T | null | undefined): T[] {
+  if (!root || root.id !== threadId) return messages;
+  if (messages.some((m) => m.id === threadId)) return messages;
+  return [root, ...messages];
+}

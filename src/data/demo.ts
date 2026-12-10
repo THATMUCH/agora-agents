@@ -201,7 +201,7 @@ function languageOf(language?: string): UiLanguage {
 /** Demo room list for the sidebar. Description follows the interface language. */
 export function demoRooms(language?: string): RoomInfo[] {
   const copy = COPY[languageOf(language)];
-  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo", archivedAt: null }];
+  return [{ id: "local", name: "mobile-app", createdAt: 0, description: copy.roomDescription, tag: "demo", project: "acme/mobile-app", archivedAt: null }];
 }
 
 /** Full simulated reply text for the given language (always marked as a demo). */
@@ -319,6 +319,8 @@ function seedState(now: number, language: UiLanguage): Partial<RoomState> {
         command: "npm run migrate -- --env staging",
         cwd: "/work/mobile-app/api",
         status: "pending",
+        requestedBy: "local",
+        expectedDeciders: ["local"],
         createdAt: now - min,
         expiresAt: now + 9 * min,
       },
