@@ -11,14 +11,19 @@ import { botCryptoKey, readBotCryptoSecret } from "../botSecrets.js";
 import { isRoomArchived } from "../roomsLifecycle.js";
 import { safeRoomId } from "../sharedBoard.js";
 import { bumpDroppedCount } from "./counters.js";
-import { claimBridgeDelivery } from "./deliveries.js";
+import { claimBridgeDelivery, releaseBridgeDelivery } from "./deliveries.js";
 import { asRoomBridge, isAllowlisted } from "./model.js";
 import { allowBridgeInbound } from "./rateLimit.js";
 import { readBridgePayload } from "./secrets.js";
 import { checkInboundText, externalLabel } from "./text.js";
-import { parseTelegramUpdate, verifyTelegramSecret, type TelegramUpdate } from "./telegram.js";
+import {
+  hasTelegramSecretHeader,
+  parseTelegramUpdate,
+  verifyTelegramSecret,
+  type TelegramUpdate,
+} from "./telegram.js";
 
-export type InboundStatus = 200 | 401 | 204 | 429;
+export type InboundStatus = 200 | 401 | 204 | 429 | 500;
 
 export interface InboundDeps {
   cryptoKey?: string;
@@ -28,6 +33,8 @@ export interface InboundDeps {
   bumpDropped?: (roomId: string) => Promise<void>;
   /** Atomic create-if-absent. Called only after the update is handled (or deliberately dropped). */
   claimDelivery?: (roomId: string, updateId: string, now: number) => Promise<"new" | "duplicate">;
+  /** Undo a claim when the message write fails so Telegram can retry. */
+  releaseDelivery?: (roomId: string, updateId: string) => Promise<void>;
   loadRoom?: (roomId: string) => Promise<Record<string, unknown> | null>;
   loadPayload?: (roomId: string, cryptoKey: string) => Promise<{ botToken: string; webhookSecret: string } | null>;
 }
@@ -63,6 +70,7 @@ export function bridgeInboundMessage(input: {
  * Opaque 401 on auth failure. 204 when dropped (allow-list / empty / hostile).
  * 200 when a message was accepted (or a duplicate update).
  * 429 when an allow-listed user is rate-limited (update_id is NOT recorded).
+ * 500 when the message write fails after claim (claim is released so Telegram can retry).
  */
 export async function acceptTelegramInbound(
   roomId: string,
@@ -73,6 +81,8 @@ export async function acceptTelegramInbound(
   const now = deps.now?.() ?? Date.now();
   // Refuse path traversal / junk before any document read (avoids 500 from local checkPath).
   if (!safeRoomId(roomId) || !rawBody) return 401;
+  // Missing secret header → reject before room load / decrypt (most junk traffic).
+  if (!hasTelegramSecretHeader(headers)) return 401;
 
   const cryptoKey = deps.cryptoKey ?? (readBotCryptoSecret() || botCryptoKey());
   const loadRoom =
@@ -85,6 +95,7 @@ export async function acceptTelegramInbound(
   const postMessage = deps.postMessage ?? defaultPost;
   const bumpDropped = deps.bumpDropped ?? bumpDroppedCount;
   const claimDelivery = deps.claimDelivery ?? claimBridgeDelivery;
+  const releaseDelivery = deps.releaseDelivery ?? releaseBridgeDelivery;
 
   const room = await loadRoom(roomId);
   if (!room || isRoomArchived(room)) return 401;
@@ -138,16 +149,21 @@ export async function acceptTelegramInbound(
   if (claimed === "duplicate") return 200;
 
   const label = externalLabel(message.from);
-  await postMessage(
-    roomId,
-    bridgeInboundMessage({
-      text: checked.text,
-      label,
-      externalUserId: userKey,
-      updateId,
-      ts: now,
-    }),
-  );
+  try {
+    await postMessage(
+      roomId,
+      bridgeInboundMessage({
+        text: checked.text,
+        label,
+        externalUserId: userKey,
+        updateId,
+        ts: now,
+      }),
+    );
+  } catch {
+    await releaseDelivery(roomId, updateId).catch(() => {});
+    return 500;
+  }
   return 200;
 }
 

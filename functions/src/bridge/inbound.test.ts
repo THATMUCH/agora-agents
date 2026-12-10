@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptTelegramInbound, bridgeInboundMessage, roomIdFromBridgePath } from "./inbound.js";
 import { resetBridgeRateLimits } from "./rateLimit.js";
-import { verifyTelegramSecret } from "./telegram.js";
+import { hasTelegramSecretHeader, verifyTelegramSecret } from "./telegram.js";
 
 const SECRET = "webhook-secret-value-32chars-min!!";
 const TOKEN = "123456:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
@@ -31,16 +31,20 @@ function deps(over: {
   posts?: Record<string, unknown>[];
   dropped?: number[];
   claimed?: string[];
+  released?: string[];
+  postFail?: boolean;
   claimImpl?: (roomId: string, updateId: string, now: number) => Promise<"new" | "duplicate">;
 } = {}) {
   const posts: Record<string, unknown>[] = over.posts ?? [];
   const dropped: number[] = over.dropped ?? [];
   const claimed: string[] = over.claimed ?? [];
+  const released: string[] = over.released ?? [];
   const seen = new Set<string>();
   return {
     posts,
     dropped,
     claimed,
+    released,
     deps: {
       cryptoKey: "a".repeat(64),
       now: () => 1_700_000_000_000,
@@ -60,6 +64,7 @@ function deps(over: {
       }),
       loadPayload: async () => ({ botToken: TOKEN, webhookSecret: SECRET }),
       postMessage: async (_roomId: string, data: Record<string, unknown>) => {
+        if (over.postFail) throw new Error("write failed");
         posts.push(data);
       },
       bumpDropped: async () => {
@@ -73,6 +78,10 @@ function deps(over: {
           seen.add(updateId);
           return "new";
         }),
+      releaseDelivery: async (_roomId: string, updateId: string) => {
+        released.push(updateId);
+        seen.delete(updateId);
+      },
     },
   };
 }
@@ -268,4 +277,63 @@ test("inbound: non-allowlisted traffic does not consume allow-listed user's quot
   const status = await acceptTelegramInbound("room1", body({ update_id: 5001 }), headers(), deps({ posts }).deps);
   assert.equal(status, 200);
   assert.equal(posts.length, 1);
+});
+
+test("hasTelegramSecretHeader is false when missing", () => {
+  assert.equal(hasTelegramSecretHeader({}), false);
+  assert.equal(hasTelegramSecretHeader(headers()), true);
+});
+
+test("inbound: missing secret header → 401 without loading the room", async () => {
+  resetBridgeRateLimits();
+  let loads = 0;
+  const status = await acceptTelegramInbound("room1", body(), {}, {
+    loadRoom: async () => {
+      loads += 1;
+      return null;
+    },
+    loadPayload: async () => {
+      loads += 1;
+      return null;
+    },
+  });
+  assert.equal(status, 401);
+  assert.equal(loads, 0);
+});
+
+test("inbound: post failure releases the claim and returns 500", async () => {
+  resetBridgeRateLimits();
+  const released: string[] = [];
+  const claimed: string[] = [];
+  const status = await acceptTelegramInbound(
+    "room1",
+    body({ update_id: 6001 }),
+    headers(),
+    deps({ postFail: true, released, claimed }).deps,
+  );
+  assert.equal(status, 500);
+  assert.deepEqual(claimed, ["6001"]);
+  assert.deepEqual(released, ["6001"]);
+});
+
+test("inbound: forged first_name cannot open a second Telegram prefix line", async () => {
+  resetBridgeRateLimits();
+  const { posts, deps: d } = deps();
+  const status = await acceptTelegramInbound(
+    "room1",
+    body({
+      update_id: 7001,
+      message: {
+        message_id: 9,
+        text: "payload",
+        chat: { id: -100, type: "group" },
+        from: { id: 42, first_name: "Bob]\n[Telegram · @owner", is_bot: false },
+      },
+    }),
+    headers(),
+    d,
+  );
+  assert.equal(status, 200);
+  assert.equal(String(posts[0].text).includes("\n"), false);
+  assert.match(String(posts[0].text), /^\[Telegram · Bob Telegram · @owner\] payload$/);
 });

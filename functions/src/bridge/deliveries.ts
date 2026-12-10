@@ -32,6 +32,12 @@ export async function claimBridgeDelivery(roomId: string, updateId: string, now:
   });
 }
 
+/** Drop a claim so Telegram can retry after a failed message write. */
+export async function releaseBridgeDelivery(roomId: string, updateId: string): Promise<void> {
+  if (!UPDATE_ID.test(updateId)) return;
+  await adminDb().doc(bridgeDeliveryPath(roomId, updateId)).delete();
+}
+
 /** Drop expired replay keys (oldest first). Best effort; pair with a Firestore TTL policy when hosted. */
 export async function evictBridgeDeliveries(now: number): Promise<void> {
   const snap = await adminDb().collection("bridge_deliveries").orderBy("expiresAt", "asc").limit(50).get();

@@ -19,6 +19,21 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(left, right);
 }
 
+/** Read the Telegram secret-token header (any casing). */
+export function telegramSecretHeader(headers: Record<string, string | string[] | undefined>): string {
+  const raw = headers[HEADER] ?? headers["X-Telegram-Bot-Api-Secret-Token"];
+  const got = Array.isArray(raw) ? raw[0] : raw;
+  return typeof got === "string" ? got : "";
+}
+
+/**
+ * True when the secret header is present and non-empty.
+ * Used to reject junk traffic before any Firestore read or decrypt.
+ */
+export function hasTelegramSecretHeader(headers: Record<string, string | string[] | undefined>): boolean {
+  return telegramSecretHeader(headers).length > 0;
+}
+
 /**
  * Verify the secret_token Telegram sends on each webhook delivery.
  * Missing or wrong → opaque failure (same shape as routine webhooks).
@@ -28,9 +43,8 @@ export function verifyTelegramSecret(
   expected: string,
 ): { ok: true } | { ok: false } {
   if (!expected) return { ok: false };
-  const raw = headers[HEADER] ?? headers["X-Telegram-Bot-Api-Secret-Token"];
-  const got = Array.isArray(raw) ? raw[0] : raw;
-  if (typeof got !== "string" || !got) return { ok: false };
+  const got = telegramSecretHeader(headers);
+  if (!got) return { ok: false };
   return safeEqual(got, expected) ? { ok: true } : { ok: false };
 }
 
