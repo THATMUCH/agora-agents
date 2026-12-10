@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { APPROVAL_KIND_LABEL, APPROVAL_OUTCOME, approvalState, commandWarnings, revealText, timeLeft, type RoomApproval } from "../data/approvals";
+import { approvalState, canDecideApproval, commandWarnings, revealText, timeLeft, type RoomApproval } from "../data/approvals";
+import { approvalUi } from "../data/approvalUi";
+import { currentLanguage } from "../data/uiLanguage";
 import { userErrorMessage } from "../data/userError";
 
-/** Texte écrit par un bot : les caractères invisibles sont remplacés par un signalement. Jamais de HTML ni de liens. */
+/** Text from a bot: invisible characters are replaced by a marker. Never HTML or links. */
 function Revealed({ text, newlines = false }: { text: string; newlines?: boolean }) {
   return (
     <>
@@ -19,13 +21,38 @@ function Revealed({ text, newlines = false }: { text: string; newlines?: boolean
   );
 }
 
-/** Demande en attente : le bot, l'action, la commande exacte et son dossier ; seuls deux boutons la tranchent. */
-export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomApproval; now: number; onResolve: (id: string, allow: boolean) => Promise<void> }) {
+function formatWhen(ts: number, language: string): string {
+  try {
+    return new Intl.DateTimeFormat(language === "en" ? "en" : "fr", { dateStyle: "short", timeStyle: "short" }).format(ts);
+  } catch {
+    return new Date(ts).toISOString();
+  }
+}
+
+/** Pending request: bot, action, exact command and folder; only expected deciders see the buttons. */
+export function ApprovalCard({
+  approval: a,
+  now,
+  uid,
+  onResolve,
+}: {
+  approval: RoomApproval;
+  now: number;
+  /** Signed-in human; buttons stay hidden when this uid is not an expected decider. */
+  uid?: string | null;
+  onResolve: (id: string, allow: boolean) => Promise<void>;
+}) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const warnings = a.command ? commandWarnings(a.command, a.cwd) : [];
+  const language = currentLanguage();
+  const ui = approvalUi(language);
+  const warnings = a.command ? commandWarnings(a.command, a.cwd, language) : [];
+  const mayDecide = canDecideApproval(a, uid);
+  const waitingLabel =
+    a.expectedDeciders && a.expectedDeciders.length > 0 ? ui.waitingFor(a.expectedDeciders.join(", ")) : ui.waitingForAnyone;
 
   const answer = async (allow: boolean) => {
+    if (!mayDecide) return;
     setSending(true);
     setError("");
     try {
@@ -38,17 +65,18 @@ export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomAp
   };
 
   return (
-    <section className="rail-card proposal proposal--inline approval" aria-label={`Validation demandée par ${a.agentName}`}>
+    <section className="rail-card proposal proposal--inline approval" aria-label={`Approval requested by ${a.agentName}`}>
       <h3 className="rail-card__title">
         <i className="rail-card__dot" aria-hidden="true" />
-        VALIDATION DEMANDÉE · {APPROVAL_KIND_LABEL[a.kind].toUpperCase()}
+        {ui.kindLabel[a.kind].toUpperCase()}
       </h3>
       <p className="approval__meta">
         <strong>
           <Revealed text={a.agentName} />
         </strong>{" "}
-        · {timeLeft(a, now)}
+        · {timeLeft(a, now, language)}
       </p>
+      <p className="approval__meta">{waitingLabel}</p>
       <p className="approval__title">
         <Revealed text={a.title} />
       </p>
@@ -59,7 +87,7 @@ export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomAp
       )}
       {a.command && (
         <>
-          <p className="approval__label">COMMANDE EXACTE</p>
+          <p className="approval__label">{ui.commandLabel.toUpperCase()}</p>
           <code className="approval__code">
             <Revealed text={a.command} newlines />
           </code>
@@ -67,7 +95,7 @@ export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomAp
       )}
       {a.cwd && (
         <>
-          <p className="approval__label">DOSSIER</p>
+          <p className="approval__label">{ui.folderLabel.toUpperCase()}</p>
           <code className="approval__code">
             <Revealed text={a.cwd} newlines />
           </code>
@@ -80,15 +108,21 @@ export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomAp
           ))}
         </ul>
       )}
-      <p className="approval__meta">Valider donne le feu vert au bot, qui agit de son côté : le salon n'exécute rien.</p>
-      <div className="proposal__actions">
-        <button type="button" className="proposal__ok" disabled={sending} onClick={() => void answer(true)}>
-          Valider
-        </button>
-        <button type="button" disabled={sending} onClick={() => void answer(false)}>
-          Refuser
-        </button>
-      </div>
+      <p className="approval__meta">{ui.allowHint}</p>
+      {mayDecide ? (
+        <div className="proposal__actions">
+          <button type="button" className="proposal__ok" disabled={sending} onClick={() => void answer(true)}>
+            {ui.allow}
+          </button>
+          <button type="button" disabled={sending} onClick={() => void answer(false)}>
+            {ui.deny}
+          </button>
+        </div>
+      ) : (
+        <p className="approval__meta" role="status">
+          {waitingLabel}
+        </p>
+      )}
       {error && (
         <p className="approval__error" role="alert">
           {error}
@@ -98,14 +132,23 @@ export function ApprovalCard({ approval: a, now, onResolve }: { approval: RoomAp
   );
 }
 
-/** Demande tranchée : une trace dans le fil, avec la commande concernée. */
+/** Settled request: a short trace in the thread, with who decided when known. */
 export function ApprovalTrace({ approval: a, now }: { approval: RoomApproval; now: number }) {
   const state = approvalState(a, now);
   if (state === "pending") return null;
+  const language = currentLanguage();
+  const ui = approvalUi(language);
+  const decided =
+    a.decidedBy && a.decidedAt
+      ? ui.decidedBy(a.decidedBy, formatWhen(a.decidedAt, language))
+      : a.decidedBy
+        ? ui.decidedBy(a.decidedBy, "")
+        : null;
   return (
     <div className="approval-trace">
       <div className="system-note">
-        {APPROVAL_OUTCOME[state]} : « <Revealed text={a.title} /> » (<Revealed text={a.agentName} />)
+        {ui.outcome[state]} : « <Revealed text={a.title} /> » (<Revealed text={a.agentName} />)
+        {decided ? ` · ${decided}` : ""}
       </div>
       {a.command && (
         <code className="approval__code">

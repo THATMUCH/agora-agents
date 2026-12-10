@@ -86,6 +86,13 @@
         }
       },
       {
+        "source": "/share/**",
+        "function": {
+          "functionId": "roomShare",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

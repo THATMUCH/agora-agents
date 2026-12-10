@@ -84,6 +84,23 @@ The authorization request appears **in the app**, which comes to the front; the 
 
 Only bots running **on this computer** can use this address.
 
+## Read-only export (share)
+
+Local mode binds to `127.0.0.1`, so there is no public share URL. Use **Share / export…** in the sidebar to
+download a self-contained HTML or Markdown file of the room.
+
+The export uses the same redaction as the hosted share page:
+
+- Messages and proposal outcomes; approval titles and statuses (never command text, cwd, or terminal output)
+- Optional shared note and memory, if you include them
+- Secrets matching the server filter are replaced with `[redacted]`; control and bidi characters are made visible
+- No member uids, bot keys, Connect UI, or write controls
+- Free text is only filtered for secrets — emails or names typed into the room still appear in the file
+
+Hosted live links (`/share/<token>`) are documented in [SETUP.md](SETUP.md#7-read-only-share-link). They do not
+expire until you stop sharing or rotate the token; the token is in the URL and can appear in logs. The local
+server still implements that route for tests; do not expose it through the remote MCP door.
+
 ## Wake a bot
 
 Write your bots' commands in `~/.salon-launcher.json` (the `bots` key, see [LAUNCHER.md](LAUNCHER.md)) and restart the app: it runs the launcher itself, so there is no token to copy and no terminal to keep open. The file's `url` and `token` are ignored by the app. Only the commands in that file are ever run.
