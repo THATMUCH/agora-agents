@@ -12,6 +12,7 @@ import { getAuth } from "firebase-admin/auth";
 import { readMessageTargets } from "./agentMentions.js";
 import { Engine, type Brain, type Msg } from "./engine.js";
 import { roomPort } from "./enginePort.js";
+import { requesterAfterHumanMessage } from "./messageWrite.js";
 import { isRoomArchived } from "./roomsLifecycle.js";
 
 // Défini par : firebase functions:secrets:set AI_API_KEY   (jamais dans le code ; « none » si AI_PROVIDER=none)
@@ -55,12 +56,14 @@ export const orchestratorOnMessage = onDocumentCreated(
       if (msg.authorId === "human") {
         // Server-written requester for approval routing. Rules already require
         // authorUid == auth.uid on client creates; admin SDK writes are trusted.
-        const authorUid = typeof data.authorUid === "string" ? data.authorUid.trim() : "";
+        // Bridge inbound (bridgeSource) must not set or overwrite lastHumanUid.
         const members = [uid, ...(Array.isArray(roomData?.memberUids) ? roomData.memberUids : [])]
           .filter((id): id is string => typeof id === "string" && id.trim() !== "")
           .map((id) => id.trim());
-        const requester = authorUid && members.includes(authorUid) ? authorUid : uid;
-        await adminDb().doc(`rooms/${roomId}`).update({ lastHumanUid: requester, lastHumanAt: Date.now() });
+        const requester = requesterAfterHumanMessage(data, members, uid);
+        if (requester) {
+          await adminDb().doc(`rooms/${roomId}`).update({ lastHumanUid: requester, lastHumanAt: Date.now() });
+        }
         await engine.onHuman(msg);
       } else await engine.onBotReply(msg);
     } catch (e) {

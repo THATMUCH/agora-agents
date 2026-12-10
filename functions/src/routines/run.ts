@@ -2,6 +2,7 @@ import { getAuth } from "firebase-admin/auth";
 import { adminDb } from "../admin.js";
 import { isAllowed } from "../access.js";
 import { apiBotDriver } from "../apiBotDriver.js";
+import { evictBridgeDeliveries } from "../bridge/deliveries.js";
 import { botCryptoKey, BOT_API_CRYPTO_KEY } from "../botSecrets.js";
 import { Engine } from "../engine.js";
 import { roomPort } from "../enginePort.js";
@@ -98,6 +99,7 @@ async function fireSchedule(id: string, now: number): Promise<void> {
 /** One pass over enabled routines. Safe to call every minute from Cloud Scheduler or the local process. */
 export async function runDueRoutines(now = Date.now()): Promise<void> {
   await evictDeliveries(now).catch((e) => console.error("routine deliveries", (e as Error).message));
+  await evictBridgeDeliveries(now).catch((e) => console.error("bridge deliveries", (e as Error).message));
   const snap = await adminDb().collection("routines").where("enabled", "==", true).get();
   for (const doc of snap.docs) {
     if (doc.data().triggerType !== "schedule") continue;

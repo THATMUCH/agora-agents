@@ -1,3 +1,4 @@
+import { notifyBridgePending } from "../bridge/notify.js";
 import { inRoom } from "../membership.js";
 import { isRoomArchived } from "../roomsLifecycle.js";
 import { requesterFromRoom } from "../messageWrite.js";
@@ -25,6 +26,34 @@ import {
   settleQuestion,
 } from "./model.js";
 import type { DocReader, PendingStore } from "./store.js";
+
+/** Optional hook after a pending request is stored (Telegram bridge notify, etc.). */
+export type PendingCreatedHook = (event: {
+  kind: "approval" | "question";
+  roomId: string;
+  agentName: string;
+  title: string;
+  summary?: string;
+  actionKind?: string;
+  expiresAt: number;
+  now: number;
+}) => void;
+
+/** Production hook: best-effort Telegram notice. Tests omit this. */
+export const bridgePendingHook: PendingCreatedHook = (event) => {
+  void notifyBridgePending(
+    {
+      kind: event.kind,
+      roomId: event.roomId,
+      agentName: event.agentName,
+      title: event.title,
+      ...(event.summary ? { summary: event.summary } : {}),
+      ...(event.actionKind ? { actionKind: event.actionKind } : {}),
+      expiresAt: event.expiresAt,
+    },
+    event.now,
+  );
+};
 
 /**
  * Pending approvals and structured questions stored as room documents.
@@ -230,7 +259,10 @@ export function publishQuestion(record: QuestionRecord): PublicQuestion {
 }
 
 export class PendingBoard {
-  constructor(private readonly store: PendingStore) {}
+  constructor(
+    private readonly store: PendingStore,
+    private readonly onCreated: PendingCreatedHook | null = null,
+  ) {}
 
   async requestApproval(bot: BotCaller, raw: unknown, now: number): Promise<{ ok: true; record: PublicApproval } | Fail> {
     const parsed = parseApprovalRequest(raw);
@@ -258,6 +290,16 @@ export class PendingBoard {
     );
     const saved = await this.insert("approval", record, plain(record), now);
     if (!saved.ok) return saved;
+    this.onCreated?.({
+      kind: "approval",
+      roomId: record.roomId,
+      agentName: record.agentName,
+      title: record.title,
+      summary: record.action.summary,
+      actionKind: record.action.kind,
+      expiresAt: record.expiresAt,
+      now,
+    });
     return { ok: true, record: publishApproval(record) };
   }
 
@@ -287,6 +329,14 @@ export class PendingBoard {
     );
     const saved = await this.insert("question", record, plain(record), now);
     if (!saved.ok) return saved;
+    this.onCreated?.({
+      kind: "question",
+      roomId: record.roomId,
+      agentName: record.agentName,
+      title: record.message,
+      expiresAt: record.expiresAt,
+      now,
+    });
     return { ok: true, record: publishQuestion(record) };
   }
 
@@ -568,8 +618,8 @@ export class PendingBoard {
   }
 }
 
-export function createPendingBoard(store: PendingStore): PendingBoard {
-  return new PendingBoard(store);
+export function createPendingBoard(store: PendingStore, onCreated: PendingCreatedHook | null = bridgePendingHook): PendingBoard {
+  return new PendingBoard(store, onCreated);
 }
 
 export { authorizeResolver };

@@ -71,7 +71,7 @@ or in a chat room.
 
 ### Sealing keys for API-connected bots
 
-Hosted deploys need a second secret that seals per-bot provider keys (Muse, OpenAI-compatible, Anthropic, Gemini, Grok — it is not a provider API key itself). The orchestrator, watchdog, and routines bind it at deploy time, so set it for every hosted instance — even if you only use MCP bots today:
+Hosted deploys need a second secret that seals per-bot provider keys (Muse, OpenAI-compatible, Anthropic, Gemini, Grok — it is not a provider API key itself) and room-bridge Telegram tokens. The orchestrator, watchdog, routines, and bridge bind it at deploy time, so set it for every hosted instance — even if you only use MCP bots today:
 
 ```bash
 # Generate once, then paste at the prompt:

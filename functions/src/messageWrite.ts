@@ -74,3 +74,19 @@ export function requesterFromRoom(
   if (owner && members.includes(owner)) return owner;
   return fallbackUid.trim() || owner;
 }
+
+/**
+ * Uid to write on lastHumanUid after a human message, or null to leave the room alone.
+ * Bridge inbound posts omit authorUid and carry bridgeSource — they must not become
+ * (or overwrite) the approval requester.
+ */
+export function requesterAfterHumanMessage(
+  data: { authorUid?: unknown; bridgeSource?: unknown },
+  members: readonly string[],
+  ownerUid: string,
+): string | null {
+  if (data.bridgeSource != null) return null;
+  const authorUid = typeof data.authorUid === "string" ? data.authorUid.trim() : "";
+  if (authorUid && members.includes(authorUid)) return authorUid;
+  return ownerUid.trim() || null;
+}

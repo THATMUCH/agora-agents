@@ -11,6 +11,7 @@ import { Denied, Login } from "./components/Login";
 import { HUMAN } from "./data/agents"; const SidePanelLazy = lazy(() => import("./components/SidePanel").then((m) => ({ default: m.SidePanel }))); function SidePanel(props: ComponentProps<typeof SidePanelLazy>) { return (<Suspense fallback={<p>Chargement…</p>}><SidePanelLazy {...props} /></Suspense>); }
 import { RoomContextView } from "./components/RoomContextView";
 import { RoomHeader } from "./components/RoomHeader";
+import { BridgePanel } from "./components/BridgePanel";
 import { RoutinesPanel } from "./components/RoutinesPanel";
 import type { RoomTab } from "./components/roomTabsLogic";
 import { SearchPanel } from "./components/SearchPanel";
@@ -73,6 +74,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [focusMessageId, setFocusMessageId] = useState<string | null>(() => takePendingSearchFocus(room.id));
+  const [bridgeOpen, setBridgeOpen] = useState(false);
   const [profileBotId, setProfileBotId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoomTab>(initialTab);
   const profileBot = state.agents.find((a) => a.id === profileBotId && (a.mode === "mcp" || a.mode === "api")) ?? null;
@@ -125,6 +127,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
         onOpenPlan={() => setPlanOpen(true)}
         onOpenRoutines={uid ? () => setRoutinesOpen(true) : undefined}
         onOpenSearch={() => setSearchOpen(true)}
+        onOpenBridge={uid ? () => setBridgeOpen(true) : undefined}
         taskCount={state.tasks.length}
         onSelectBot={setProfileBotId}
         onSignOut={onSignOut}
@@ -176,6 +179,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
           onClose={() => setRoutinesOpen(false)}
         />
       )}
+      {bridgeOpen && uid && <BridgePanel roomId={room.id} roomName={room.name} onClose={() => setBridgeOpen(false)} />}
       {planOpen && (
         <PlanBoard
           tasks={state.tasks}
