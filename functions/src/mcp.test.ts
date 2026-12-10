@@ -35,6 +35,7 @@ test("filtre de secrets", () => {
   assert.ok(containsSecret("-----BEGIN PRIVATE KEY-----"));
   assert.ok(containsSecret(TOKEN));
   assert.ok(containsSecret("sar_" + "0f".repeat(24)));
+  assert.ok(containsSecret("AKIAIOSFODNN7EXAMPLE"));
   assert.ok(!containsSecret("La page tarifs est livrée jeudi."));
   assert.equal(checkOutgoing("   ").ok, false);
   assert.equal(checkOutgoing("x".repeat(2001)).ok, false);

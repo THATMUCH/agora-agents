@@ -1,6 +1,9 @@
 import { AGENT_NAME, HUMAN_NAME } from "../config";
 import { useEffect, useState } from "react";
 import { MAX_OBJECTIVE, MAX_ROLE_LENGTH, isContextEmpty, type ContextInput } from "../data/roomContext";
+import { exportRoomSetup, setupFileName, stringifyRoomSetup } from "../data/roomSetup";
+import type { RoutineView } from "../data/routinesApi";
+import { userErrorMessage } from "../data/userError";
 import type { RoomState } from "../types";
 import { railStatus } from "./chatLogic";
 import { avancement, draftErrors, draftToInput, rulesToText, updatedLabel, type ContextDraft } from "./contextLogic";
@@ -82,18 +85,66 @@ function ContextForm({ room, draft, setDraft, onSave, onCancel }: {
  * Onglet Contexte (design v2, écran 2) : la fiche que chaque bot reçoit dans sa consigne — objectif, règles,
  * rôles dans ce salon — éditable par Admin, plus l'état d'avancement du plan et, à droite, comment les bots la reçoivent.
  */
-export function RoomContextView({ room, onSave, onSaveNote }: { room: RoomState; onSave?: (input: ContextInput) => void; onSaveNote?: (text: string, version: number) => Promise<{ ok: true; version: number; note: string } | { ok: false; error: string }> }) {
+export function RoomContextView({
+  room,
+  roomName = "salon",
+  description = "",
+  tag = "",
+  onSave,
+  onSaveNote,
+  loadRoutines,
+}: {
+  room: RoomState;
+  roomName?: string;
+  description?: string;
+  tag?: string;
+  onSave?: (input: ContextInput) => void;
+  onSaveNote?: (text: string, version: number) => Promise<{ ok: true; version: number; note: string } | { ok: false; error: string }>;
+  /** When set, export includes schedule/webhook routine shapes without secrets. */
+  loadRoutines?: () => Promise<RoutineView[]>;
+}) {
   const now = useNow(10_000);
   const ctx = room.context;
   const empty = isContextEmpty(ctx);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ContextDraft>({ objective: "", rulesText: "", roles: {} });
+  const [exportError, setExportError] = useState("");
+  const [exporting, setExporting] = useState(false);
   const { rows, doneCount } = avancement(room.tasks, room.agents);
   const updated = updatedLabel(ctx, room.agents, now);
 
   const startEdit = () => {
     setDraft({ objective: ctx.objective, rulesText: rulesToText(ctx.rules), roles: { ...ctx.roles } });
     setEditing(true);
+  };
+
+  const exportSetup = async () => {
+    setExportError("");
+    setExporting(true);
+    try {
+      const routines = loadRoutines ? await loadRoutines() : [];
+      const setup = exportRoomSetup({
+        name: roomName,
+        description,
+        tag,
+        context: room.context,
+        skills: room.skills,
+        note: room.shared.note,
+        agents: room.agents,
+        routines,
+      });
+      const blob = new Blob([stringifyRoomSetup(setup)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = setupFileName(roomName);
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setExportError(userErrorMessage(e));
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -104,12 +155,24 @@ export function RoomContextView({ room, onSave, onSaveNote }: { room: RoomState;
             <h3 className="context-title">Contexte du salon</h3>
             <p className="context-intro">La fiche que chaque bot reçoit dans sa consigne. Un salon, un contexte : rien ne traverse d'un salon à l'autre.</p>
           </div>
-          {onSave && !editing && (
-            <button type="button" className="btn-dark" onClick={startEdit}>
-              Modifier le contexte
-            </button>
+          {!editing && (
+            <div className="context-head__actions">
+              <button type="button" className="btn-light" disabled={exporting} onClick={() => void exportSetup()}>
+                {exporting ? "Export…" : "Exporter la configuration"}
+              </button>
+              {onSave && (
+                <button type="button" className="btn-dark" onClick={startEdit}>
+                  Modifier le contexte
+                </button>
+              )}
+            </div>
           )}
         </div>
+        {exportError && (
+          <p className="room-new__error" role="alert">
+            {exportError}
+          </p>
+        )}
 
         {editing && onSave ? (
           <ContextForm

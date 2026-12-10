@@ -4,6 +4,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /AIza[0-9A-Za-z_-]{30,}/, // clé Google
   /\bsk-[A-Za-z0-9_-]{20,}/, // clés de type OpenAI / Anthropic
   /\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}/, // jetons GitHub
+  /\bAKIA[0-9A-Z]{16}\b/, // clé d'accès AWS
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bsa[bcr]_[0-9a-f]{32,}\b/, // jeton, code ou renouvellement de connexion d'un bot
 ];
