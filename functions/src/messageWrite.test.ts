@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   cleanMemberUids,
   humanMessageCreate,
+  requesterAfterHumanMessage,
   requesterFromRoom,
 } from "./messageWrite.js";
 
@@ -32,6 +33,17 @@ test("requesterFromRoom uses lastHumanUid only when still a member; never client
   assert.equal(requesterFromRoom({ ownerUid: "owner" }, members, "owner"), "owner");
   // Forged message authorUid on a doc is irrelevant: this helper never reads messages.
   assert.equal(requesterFromRoom({ lastHumanUid: "mallory", ownerUid: "owner" }, ["owner", "alice"], "owner"), "owner");
+});
+
+test("requesterAfterHumanMessage skips bridge inbound; uses member authorUid otherwise", () => {
+  const members = ["owner", "alice"];
+  assert.equal(
+    requesterAfterHumanMessage({ bridgeSource: { provider: "telegram" }, authorUid: "alice" }, members, "owner"),
+    null,
+  );
+  assert.equal(requesterAfterHumanMessage({ authorUid: "alice" }, members, "owner"), "alice");
+  assert.equal(requesterAfterHumanMessage({ authorUid: "gone" }, members, "owner"), "owner");
+  assert.equal(requesterAfterHumanMessage({}, members, "owner"), "owner");
 });
 
 test("cleanMemberUids rejects non-strings, duplicates, owner, and oversize lists", () => {

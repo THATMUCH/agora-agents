@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Each account only sees its own rooms and bots, or rooms where it is listed in memberUids.
-// Bot connections (oauth_*) and sealed API keys (bot_secrets) are never readable from the browser.
+// Bot connections (oauth_*), sealed API keys (bot_secrets), and bridge tokens (bridge_secrets)
+// are never readable from the browser. rooms/{id}.bridge is server-written only.
 // On users/{uid}, the client may only change inboxReadIds (items already read).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -46,7 +47,7 @@ service cloud.firestore {
       allow create, delete: if false;
       allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
         || request.auth.uid in resource.data.get('memberUids', []));
-      // Rename / archive stay owner-only. lastHumanUid / lastHumanAt / share / shared are server-only.
+      // Rename / archive stay owner-only. lastHumanUid / lastHumanAt / share / shared / bridge are server-only.
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.name is string
@@ -66,6 +67,7 @@ service cloud.firestore {
         ))
         && resource.data.get('shared', null) == request.resource.data.get('shared', null)
         && resource.data.get('share', null) == request.resource.data.get('share', null)
+        && resource.data.get('bridge', null) == request.resource.data.get('bridge', null)
         && resource.data.get('lastHumanUid', null) == request.resource.data.get('lastHumanUid', null)
         && resource.data.get('lastHumanAt', null) == request.resource.data.get('lastHumanAt', null);
 

@@ -79,6 +79,13 @@
         }
       },
       {
+        "source": "/bridge/telegram/**",
+        "function": {
+          "functionId": "telegramBridgeWebhook",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "/share/**",
         "function": {
           "functionId": "roomShare",

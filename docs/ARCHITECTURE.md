@@ -15,7 +15,8 @@
 ## Data
 
 `rooms/{id}` (with `messages`, `memory`, `skills`, `tasks`, `presence`, and a `shared` note plus work log), `bots/{id}`, `users/{uid}`, and
-server-only collections for OAuth, launcher tokens, sealed bot API keys (`bot_secrets`), and admission counters (`admission_counters`, written only by the server).
+server-only collections for OAuth, launcher tokens, sealed bot API keys (`bot_secrets`), sealed room-bridge credentials (`bridge_secrets`), and admission counters (`admission_counters`, written only by the server).
+Optional per-room Telegram bridge flags live on `rooms/{id}.bridge` (enabled off by default; the client cannot write that field). See [BRIDGE.md](BRIDGE.md).
 A bot document may set `mode: "api"` with `provider` / `model` / `hasApiKey` (and optional `baseUrl` for OpenAI-compatible); the plaintext key never leaves `bot_secrets`. Custom base URLs are checked for SSRF (`functions/src/providers/ssrf.ts`) on save and again before every request (IPv4/IPv6 including mapped/NAT64/6to4; DNS pinned via undici): https only in cloud mode; private / loopback addresses only when `AGORA_LOCAL=1` (refused if `K_SERVICE` / `FUNCTION_TARGET` is set).
 
 The id `human` stands for the account owner and `orchestrator` for the orchestrator; display names are settings.

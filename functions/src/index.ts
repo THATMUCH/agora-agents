@@ -8,6 +8,13 @@ export { archiveRoomCall as archiveRoom, createRoomCall as createRoom, deleteRoo
 export { listPending, resolvePending } from "./pendingHttp.js";
 export { saveSharedNote } from "./sharedHttp.js";
 export {
+  clearRoomBridge,
+  configureRoomBridge,
+  getRoomBridge,
+  setRoomBridgeEnabled,
+  telegramBridgeWebhook,
+} from "./bridgeHttp.js";
+export {
   disableRoomShareCall as disableRoomShare,
   enableRoomShareCall as enableRoomShare,
   exportRoomShareCall as exportRoomShare,
