@@ -1,31 +1,47 @@
 /**
  * Busy-input modes: what happens when a human writes while a bot holds the floor.
  * Interrupt is the default for existing rooms (omit busyInputDefault).
+ * Queue and steer are stored on the room turn by the sendWhileBusy callable;
+ * clients never write turn.* or non-text message kinds.
  */
+
+import { MAX_HUMAN_MESSAGE_TEXT } from "./messageWrite.js";
 
 /** Cap on queued human messages waiting for the current round to finish. */
 export const MAX_QUEUED_HUMAN = 3;
 
 export type BusyInputMode = "interrupt" | "queue" | "steer";
 
+/** Item waiting on turn.queuedHuman until the round ends. */
 export interface QueuedHuman {
   id: string;
   text: string;
+  authorUid: string;
   targets?: string[];
+  threadId?: string;
   ts: number;
 }
 
+/** Mid-turn note for the MCP bot that holds the floor (turn.steers). */
 export interface SteerNote {
   id: string;
   text: string;
+  authorUid: string;
   ts: number;
 }
 
 const MODES = new Set<BusyInputMode>(["interrupt", "queue", "steer"]);
+const UID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 /** Absent or unknown → interrupt (unchanged behaviour for old rooms). */
 export function normalizeBusyInputDefault(raw: unknown): BusyInputMode {
   return typeof raw === "string" && MODES.has(raw as BusyInputMode) ? (raw as BusyInputMode) : "interrupt";
+}
+
+/** True while a bot or Maestro holds the floor (composer shows busy modes). */
+export function turnIsBusy(turn: { state?: unknown } | null | undefined): boolean {
+  const state = typeof turn?.state === "string" ? turn.state : "idle";
+  return state === "waiting_bot" || state === "summarizing";
 }
 
 /**
@@ -58,7 +74,14 @@ export function appendQueuedHuman(queue: QueuedHuman[] | undefined, item: Queued
   return { ok: true, queue: [...current, item] };
 }
 
-/** Strip unknown shapes from stored turn.queuedHuman / turn.steers. */
+function cleanTargets(raw: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return undefined;
+  const targets = raw.filter((id): id is string => typeof id === "string" && UID_RE.test(id)).slice(0, 20);
+  return targets.length ? targets : undefined;
+}
+
+/** Strip unknown shapes from stored turn.queuedHuman. */
 export function cleanQueuedHuman(raw: unknown): QueuedHuman[] {
   if (!Array.isArray(raw)) return [];
   const out: QueuedHuman[] = [];
@@ -66,12 +89,20 @@ export function cleanQueuedHuman(raw: unknown): QueuedHuman[] {
     if (!item || typeof item !== "object") continue;
     const id = typeof (item as QueuedHuman).id === "string" ? (item as QueuedHuman).id.trim() : "";
     const text = typeof (item as QueuedHuman).text === "string" ? (item as QueuedHuman).text.trim() : "";
+    const authorUid = typeof (item as QueuedHuman).authorUid === "string" ? (item as QueuedHuman).authorUid.trim() : "";
     const ts = Number((item as QueuedHuman).ts) || 0;
-    if (!id || !text) continue;
-    const targets = Array.isArray((item as QueuedHuman).targets)
-      ? (item as QueuedHuman).targets!.filter((t): t is string => typeof t === "string" && !!t.trim())
-      : undefined;
-    out.push({ id, text, ts, ...(targets?.length ? { targets } : {}) });
+    if (!id || !text || !authorUid || !UID_RE.test(authorUid)) continue;
+    const targets = cleanTargets((item as QueuedHuman).targets);
+    const rawThread = (item as QueuedHuman).threadId;
+    const threadId = typeof rawThread === "string" ? rawThread.trim() : "";
+    out.push({
+      id,
+      text,
+      authorUid,
+      ts,
+      ...(targets?.length ? { targets } : {}),
+      ...(threadId ? { threadId } : {}),
+    });
     if (out.length >= MAX_QUEUED_HUMAN) break;
   }
   return out;
@@ -84,11 +115,21 @@ export function cleanSteerNotes(raw: unknown): SteerNote[] {
     if (!item || typeof item !== "object") continue;
     const id = typeof (item as SteerNote).id === "string" ? (item as SteerNote).id.trim() : "";
     const text = typeof (item as SteerNote).text === "string" ? (item as SteerNote).text.trim() : "";
+    const authorUid = typeof (item as SteerNote).authorUid === "string" ? (item as SteerNote).authorUid.trim() : "";
     const ts = Number((item as SteerNote).ts) || 0;
-    if (!id || !text) continue;
-    out.push({ id, text, ts });
+    if (!id || !text || !authorUid || !UID_RE.test(authorUid)) continue;
+    out.push({ id, text, authorUid, ts });
   }
   return out;
+}
+
+/** Validate text for a busy-input enqueue (same size as humanMessageCreate; secrets refused). */
+export function cleanBusyText(raw: unknown, containsSecret: (t: string) => boolean): { ok: true; text: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") return { ok: false, error: "Invalid message text." };
+  const text = raw.trim();
+  if (!text || text.length > MAX_HUMAN_MESSAGE_TEXT) return { ok: false, error: "Invalid message text." };
+  if (containsSecret(text)) return { ok: false, error: "Refused: the message looks like a secret (key, token). No secrets in the room." };
+  return { ok: true, text };
 }
 
 /** Payload MCP bots see: clearly labelled as coming from the human. */

@@ -96,13 +96,19 @@ export function roomPort(roomId: string, uid: string): RoomPort {
       });
     },
 
-    async promoteQueued(id) {
-      const msg = ref.collection("messages").doc(id);
-      const snap = await msg.get();
-      if (!snap.exists) return;
-      const data = snap.data();
-      if (data?.authorId !== "human" || data?.kind !== "queued") return;
-      await msg.update({ kind: "text" });
+    async postHuman(m) {
+      const turn = asTurn((await ref.get()).data()?.turn);
+      const threadId = m.threadId || turn.threadId || undefined;
+      const ts = typeof m.ts === "number" && Number.isFinite(m.ts) ? m.ts : Date.now();
+      await ref.collection("messages").doc(m.id).set({
+        authorId: "human",
+        authorUid: m.authorUid,
+        kind: "text",
+        text: m.text,
+        ts,
+        ...(m.targets?.length ? { targets: m.targets } : {}),
+        ...(threadId ? { threadId } : {}),
+      });
     },
 
     async tasks(): Promise<PlanTask[]> {

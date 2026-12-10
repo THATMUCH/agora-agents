@@ -46,21 +46,23 @@ orchestrator engine changes it, always through conditional (transactional) updat
 - **Stale or late answers are dropped.** Each human *text* message increments `epoch`; steps of an older round stop
   without writing. A reply from a bot that no longer holds the floor is ignored.
 - **Busy input (interrupt / queue / steer).** While a bot holds the floor, the composer can choose how a new human
-  message is delivered (`functions/src/busyInput.ts`). **Interrupt** (default, and the only behaviour when the room
-  is idle) is unchanged: a `kind: "text"` message starts a new round. **Queue** stores up to
-  `MAX_QUEUED_HUMAN` (3) items on `turn.queuedHuman` as `kind: "queued"` messages; when the round ends
-  (`release` or watchdog without relay), the first queued message is promoted to `kind: "text"` and starts
-  exactly one next round (FIFO). **Steer** stores a note on `turn.steers` as `kind: "steer"` without touching
-  `epoch` or `turnsSinceHuman`; an MCP bot receives `human_steer` on its next `set_status`, `work_note` or
-  `read_room`. API bots and Maestro thinking cannot be steered mid-request and fall back to queue. Rooms may set
-  `busyInputDefault`. A bot cannot write a steer (client human path only; MCP `post` always writes `kind: "text"`).
+  message is delivered (`functions/src/busyInput.ts`). **Interrupt / Replace** (default, and the only behaviour when
+  the room is idle) is a normal `kind: "text"` human message: it starts a new round and clears any queue/steers.
+  The Stop button uses the `interruptRoom` callable (transactional; any member; clears `queuedHuman` / `steers`).
+  **Queue** and **Steer** go through the `sendWhileBusy` callable (hosted + local): one transaction appends to
+  `turn.queuedHuman` or `turn.steers` with a server-set `authorUid`. Clients never write `turn.*` or non-text kinds.
+  Cap: `MAX_QUEUED_HUMAN` (3). When the round ends (`release` or watchdog without relay), the engine posts a normal
+  server-side `kind: "text"` human message with the stored `authorUid` / `targets` / `threadId` and starts exactly
+  one next round (FIFO). **Steer** does not touch `epoch` or `turnsSinceHuman`; an MCP bot receives `human_steer`
+  on its next `set_status`, `work_note` or `read_room`. API bots and Maestro thinking fall back to queue. Rooms may
+  set owner-only `busyInputDefault`. A steer cannot resolve an approval.
 - **Silent bots do not block the room.** The watchdog (`orchestratorWatchdog` in
   `functions/src/orchestratorTriggers.ts`, every minute, `Engine.checkTimeout`) gives the floor back to the human
   after 90 s without an answer (longer, up to 10 minutes, for a bot that reports its activity with `set_status`).
   It may hand the request to one other available bot instead, at most once per round and within the 5-turn limit.
   A steer does not extend the watchdog clock (`since` / activity stay as they are).
 - The orchestrator's own messages, notes and cards never trigger a new step (`orchestratorOnMessage`).
-  Queued and steer messages are also ignored by the create trigger (`kind !== "text"`).
+  Queue drain posts a real human text message with `handled` already set, so the create trigger's `onHuman` is a no-op.
 - **The shared work log is not a message.** `work_start`, `work_note` and `work_done` update `rooms/{id}.shared` inside a transaction. They do not create a document under `messages`, so they do not start a turn. See [SHARED-CONTEXT.md](SHARED-CONTEXT.md).
 
 The engine rules are tested in `functions/src/engine.test.ts`.

@@ -1,9 +1,12 @@
 import { resolveAgentTargetIds } from "./agentMentions.js";
+import { cleanQueuedHuman, type QueuedHuman, type SteerNote } from "./busyInput.js";
 import { AGENT_NAME, HUMAN_NAME } from "./config.js";
 import { planRoutineTurn, type RoutineGrant } from "./routines/turn.js";
 import { contextToText, type RoomContext } from "./roomContext.js";
 import { formatPlan, isStatusRequest, mergeTasks, type PlanOps, type PlanTask, type TaskDraft } from "./plan.js";
 import { formatRestLabel, restFrom, type RestState } from "./rest.js";
+
+export type { QueuedHuman, SteerNote };
 
 /**
  * Moteur de Maestro, côté serveur. Plus rien ne dépend d'une page ouverte : chaque étape est déclenchée par un
@@ -42,13 +45,23 @@ export interface Turn {
   handled: string | null;
   lastSpeakerId: string | null;
   errEpoch: number;
-  /** Vrai quand une routine a donné ce tour : la réponse du bot rend la main, sans relais. */
+  /** True when a routine granted this turn: the bot reply returns the floor, no relay. */
   routineHold?: boolean;
   /**
    * Active reply thread (root message id) for posts in this room turn.
    * Floor, epoch and the 5-turn limit stay per room — never per thread.
    */
   threadId?: string | null;
+  /**
+   * Human messages waiting for the current round to finish (queue mode).
+   * Cap: MAX_QUEUED_HUMAN. Written only by sendWhileBusy; drained by release.
+   */
+  queuedHuman?: QueuedHuman[];
+  /**
+   * Mid-turn notes for the MCP bot that holds the floor (steer mode).
+   * Delivered on set_status / work_note / read_room; never resets turnsSinceHuman or epoch.
+   */
+  steers?: SteerNote[];
 }
 
 export const IDLE_TURN: Turn = {
@@ -62,6 +75,8 @@ export const IDLE_TURN: Turn = {
   lastSpeakerId: null,
   errEpoch: -1,
   threadId: null,
+  queuedHuman: [],
+  steers: [],
 };
 
 export interface BotInfo {
@@ -130,23 +145,29 @@ export interface Brain {
 }
 
 export interface RoomPort {
-  /** Mise à jour atomique du tour : `fn` reçoit l'état actuel et renvoie le changement, ou null pour ne rien faire. */
+  /** Atomic turn update: `fn` returns the patch, or null to leave the turn unchanged. */
   update(fn: (t: Turn) => Partial<Turn> | null): Promise<Turn | null>;
   turn(): Promise<Turn>;
   messages(): Promise<Msg[]>;
   /** One message by id; null when missing. Keeps a thread root available outside the recent window. */
   message(id: string): Promise<Msg | null>;
   bots(): Promise<BotInfo[]>;
-  /** Écrit un message au nom de Maestro. Optional threadId keeps proposals/notes inside the active reply thread. */
+  /** Write a message as Maestro. Optional threadId keeps proposals/notes inside the active reply thread. */
   post(m: { kind: "text" | "system" | "proposal"; text: string; status?: "pending"; threadId?: string }): Promise<void>;
+  /**
+   * Write a normal human text message (queue drain). Uses the stored authorUid so
+   * lastHumanUid / approvals routing stay correct. Create-trigger onHuman is a no-op
+   * when handled already equals this id.
+   */
+  postHuman(m: { id: string; text: string; authorUid: string; targets?: string[]; threadId?: string; ts?: number }): Promise<void>;
   addFact(f: { text: string; source: string; kind?: string }): Promise<void>;
-  /** Contexte du salon (objectif, règles, rôles) ; null = aucun. */
+  /** Room fiche (objective, rules, roles); null = none. */
   context(): Promise<RoomContext | null>;
-  /** Note partagée (context.md). Vide si le salon n'en a pas. */
+  /** Shared note (context.md). Empty when the room has none. */
   sharedNote(): Promise<string>;
-  /** Règles durables de la mémoire (faits de type « rule »). */
+  /** Durable rules from shared memory. */
   rules(): Promise<string[]>;
-  /** Le plan du projet de ce salon */
+  /** Project plan for this room. */
   tasks(): Promise<PlanTask[]>;
   saveTasks(ops: PlanOps): Promise<void>;
 }
@@ -186,9 +207,9 @@ export const mentionsName = (text: string, name: string) => {
   return new RegExp(`(^|\\s)@${escaped}(?![\\p{L}\\p{N}])`, "iu").test(text);
 };
 
-/** La « session » = tout ce qui suit la dernière demande de l'humain (elle comprise). */
+/** The "session" = everything after the last human text message (included). */
 export function sessionMessages(messages: Msg[]): Msg[] {
-  const lastHuman = messages.map((m) => m.authorId === "human").lastIndexOf(true);
+  const lastHuman = messages.map((m) => m.authorId === "human" && m.kind === "text").lastIndexOf(true);
   return lastHuman < 0 ? messages : messages.slice(lastHuman);
 }
 
@@ -208,7 +229,7 @@ export class Engine {
 
   // ---------- entrées ----------
 
-  /** Nouvelle demande de l'humain : elle prend la main sur tout ce qui était en cours. */
+  /** New human text: takes over anything in progress (interrupt). Clears queue and steers. */
   async onHuman(msg: Msg): Promise<void> {
     const t = await this.port.update((t) =>
       t.handled === msg.id
@@ -225,32 +246,36 @@ export class Engine {
             lastSpeakerId: null,
             // Floor stays per room; threadId only scopes bot context and where replies are written.
             threadId: msg.threadId || null,
+            queuedHuman: [],
+            steers: [],
           },
     );
-    if (!t) return; // déjà traité (livraison en double)
+    if (!t) return; // already handled (duplicate delivery)
+    await this.runHumanRound(msg, t.epoch);
+  }
+
+  /** Shared path after a human round has been claimed on `turn` (onHuman or queue drain). */
+  private async runHumanRound(msg: Pick<Msg, "text" | "targets" | "threadId">, epoch: number): Promise<void> {
     const bots = await this.port.bots();
-    // Un bot en repos ne reçoit jamais la parole, même mentionné : la demande reste dans le fil et lui sera présentée à son retour.
     const mentioned = this.addressedBot(msg.text, bots, msg.targets);
     const rest = mentioned ? this.rest(mentioned) : null;
     if (mentioned && rest) {
       await this.note(`${mentioned.name} est en repos ${formatRestLabel(rest.until, this.now())}${rest.reason ? ` (${rest.reason})` : ""} : ta demande reste dans le fil, elle lui sera présentée à son retour.`);
-      await this.release(t.epoch);
+      await this.release(epoch);
       return;
     }
-    // « Où on en est ? » : Maestro répond lui-même avec le plan, sans donner la parole à un bot (sauf si un bot est mentionné).
     if (isStatusRequest(msg.text) && !mentioned) {
       const names = Object.fromEntries(bots.map((b) => [b.id, b.name]));
       await this.port.post({ kind: "text", text: formatPlan(await this.port.tasks(), names) });
-      await this.release(t.epoch);
+      await this.release(epoch);
       return;
     }
-    // @Maestro seule (sans bot mentionné) : il répond lui-même, en chef de projet, sans donner la parole à un bot.
     if (mentionsName(msg.text, AGENT_NAME) && !mentioned) {
-      await this.answerDirectly(t.epoch, bots);
+      await this.answerDirectly(epoch, bots);
       return;
     }
-    const first = await this.pickFirstSpeaker(msg.text, bots, t.epoch, msg.targets);
-    await this.proceed(t.epoch, first, 0, bots);
+    const first = await this.pickFirstSpeaker(msg.text, bots, epoch, msg.targets);
+    await this.proceed(epoch, first, 0, bots);
   }
 
   /** Un bot vient de poster sa réponse (le serveur MCP a libéré la parole). */
@@ -282,6 +307,7 @@ export class Engine {
     let who: string | null = null;
     let orchestratorStuck = false;
     let relay: BotInfo | null = null;
+    let drained: QueuedHuman | null = null;
     const bots = await this.port.bots();
     const alreadyRelayed = sessionMessages(await this.port.messages()).some((m) => m.kind === "system" && m.text.includes(RELAY_MARK));
     const t = await this.port.update((t) => {
@@ -293,29 +319,43 @@ export class Engine {
       relay = stuck || alreadyRelayed || t.turnsSinceHuman + 1 >= MAX_TURNS_WITHOUT_HUMAN ? null : (bots.find((b) => b.id !== t.speakerId && this.isAvailable(b)) ?? null);
       if (relay) {
         const next: BotInfo = relay;
-        // Le relais compte comme un tour : la limite des 5 tours sans humain borne les relais.
-        return { state: "waiting_bot", speakerId: next.id, lastSpeakerId: next.id, turnsSinceHuman: t.turnsSinceHuman + 1, instruction: relayInstruction(t.instruction), epoch: t.epoch + 1, since: this.now() };
+        return { state: "waiting_bot", speakerId: next.id, lastSpeakerId: next.id, turnsSinceHuman: t.turnsSinceHuman + 1, instruction: relayInstruction(t.instruction), epoch: t.epoch + 1, since: this.now(), steers: [] };
       }
-      return { state: "waiting_human", speakerId: null, instruction: null, epoch: t.epoch + 1, since: this.now() };
+      const queue = cleanQueuedHuman(t.queuedHuman);
+      if (queue.length > 0) {
+        const item = queue[0];
+        drained = item;
+        return {
+          state: "waiting_bot",
+          speakerId: "orchestrator",
+          instruction: null,
+          routineHold: false,
+          turnsSinceHuman: 0,
+          epoch: t.epoch + 1,
+          since: this.now(),
+          handled: item.id,
+          lastSpeakerId: null,
+          threadId: item.threadId || null,
+          queuedHuman: queue.slice(1),
+          steers: [],
+        };
+      }
+      return { state: "waiting_human", speakerId: null, instruction: null, epoch: t.epoch + 1, since: this.now(), steers: [] };
     });
     if (!t) return false;
     const name = await this.nameOf(who!);
     const next = relay as BotInfo | null;
     if (next) {
       await this.note(`${name} ne répond plus, ${next.name} ${RELAY_MARK} (même demande, reprends depuis le fil).`);
-      // Relay grants the floor outside proceed: drive API bots here too.
       if (next.mode === "api") await this.runApiDriver(next, t.instruction, t.epoch);
     } else {
       await this.note(orchestratorStuck ? `tour interrompu (un incident côté serveur). La main est à ${HUMAN_NAME}.` : `${name} n'a pas répondu (est-il connecté ?). La main est à ${HUMAN_NAME}.`);
+      const item = drained as QueuedHuman | null;
+      if (item) await this.drainQueued(item, t.epoch);
     }
     return true;
   }
 
-  /**
-   * Une routine demande la parole pour un bot. Elle n'écrit jamais à sa place :
-   * le bot poste ensuite avec `postIfTurn`, une seule fois, puis la main revient à l'humain.
-   * API bots are driven here (they do not poll MCP).
-   */
   async grantRoutine(input: { botId: string; name: string; text: string; firedAt: number; ttlMs?: number; dedupeKey: string }): Promise<RoutineGrant> {
     const found = (await this.port.bots()).find((b) => b.id === input.botId);
     const bot = found ? { id: found.id, name: found.name, online: this.isOnline(found), resting: this.rest(found) !== null } : undefined;
@@ -576,15 +616,55 @@ export class Engine {
     return undefined;
   }
 
-  /** La session `epoch` est-elle toujours la session courante ? */
+  /** Is session `epoch` still the current session? */
   private async current(epoch: number) {
     return (await this.port.turn()).epoch === epoch;
   }
 
+  /**
+   * End the current round. If human messages were queued, start exactly one next
+   * round from the first item (FIFO); remaining items stay queued. Clears steers.
+   */
   private async release(epoch: number): Promise<void> {
-    await this.port.update((t) =>
-      t.epoch === epoch ? { state: "waiting_human", speakerId: null, instruction: null, routineHold: false, threadId: null, since: this.now() } : null,
-    );
+    let drained: QueuedHuman | null = null;
+    const t = await this.port.update((t) => {
+      if (t.epoch !== epoch) return null;
+      const queue = cleanQueuedHuman(t.queuedHuman);
+      if (queue.length > 0) {
+        const item = queue[0];
+        drained = item;
+        return {
+          state: "waiting_bot",
+          speakerId: "orchestrator",
+          instruction: null,
+          routineHold: false,
+          turnsSinceHuman: 0,
+          epoch: t.epoch + 1,
+          since: this.now(),
+          handled: item.id,
+          lastSpeakerId: null,
+          threadId: item.threadId || null,
+          queuedHuman: queue.slice(1),
+          steers: [],
+        };
+      }
+      return { state: "waiting_human", speakerId: null, instruction: null, routineHold: false, threadId: null, since: this.now(), steers: [] };
+    });
+    const item = drained as QueuedHuman | null;
+    if (t && item) await this.drainQueued(item, t.epoch);
+  }
+
+  /** Post the queued item as a normal human text message, then continue the round. */
+  private async drainQueued(item: QueuedHuman, epoch: number): Promise<void> {
+    await this.port.postHuman({
+      id: item.id,
+      text: item.text,
+      authorUid: item.authorUid,
+      ts: item.ts,
+      ...(item.targets?.length ? { targets: item.targets } : {}),
+      ...(item.threadId ? { threadId: item.threadId } : {}),
+    });
+    await this.runHumanRound(item, epoch);
   }
 
   private async note(text: string) {

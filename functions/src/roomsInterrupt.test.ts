@@ -15,12 +15,14 @@ test("mayInterrupt is false when the human already has the floor", () => {
   assert.equal(mayInterrupt({ state: "summarizing" }), true);
 });
 
-test("interruptTurnPatch bumps epoch and clears the speaker", () => {
-  assert.deepEqual(interruptTurnPatch({ state: "waiting_bot", speakerId: "atlas", epoch: 3 }), {
+test("interruptTurnPatch bumps epoch, clears the speaker, and drops queue/steers", () => {
+  assert.deepEqual(interruptTurnPatch({ state: "waiting_bot", speakerId: "atlas", epoch: 3, queuedHuman: [{ id: "q" }], steers: [{ id: "s" }] }), {
     state: "waiting_human",
     speakerId: null,
     instruction: null,
     epoch: 4,
+    queuedHuman: [],
+    steers: [],
   });
   assert.equal(interruptSystemText("Maestro", "Admin"), "Maestro · tour interrompu, la main est à Admin.");
 });
@@ -112,4 +114,37 @@ test("interruptRoomFor re-reads the turn inside the transaction", async () => {
   const result = await interruptRoomFor(db, "owner", "room1", 1);
   assert.deepEqual(result, { ok: true, skipped: true });
   assert.equal(reads, 1);
+});
+
+test("interruptRoomFor clears queuedHuman and steers in the same transaction", async () => {
+  let turn: Record<string, unknown> = {
+    state: "waiting_bot",
+    speakerId: "atlas",
+    epoch: 1,
+    queuedHuman: [{ id: "q1", text: "later", authorUid: "alice", ts: 1 }],
+    steers: [{ id: "s1", text: "note", authorUid: "alice", ts: 1 }],
+  };
+  const db: InterruptDb = {
+    doc(path: string) {
+      return { path };
+    },
+    async runTransaction(fn) {
+      return fn({
+        async get() {
+          return { exists: true, data: () => ({ ownerUid: "owner", memberUids: ["alice"], turn: { ...turn } }) };
+        },
+        update(_ref, data) {
+          for (const [key, value] of Object.entries(data)) {
+            if (key.startsWith("turn.")) turn[key.slice(5)] = value;
+          }
+        },
+        set() {},
+      });
+    },
+  };
+  const done = await interruptRoomFor(db, "alice", "room1", 9_000);
+  assert.equal(done.ok, true);
+  assert.deepEqual(turn.queuedHuman, []);
+  assert.deepEqual(turn.steers, []);
+  assert.equal(turn.epoch, 2);
 });

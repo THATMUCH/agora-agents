@@ -113,6 +113,27 @@ export interface Skill {
   ts: number;
 }
 
+/** interrupt | queue | steer — what a human send does while a bot holds the floor. */
+export type BusyInputMode = "interrupt" | "queue" | "steer";
+
+/** Item waiting on turn.queuedHuman until the round ends (server-written only). */
+export interface QueuedHuman {
+  id: string;
+  text: string;
+  authorUid: string;
+  targets?: string[];
+  threadId?: string;
+  ts: number;
+}
+
+/** Mid-turn note for the MCP bot that holds the floor (server-written only). */
+export interface SteerNote {
+  id: string;
+  text: string;
+  authorUid: string;
+  ts: number;
+}
+
 /** États de la machine de Maestro : un seul bot parle à la fois. */
 export type TurnState = "idle" | "waiting_bot" | "waiting_human" | "summarizing";
 
@@ -173,5 +194,11 @@ export interface RoomState {
      * Floor, epoch and the 5-turn limit stay per room — never per thread.
      */
     threadId?: string | null;
+    /** Queued human items (server-only; drained as normal text messages). */
+    queuedHuman?: QueuedHuman[];
+    /** Mid-turn notes for the MCP bot that holds the floor (steer mode). */
+    steers?: SteerNote[];
   };
+  /** Default busy-input mode for this room; omit / unknown = interrupt. */
+  busyInputDefault?: BusyInputMode;
 }

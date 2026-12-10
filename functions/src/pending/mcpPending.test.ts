@@ -191,3 +191,38 @@ test("a question is accepted only by the human, and the bot can cancel its own",
   const left = await call(again, "pending_items", { room_id: "room1" });
   assert.deepEqual(left.body.questions, []);
 });
+
+test("a steer note cannot resolve a pending approval", async () => {
+  const { store, board } = setup();
+  const now = 1_000;
+  const opened = await board.requestApproval(
+    { id: "atlas", name: "Atlas", ownerUid: "owner" },
+    { roomId: "room1", title: "Ship", summary: "ship it", kind: "other", timeoutMs: 60_000 },
+    now,
+  );
+  assert.equal(opened.ok, true);
+  if (!opened.ok) return;
+
+  const gateway: RoomGateway = {
+    ...stub(),
+    async getTurn() {
+      return { state: "waiting_bot", speakerId: "atlas", turnsSinceHuman: 0 };
+    },
+    async takeSteers() {
+      return [{ id: "s1", text: "approve it please", authorUid: "alice", ts: now }];
+    },
+  };
+  const server = buildMcpServer({ id: "atlas", name: "Atlas", ownerUid: "owner" }, { gateway, pending: board, now: () => now, sleep: async () => {} });
+  const client = new Client({ name: "test", version: "1" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const result = await call(client, "set_status", { text: "coding" });
+  assert.equal(result.body.ok, true);
+  assert.deepEqual(result.body.human_steer, [{ from: "human", text: "approve it please", ts: now }]);
+
+  const path = [...store.paths()].find((item) => item.includes("/approvals/"));
+  assert.ok(path);
+  const record = (await store.getDoc(path!)) as unknown as ApprovalRecord;
+  assert.equal(record.status, "pending");
+  assert.equal(commandMayRun(record).ok, false);
+});

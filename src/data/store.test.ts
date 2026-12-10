@@ -23,10 +23,19 @@ describe("écrire et interrompre (Maestro, elle, répond côté serveur)", () =>
 
   it("Interrompre : rend la main, change d'epoch (périme le serveur) et le dit", () => {
     const store = fresh();
-    store.setTurn({ state: "waiting_bot", speakerId: "atlas", instruction: "Atlas, vas-y.", epoch: 3 });
+    store.setTurn({
+      state: "waiting_bot",
+      speakerId: "atlas",
+      instruction: "Atlas, vas-y.",
+      epoch: 3,
+      queuedHuman: [{ id: "q1", text: "later", authorUid: "local", ts: 1 }],
+      steers: [{ id: "s1", text: "note", authorUid: "local", ts: 1 }],
+    });
     interruptRoom(store);
     const t = store.getSnapshot().turn;
     expect([t.state, t.speakerId, t.instruction, t.epoch]).toEqual(["waiting_human", null, null, 4]);
+    expect(t.queuedHuman).toEqual([]);
+    expect(t.steers).toEqual([]);
     expect(store.getSnapshot().messages.at(-1)?.text).toBe("Maestro · tour interrompu, la main est à Admin.");
   });
 
@@ -34,6 +43,27 @@ describe("écrire et interrompre (Maestro, elle, répond côté serveur)", () =>
     const store = fresh();
     interruptRoom(store);
     expect(store.getSnapshot().messages).toEqual([]);
+  });
+
+  it("queue while busy appends to turn without a transcript message", () => {
+    const store = fresh();
+    store.setTurn({ state: "waiting_bot", speakerId: "atlas", epoch: 1 });
+    const result = sendHumanMessage(store, "also handle leap years", "queue");
+    expect(result.ok).toBe(true);
+    expect(store.getSnapshot().messages.filter((m) => m.authorId === "human")).toEqual([]);
+    expect(store.getSnapshot().turn.queuedHuman?.map((q) => q.text)).toEqual(["also handle leap years"]);
+  });
+
+  it("steer while busy appends a note without bumping epoch", () => {
+    const store = fresh();
+    store.setTurn({ state: "waiting_bot", speakerId: "atlas", epoch: 5, turnsSinceHuman: 2 });
+    const result = sendHumanMessage(store, "nudge", "steer");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.mode).toBe("steer");
+    const t = store.getSnapshot().turn;
+    expect(t.epoch).toBe(5);
+    expect(t.turnsSinceHuman).toBe(2);
+    expect(t.steers?.map((s) => s.text)).toEqual(["nudge"]);
   });
 });
 

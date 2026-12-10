@@ -9,7 +9,7 @@ import { hasMoreMessages, MESSAGE_WINDOW, newestFirstToChronological, nextMessag
 import { roomBots, type RoomBotIds } from "./membership";
 import { cleanTask, TASK_STATUSES, type TaskInput } from "./plan";
 import { cleanContext, contextFromData, emptyContext, type ContextInput } from "./roomContext";
-import { interruptRoomRemote } from "./roomsApi";
+import { interruptRoomRemote, sendWhileBusyRemote } from "./roomsApi";
 import { saveSharedNoteRemote } from "./sharedApi";
 import { boardFromData, emptyBoard } from "./sharedBoard";
 import { cleanSkill, type SkillInput } from "./skills";
@@ -256,12 +256,43 @@ export class FirestoreRoomStore implements RoomStore {
   interruptTurn() {
     const t = this.state.turn;
     if (t.state === "idle" || t.state === "waiting_human") return;
-    // Optimistic local turn only — the callable writes turn + system message.
-    this.commit({ turn: { ...t, state: "waiting_human", speakerId: null, instruction: null, epoch: (t.epoch ?? 0) + 1 } });
+    // Optimistic local turn only — the callable writes turn + system message and clears queue/steers.
+    this.commit({
+      turn: {
+        ...t,
+        state: "waiting_human",
+        speakerId: null,
+        instruction: null,
+        epoch: (t.epoch ?? 0) + 1,
+        queuedHuman: [],
+        steers: [],
+      },
+    });
     void interruptRoomRemote(this.roomId).catch((e) => {
       console.error(e);
       this.onError(e instanceof Error ? e : new Error(String(e)));
     });
+  }
+
+  async sendWhileBusy(input: { mode: "queue" | "steer"; text: string; targets?: string[]; threadId?: string }) {
+    try {
+      await sendWhileBusyRemote(this.roomId, input);
+    } catch (e) {
+      // Room no longer busy: fall back to a normal human text create.
+      const code = typeof e === "object" && e && "code" in e ? String((e as { code?: unknown }).code) : "";
+      if (code.includes("failed-precondition")) {
+        this.postMessage({
+          authorId: "human",
+          kind: "text",
+          text: input.text,
+          ...(input.targets ? { targets: input.targets } : {}),
+          ...(input.threadId ? { threadId: input.threadId } : {}),
+        });
+        return;
+      }
+      console.error(e);
+      this.onError(e instanceof Error ? e : new Error(String(e)));
+    }
   }
 
   updateMessage(id: string, patch: Partial<Pick<Message, "text" | "status">>) {
@@ -318,10 +349,8 @@ export class FirestoreRoomStore implements RoomStore {
   }
 
   setTurn(patch: Partial<RoomState["turn"]>) {
-    this.commit({ turn: { ...this.state.turn, ...patch } }); // réactif tout de suite, puis persisté
-    // Champ par champ : le serveur (Maestro) écrit aussi dans `turn`, on ne doit jamais écraser ses valeurs avec une copie périmée.
-    const fields = Object.fromEntries(Object.entries(patch).map(([k, v]) => [`turn.${k}`, v]));
-    void updateDoc(this.roomRef, fields).catch(console.error);
+    // Optimistic UI only — turn.* is server-written (sendWhileBusy / interrupt / engine).
+    this.commit({ turn: { ...this.state.turn, ...patch } });
   }
 
   setBusyInputDefault(mode: BusyInputMode) {

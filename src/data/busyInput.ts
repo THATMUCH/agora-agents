@@ -9,6 +9,7 @@ export {
   cleanSteerNotes,
   normalizeBusyInputDefault,
   resolveBusyMode,
+  turnIsBusy,
   type BusyInputMode,
   type QueuedHuman,
   type SteerNote,

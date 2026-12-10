@@ -59,10 +59,10 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
     [uid, room.id, language],
   );
   const state = useRoom(store);
-  const postHuman = (text: string, threadId?: string) => {
+  const postHuman = (text: string, mode?: import("./types").BusyInputMode, threadId?: string) => {
     setSendError(null);
-    if (uid) sendHumanMessage(store, text, threadId);
-    else sendDemoHumanMessage(store, text, language, threadId);
+    if (uid) sendHumanMessage(store, text, mode ?? "interrupt", threadId);
+    else sendDemoHumanMessage(store, text, language, mode ?? "interrupt", threadId);
   };
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);
@@ -104,7 +104,7 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
       <div className="room-main">
         <RoomHeader room={room} botCount={state.agents.filter((a) => a.id !== "orchestrator").length} tab={tab} onTab={setTab} onConnect={() => setConnecting(true)} />
         <div className="room-tabpanel" role="tabpanel" id={`room-panel-${tab}`} aria-labelledby={`room-tab-${tab}`}>
-          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} uid={uid} onSend={postHuman} sendError={sendError} onInterrupt={() => interruptRoom(store)} onLoadOlder={() => store.loadOlderMessages()} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onAnswerProposal={(id, a) => answerProposal(store, id, a, postHuman)} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} />}
+          {tab === "conversation" && <Chat room={state} roomName={room.name} archived={!!room.archivedAt} uid={uid} onSend={postHuman} sendError={sendError} onInterrupt={() => interruptRoom(store)} onLoadOlder={() => store.loadOlderMessages()} onResolveProposal={(id, v, t) => resolveProposal(store, id, v, t)} onAnswerProposal={(id, a) => answerProposal(store, id, a, (t) => postHuman(t, "interrupt"))} onResolveApproval={(id, allow) => store.resolveApproval(id, allow)} onOpenMemory={() => setTab("memoire")} onSelectBot={setProfileBotId} onBusyDefaultChange={(mode) => store.setBusyInputDefault(mode)} />}
           {tab === "contexte" && <RoomContextView room={state} onSave={(input) => store.setRoomContext(input)} onSaveNote={(text, version) => store.saveSharedNote(text, version)} />}
           {(tab === "skills" || tab === "memoire") && (
             <SidePanel

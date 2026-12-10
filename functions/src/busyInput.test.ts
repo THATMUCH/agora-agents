@@ -3,12 +3,16 @@ import { test } from "node:test";
 import {
   MAX_QUEUED_HUMAN,
   appendQueuedHuman,
+  cleanBusyText,
   cleanQueuedHuman,
   cleanSteerNotes,
   humanSteerPayload,
   normalizeBusyInputDefault,
   resolveBusyMode,
+  turnIsBusy,
 } from "./busyInput.js";
+
+const item = (id: string, text = "hi", authorUid = "alice", ts = 1) => ({ id, text, authorUid, ts });
 
 test("normalizeBusyInputDefault: omit and unknown mean interrupt", () => {
   assert.equal(normalizeBusyInputDefault(undefined), "interrupt");
@@ -16,6 +20,14 @@ test("normalizeBusyInputDefault: omit and unknown mean interrupt", () => {
   assert.equal(normalizeBusyInputDefault("nope"), "interrupt");
   assert.equal(normalizeBusyInputDefault("queue"), "queue");
   assert.equal(normalizeBusyInputDefault("steer"), "steer");
+});
+
+test("turnIsBusy: waiting_bot and summarizing only", () => {
+  assert.equal(turnIsBusy({ state: "waiting_bot" }), true);
+  assert.equal(turnIsBusy({ state: "summarizing" }), true);
+  assert.equal(turnIsBusy({ state: "waiting_human" }), false);
+  assert.equal(turnIsBusy({ state: "idle" }), false);
+  assert.equal(turnIsBusy(null), false);
 });
 
 test("resolveBusyMode: API bots and Maestro fall back to queue", () => {
@@ -28,15 +40,31 @@ test("resolveBusyMode: API bots and Maestro fall back to queue", () => {
 });
 
 test("appendQueuedHuman respects the documented cap", () => {
-  const base = Array.from({ length: MAX_QUEUED_HUMAN }, (_, i) => ({ id: `q${i}`, text: `t${i}`, ts: i }));
-  assert.equal(appendQueuedHuman(base, { id: "extra", text: "x", ts: 99 }).ok, false);
-  const one = appendQueuedHuman([], { id: "a", text: "hi", ts: 1 });
+  const base = Array.from({ length: MAX_QUEUED_HUMAN }, (_, i) => item(`q${i}`, `t${i}`, "alice", i));
+  assert.equal(appendQueuedHuman(base, item("extra", "x", "alice", 99)).ok, false);
+  const one = appendQueuedHuman([], item("a"));
   assert.equal(one.ok, true);
   if (one.ok) assert.equal(one.queue.length, 1);
 });
 
-test("clean helpers drop bad shapes", () => {
-  assert.deepEqual(cleanQueuedHuman([{ id: "a", text: "ok", ts: 1 }, { id: "", text: "x" }, null]), [{ id: "a", text: "ok", ts: 1 }]);
-  assert.deepEqual(cleanSteerNotes([{ id: "s", text: "note", ts: 2 }, { text: "no-id" }]), [{ id: "s", text: "note", ts: 2 }]);
-  assert.deepEqual(humanSteerPayload([{ id: "s", text: "also handle leap years", ts: 3 }]), [{ from: "human", text: "also handle leap years", ts: 3 }]);
+test("clean helpers keep authorUid and drop bad shapes", () => {
+  assert.deepEqual(
+    cleanQueuedHuman([item("a", "ok"), { id: "", text: "x", authorUid: "alice" }, null, { id: "b", text: "no-uid", ts: 1 }]),
+    [item("a", "ok")],
+  );
+  assert.deepEqual(
+    cleanQueuedHuman([{ id: "t", text: "reply", authorUid: "alice", ts: 1, threadId: "root1", targets: ["atlas"] }]),
+    [{ id: "t", text: "reply", authorUid: "alice", ts: 1, threadId: "root1", targets: ["atlas"] }],
+  );
+  assert.deepEqual(cleanSteerNotes([item("s", "note"), { text: "no-id" }]), [item("s", "note")]);
+  assert.deepEqual(humanSteerPayload([item("s", "also handle leap years", "alice", 3)]), [
+    { from: "human", text: "also handle leap years", ts: 3 },
+  ]);
+});
+
+test("cleanBusyText refuses empty, overlong, and secret-looking text", () => {
+  assert.equal(cleanBusyText("  hi  ", () => false).ok, true);
+  assert.equal(cleanBusyText("", () => false).ok, false);
+  assert.equal(cleanBusyText("x".repeat(8001), () => false).ok, false);
+  assert.equal(cleanBusyText("sk-secret", () => true).ok, false);
 });

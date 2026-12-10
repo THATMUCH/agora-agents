@@ -2,9 +2,11 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { assertCanAdmit } from "./admission/guard.js";
 import { cleanCreatedRoomName, cleanInvitedBots, DUPLICATE_ROOM_MESSAGE, roomNameTaken } from "./admission/roomDraft.js";
 import { adminDb } from "./admin.js";
+import { inRoom } from "./membership.js";
 import { requireUser } from "./oauthHttp.js";
 import { interruptRoomFor } from "./roomsInterrupt.js";
 import { deleteRoomFor, loadOwnedRoom, roomShareTokenHash, setRoomArchivedFor } from "./roomsLifecycle.js";
+import { sendWhileBusyFor } from "./roomsSendWhileBusy.js";
 
 const callableOpts = { region: "europe-west1", invoker: "public" as const, cors: true, maxInstances: 3, timeoutSeconds: 30 };
 /** Delete may cascade large subcollections; allow a long run on both backends. */
@@ -71,11 +73,47 @@ export const deleteRoomCall = onCall(deleteOpts, async (request) => {
 /**
  * Stop the current bot turn: bump epoch, return the floor, post the system note.
  * The client must not write an orchestrator/system message (create rules refuse it).
+ * Also clears turn.queuedHuman and turn.steers in the same transaction.
  */
 export const interruptRoomCall = onCall(callableOpts, async (request) => {
   const uid = requireUser(request);
   const roomId = typeof request.data?.roomId === "string" ? request.data.roomId : "";
   const result = await interruptRoomFor(adminDb(), uid, roomId, Date.now());
+  if (!result.ok) throw new HttpsError(result.code, result.error);
+  return result;
+});
+
+/**
+ * Queue or steer while a bot holds the floor. Clients never write turn.* or
+ * non-text message kinds; when the round ends the engine posts a normal text message.
+ */
+export const sendWhileBusyCall = onCall(callableOpts, async (request) => {
+  const uid = requireUser(request);
+  const data = (request.data ?? {}) as Record<string, unknown>;
+  const roomId = typeof data.roomId === "string" ? data.roomId : "";
+  const db = adminDb();
+  // Speaker mode (API vs MCP) for steer fallback — only bots invited to this room.
+  let bots: { id: string; mode?: string }[] = [];
+  if (roomId && !/[/\\]/.test(roomId)) {
+    const room = await db.doc(`rooms/${roomId}`).get();
+    const roomData = room.data();
+    const ownerUid = typeof roomData?.ownerUid === "string" ? roomData.ownerUid : "";
+    if (ownerUid) {
+      const snap = await db.collection("bots").where("ownerUid", "==", ownerUid).get();
+      const botIds = roomData?.botIds;
+      bots = snap.docs
+        .filter((d) => inRoom(botIds, d.id))
+        .map((d) => ({ id: d.id, mode: d.data().mode === "api" ? "api" : "mcp" }));
+    }
+  }
+  const result = await sendWhileBusyFor(
+    db,
+    uid,
+    roomId,
+    { text: data.text, mode: data.mode, targets: data.targets, threadId: data.threadId },
+    Date.now(),
+    bots,
+  );
   if (!result.ok) throw new HttpsError(result.code, result.error);
   return result;
 });
