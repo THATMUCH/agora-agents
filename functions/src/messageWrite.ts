@@ -8,17 +8,33 @@
 export const HUMAN_MESSAGE_TS_SKEW_MS = 60_000;
 export const MAX_HUMAN_MESSAGE_TEXT = 8_000;
 export const MAX_MEMBER_UIDS = 32;
+export const MAX_THREAD_ID_LENGTH = 128;
 
 const UID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+/** Same charset as Firestore message document ids; 1–128 chars (issue #132). */
+export const THREAD_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 export type MessageCreateOk = { ok: true; data: Record<string, unknown> };
 export type MessageCreateFail = { ok: false; error: string };
+
+export type HumanMessageCreateOpts = {
+  /** When threadId is set, must return true only if that root exists in the same room. */
+  messageExists?: (id: string) => boolean;
+};
+
+/** Validate optional reply-thread root id (format only). */
+export function cleanThreadId(raw: unknown): { ok: true; threadId: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") return { ok: false, error: "Invalid threadId." };
+  if (!THREAD_ID_RE.test(raw) || raw.length > MAX_THREAD_ID_LENGTH) return { ok: false, error: "Invalid threadId." };
+  return { ok: true, threadId: raw };
+}
 
 /** Fields a client may set when posting a human message. */
 export function humanMessageCreate(
   data: Record<string, unknown>,
   uid: string,
   now = Date.now(),
+  opts: HumanMessageCreateOpts = {},
 ): MessageCreateOk | MessageCreateFail {
   const authorId = typeof data.authorId === "string" ? data.authorId : "";
   const authorUid = typeof data.authorUid === "string" ? data.authorUid.trim() : "";
@@ -32,7 +48,7 @@ export function humanMessageCreate(
   if (!Number.isFinite(ts) || Math.abs(ts - now) > HUMAN_MESSAGE_TS_SKEW_MS) {
     return { ok: false, error: "The message timestamp is out of range." };
   }
-  const allowed = new Set(["authorId", "authorUid", "kind", "text", "ts", "targets"]);
+  const allowed = new Set(["authorId", "authorUid", "kind", "text", "ts", "targets", "threadId"]);
   for (const key of Object.keys(data)) {
     if (!allowed.has(key)) return { ok: false, error: "Unexpected message field." };
   }
@@ -43,6 +59,14 @@ export function humanMessageCreate(
     if (targets.length) out.targets = targets;
   } else if (data.targets !== undefined) {
     return { ok: false, error: "Invalid message targets." };
+  }
+  if (data.threadId !== undefined) {
+    const cleaned = cleanThreadId(data.threadId);
+    if (!cleaned.ok) return cleaned;
+    if (opts.messageExists && !opts.messageExists(cleaned.threadId)) {
+      return { ok: false, error: "Unknown thread root." };
+    }
+    out.threadId = cleaned.threadId;
   }
   return { ok: true, data: out };
 }

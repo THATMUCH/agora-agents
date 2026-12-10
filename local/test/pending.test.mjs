@@ -178,3 +178,68 @@ test("SQLite writeForUi: create-only human messages; forged authorUid/ts and bot
 
   db.close();
 });
+
+test("SQLite writeForUi: threaded reply create requires a same-room root", async () => {
+  const db = new DocDb(":memory:");
+  await db.doc("rooms/room1").set({ ownerUid: "local", name: "General", botIds: ["atlas"] });
+  await db.doc("rooms/room1/messages/root1").set({
+    authorId: "atlas",
+    kind: "text",
+    text: "API ready",
+    ts: Date.now() - 1_000,
+  });
+
+  const now = Date.now();
+  await writeForUi(db, {
+    op: "set",
+    path: "rooms/room1/messages/reply1",
+    data: { authorId: "human", authorUid: "local", kind: "text", text: "Which tests?", ts: now, threadId: "root1" },
+  });
+  assert.equal((await db.doc("rooms/room1/messages/reply1").get()).data().threadId, "root1");
+
+  await assert.rejects(
+    () =>
+      writeForUi(db, {
+        op: "set",
+        path: "rooms/room1/messages/bad-root",
+        data: { authorId: "human", authorUid: "local", kind: "text", text: "nope", ts: Date.now(), threadId: "missing" },
+      }),
+    Forbidden,
+  );
+  await assert.rejects(
+    () =>
+      writeForUi(db, {
+        op: "set",
+        path: "rooms/room1/messages/bad-type",
+        data: { authorId: "human", authorUid: "local", kind: "text", text: "nope", ts: Date.now(), threadId: 12 },
+      }),
+    Forbidden,
+  );
+  await assert.rejects(
+    () =>
+      writeForUi(db, {
+        op: "set",
+        path: "rooms/room1/messages/too-long",
+        data: {
+          authorId: "human",
+          authorUid: "local",
+          kind: "text",
+          text: "nope",
+          ts: Date.now(),
+          threadId: "a".repeat(129),
+        },
+      }),
+    Forbidden,
+  );
+  await assert.rejects(
+    () =>
+      writeForUi(db, {
+        op: "set",
+        path: "rooms/room1/messages/as-bot-thread",
+        data: { authorId: "atlas", authorUid: "local", kind: "text", text: "bot", ts: Date.now(), threadId: "root1" },
+      }),
+    Forbidden,
+  );
+
+  db.close();
+});

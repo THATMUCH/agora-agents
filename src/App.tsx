@@ -63,10 +63,10 @@ function Salon({ uid, rooms, room, onSelectRoom, onCreateRoom, onRenameRoom, onA
     [uid, room.id, language],
   );
   const state = useRoom(store);
-  const postHuman = (text: string) => {
+  const postHuman = (text: string, threadId?: string) => {
     setSendError(null);
-    if (uid) sendHumanMessage(store, text);
-    else sendDemoHumanMessage(store, text, language);
+    if (uid) sendHumanMessage(store, text, threadId);
+    else sendDemoHumanMessage(store, text, language, threadId);
   };
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState(false);

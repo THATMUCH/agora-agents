@@ -67,6 +67,8 @@ export interface ApprovalRecord {
   expiresAt: number;
   /** When the request left pending (allow, deny, timeout, or cancel). */
   decidedAt?: number;
+  /** Reply-thread root id when the ask was raised inside a thread. */
+  threadId?: string;
 }
 
 export interface QuestionField {
@@ -104,6 +106,8 @@ export interface QuestionRecord {
   expiresAt: number;
   /** When the question left pending. */
   decidedAt?: number;
+  /** Reply-thread root id when the ask was raised inside a thread. */
+  threadId?: string;
 }
 
 export const approvalRequestSchema = z
@@ -116,6 +120,7 @@ export const approvalRequestSchema = z
     cwd: z.string().min(1).max(500).optional(),
     timeoutMs: z.number().int().min(MIN_PENDING_TIMEOUT_MS).max(MAX_PENDING_TIMEOUT_MS).optional(),
     sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
+    threadId: z.string().regex(ID_RE).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.kind === "command") {
@@ -140,6 +145,7 @@ export const questionRequestSchema = z
     fields: z.array(questionFieldSchema).min(1).max(12),
     timeoutMs: z.number().int().min(MIN_PENDING_TIMEOUT_MS).max(MAX_PENDING_TIMEOUT_MS).optional(),
     sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
+    threadId: z.string().regex(ID_RE).optional(),
   })
   .superRefine((value, ctx) => {
     const seen = new Set<string>();
@@ -332,6 +338,7 @@ export interface BuiltApproval {
   requestedBy: string;
   expectedDeciders: string[];
   timeoutMs?: number;
+  threadId?: string;
 }
 
 export function buildApprovalRecord(input: BuiltApproval, now: number, id = randomUUID()): ApprovalRecord {
@@ -353,6 +360,7 @@ export function buildApprovalRecord(input: BuiltApproval, now: number, id = rand
     expectedDeciders,
     createdAt: now,
     expiresAt: now + timeout,
+    ...(input.threadId ? { threadId: input.threadId } : {}),
   };
 }
 
@@ -367,6 +375,7 @@ export interface BuiltQuestion {
   requestedBy: string;
   expectedDeciders: string[];
   timeoutMs?: number;
+  threadId?: string;
 }
 
 export function buildQuestionRecord(input: BuiltQuestion, now: number, id = randomUUID()): QuestionRecord {
@@ -388,6 +397,7 @@ export function buildQuestionRecord(input: BuiltQuestion, now: number, id = rand
     expectedDeciders,
     createdAt: now,
     expiresAt: now + timeout,
+    ...(input.threadId ? { threadId: input.threadId } : {}),
   };
 }
 

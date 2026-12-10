@@ -26,6 +26,29 @@ test("humanMessageCreate refuses forged authorUid, bot authorId, and skewed ts",
   assert.equal(humanMessageCreate({ ...base, status: "pending" }, "alice", NOW).ok, false);
 });
 
+test("humanMessageCreate accepts a threadId that names an existing root", () => {
+  const ok = humanMessageCreate({ ...base, threadId: "root1" }, "alice", NOW, {
+    messageExists: (id) => id === "root1",
+  });
+  assert.equal(ok.ok, true);
+  if (!ok.ok) return;
+  assert.equal(ok.data.threadId, "root1");
+});
+
+test("humanMessageCreate rejects unknown, non-string, and overlong threadId", () => {
+  const exists = (id: string) => id === "root1";
+  assert.equal(humanMessageCreate({ ...base, threadId: "missing" }, "alice", NOW, { messageExists: exists }).ok, false);
+  assert.equal(humanMessageCreate({ ...base, threadId: 12 }, "alice", NOW, { messageExists: exists }).ok, false);
+  assert.equal(humanMessageCreate({ ...base, threadId: "a".repeat(129) }, "alice", NOW, { messageExists: exists }).ok, false);
+  assert.equal(humanMessageCreate({ ...base, threadId: "bad id" }, "alice", NOW, { messageExists: exists }).ok, false);
+});
+
+test("humanMessageCreate rejects threadId on non-human or non-text messages", () => {
+  const exists = () => true;
+  assert.equal(humanMessageCreate({ ...base, authorId: "atlas", threadId: "root1" }, "alice", NOW, { messageExists: exists }).ok, false);
+  assert.equal(humanMessageCreate({ ...base, kind: "proposal", threadId: "root1" }, "alice", NOW, { messageExists: exists }).ok, false);
+});
+
 test("requesterFromRoom uses lastHumanUid only when still a member; never client message fields", () => {
   const members = ["owner", "alice", "mallory"];
   assert.equal(requesterFromRoom({ lastHumanUid: "alice", ownerUid: "owner" }, members, "owner"), "alice");

@@ -35,12 +35,14 @@ export function ApprovalCard({
   now,
   uid,
   onResolve,
+  onOpenThread,
 }: {
   approval: RoomApproval;
   now: number;
   /** Signed-in human; buttons stay hidden when this uid is not an expected decider. */
   uid?: string | null;
   onResolve: (id: string, allow: boolean) => Promise<void>;
+  onOpenThread?: (threadId: string) => void;
 }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -107,6 +109,19 @@ export function ApprovalCard({
             <li key={w}>{w}</li>
           ))}
         </ul>
+      )}
+      {a.threadId && (
+        <p className="approval__meta">
+          {ui.threadHint}
+          {onOpenThread ? (
+            <>
+              {" · "}
+              <button type="button" className="thread-link" onClick={() => onOpenThread(a.threadId!)}>
+                {ui.openThread}
+              </button>
+            </>
+          ) : null}
+        </p>
       )}
       <p className="approval__meta">{ui.allowHint}</p>
       {mayDecide ? (

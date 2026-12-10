@@ -27,9 +27,10 @@ service cloud.firestore {
     }
 
     // Client human message create: authorUid must be the signed-in uid (mirrors functions/src/messageWrite.ts).
-    function humanMessageCreate() {
+    // Optional threadId must name an existing message in the same room (reply-thread root).
+    function humanMessageCreate(room) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['authorId', 'authorUid', 'kind', 'text', 'ts', 'targets'])
+      return d.keys().hasOnly(['authorId', 'authorUid', 'kind', 'text', 'ts', 'targets', 'threadId'])
         && d.authorId == 'human'
         && d.authorUid == request.auth.uid
         && d.kind == 'text'
@@ -39,7 +40,14 @@ service cloud.firestore {
         && d.ts is number
         && d.ts > request.time.toMillis() - 60000
         && d.ts < request.time.toMillis() + 60000
-        && (!('targets' in d) || (d.targets is list && d.targets.size() <= 20));
+        && (!('targets' in d) || (d.targets is list && d.targets.size() <= 20))
+        && (!('threadId' in d) || (
+          d.threadId is string
+          && d.threadId.size() >= 1
+          && d.threadId.size() <= 128
+          && d.threadId.matches('^[A-Za-z0-9_-]+$')
+          && exists(/databases/$(database)/documents/rooms/$(room)/messages/$(d.threadId))
+        ));
     }
 
     match /rooms/{room} {
@@ -78,12 +86,13 @@ service cloud.firestore {
         allow create: if signedIn()
           && roomMember(room)
           && !roomIsArchived(room)
-          && humanMessageCreate();
+          && humanMessageCreate(room);
         allow update, delete: if signedIn()
           && roomOwner(room)
           && !roomIsArchived(room);
       }
 
+      // Optional message field `threadId` (root message id) groups reply threads; bots inherit it from the room turn server-side.
       match /{sub}/{id} {
         allow read: if signedIn() && roomMember(room);
         allow write: if signedIn()

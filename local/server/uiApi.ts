@@ -81,7 +81,9 @@ export async function writeForUi(db: DocDb, raw: { op?: unknown; path?: unknown;
     if (op === "set") {
       if (db.read(path)) deny(path);
       const now = Date.now();
-      const checked = humanMessageCreate(data, LOCAL_UID, now);
+      const checked = humanMessageCreate(data, LOCAL_UID, now, {
+        messageExists: (id) => !!db.read(`${roomPath}/messages/${id}`),
+      });
       if (!checked.ok) return deny(path);
       // Server-written requester for approval routing (mirrors orchestratorOnMessage).
       await db.write([
